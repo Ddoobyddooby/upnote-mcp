@@ -1,0 +1,79 @@
+# upnote-mcp PLAN (v0.1 초안)
+
+> 상태: Draft · 제품 기준: ../SPEC.md · 기술 책임: Claude-main
+> Phase 0 관찰을 바탕으로 한 제안이다. 구현 배분·버전·보안 정책은 POC와 사용자 확인 후 확정한다.
+
+## 1. 전제와 기술 선택
+- 신규 공개 저장소. macOS UpNote 컨테이너 내 upnote.sqlite3를 sqlite3 CLI 읽기 전용으로 조회한 사실을 확인했다. MCP 실행 및 Python 드라이버 접근은 아직 미검증이다.
+- 관찰: notes/notebooks/tags/organizers/files/workspaces/lists/filters/subscriptions 테이블. 핵심 PK는 TEXT, WITHOUT ROWID. notes의 text/html/title/summary, deleted/trashed, createdAt/updatedAt, space 및 JSON 링크 컬럼 확인. organizers.noteId/notebookId 관계 후보. notebooks.parent/locked, workspaces.locked 확인. FK는 주요 제공 스키마에 선언되지 않았다.
+- 링크 컬럼 tagLinks/noteLinks/notebookLinks/fileIds는 조사 데이터에서 유효 JSON 배열. 내부 요소 의미는 미확정. 밀리초 Unix timestamp와 WAL 확인. 일부 메모는 활성 organizers 연결 없음, 일부 빈 필드 및 매우 긴 본문 존재. 현재 샘플에 잠금/비NULL space 사례가 없어 보안 검증이 남았다.
+- 조사한 기본 백업은 UPN/UPNX 및 revisions 구조였으며 Markdown이 발견되지 않았다. 별도 Markdown 내보내기 존재 여부는 미확인. MVP 백업 파서 제외.
+- 기본 경로 후보: ~/Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/upnote.sqlite3. UPNOTE_DB_PATH 환경변수로 재설정. 실제 사용자 경로·식별자는 고정하지 않는다. TCC 권한 오류 관찰; 전체 디스크 접근 권한은 광범위하므로 필요한 실행 환경에서 최소 권한과 철회 방법을 안내한다.
+- 제안: Python + 공식 MCP Python SDK의 FastMCP + stdio, uv, 내장 sqlite3/json, Pydantic(필요 시), pytest/Ruff, GitHub Actions. SDK와 Python 버전 호환성 및 라이선스는 T-01에서 확인해 고정. 대안 TypeScript + Bun(기존 참고 프로젝트와 유사); Python은 AI 확장/표준 라이브러리 활용에 유리한 후보.
+- MVP에서는 SQL LIKE 기반 검색을 우선하고 실측으로 성능을 평가한다. FTS/별도 인덱스는 필요 시 외부 로컬 인덱스만 별도 설계한다. 원본에 인덱스 금지. 별도 서버·API·벡터 DB·Docker 불필요.
+- 참고: https://github.com/bellx2/upnote-mcp (src/upnote.ts, src/index.ts, CLAUDE.md, README.md). 기존 TypeScript/Bun 읽기 전용 접근 및 SQL 참조, 실제 호환성 독립 검증. 코드 재사용 시 MIT 원문 저작권/라이선스 고지 보존.
+- 참고: https://help.getupnote.com/resources/x-callback-url-endpoints (후속 URL Scheme 기능). 기존 메모 수정 지원 미확인, MVP는 읽기 전용. 공식 지원 여부와 실제 성공 확인 방식은 별도 POC.
+
+## 2. 시스템 구조
+~~~text
+Claude Code CLI / Codex CLI
+   -> MCP stdio transport -> Tool input/output validation
+   -> Note service + Access policy
+   -> Note repository -> SQLite read-only connection -> UpNote DB (+ WAL/SHM)
+~~~
+| 영역 | 책임 | 경계 | 후보 위치 |
+|---|---|---|---|
+| config | 경로 탐색·제한·설정 검증 | 임의 Tool 경로 입력 금지 | src/upnote_mcp/config.py |
+| db | URI mode=ro, query_only, 스키마 검사·짧은 연결 | 원본 DML/DDL 금지 | src/upnote_mcp/db.py |
+| repository | 고정 쿼리·파라미터 바인딩·관계 해석 | 원본 읽기 전용 | src/upnote_mcp/repository.py |
+| policy | 스페이스·잠금·상태·허용 범위 판정 | 불명확하면 fail-closed | src/upnote_mcp/policy.py |
+| models/service | 공통 DTO·검증·본문 분할·페이지 | 데이터 최소화 | src/upnote_mcp/models.py, service.py |
+| tools/server | MCP 계약·오류·stdio | stdout 프로토콜 전용 | src/upnote_mcp/tools.py, server.py |
+| tests | 합성 fixture·단위/통합/MCP 테스트 | 실제 DB 및 메모 금지 | tests/ |
+
+Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가 생길 때 추가한다. 접근 정책은 각 쿼리에서 보호 데이터가 반환되기 전에 강제하며 동일 스냅샷에서 확인한다. 우회 가능한 별도 raw SQL Tool을 제공하지 않는다.
+
+## 3. 데이터 흐름과 계약
+1. 시작: 설정된 경로 검증 → 존재/권한/SQLite URI 안전 인코딩 → mode=ro (create 금지) → PRAGMA query_only=ON → 필요한 테이블/컬럼·형식 검사. 경로 누락/권한/호환성 문제는 정제된 오류로 처리. symlink·경로 입력 경계 검토.
+2. 읽기: 짧은 연결/읽기 트랜잭션, bounded busy timeout과 필요 시 제한 재시도. WAL/SHM 파일 직접 생성·삭제·복사/체크포인트 금지, immutable=1 금지(활성 DB). SQLite 엔진의 보조 파일 접근/관리 조건을 검증한다. 원본 논리 데이터의 불변을 검증하며 앱 동시 수정과 MCP의 변경을 혼동하지 않는다.
+3. 전체 검색/목록: notes 기준 deleted=0 AND trashed=0, 접근 정책 필터. organizers INNER JOIN 필수화 금지. 노트북 필터는 검증된 관계로 EXISTS 등 활용, 중복 제거. notes.notebookLinks와 organizers, notebooks.notes/parent/childNotebooks의 의미 및 불일치 처리 POC. NULL/미상 상태는 보수적으로 처리.
+4. 키워드: 파라미터 바인딩, LIKE 와일드카드 %/_ 및 이스케이프를 리터럴로 처리. 한국어 Unicode 부분 문자열 검색 검증; 대소문자/정규화/검색 랭킹은 문서화. 인수 길이·limit 범위 제한. 정렬은 updatedAt DESC, id를 tie-breaker로 제안. 페이지 변경 시 중복/누락 정책 명시.
+5. 상세: get_note는 ID와 offset/limit(문자 단위) 검증, 전체 길이/다음 offset/잘림 표시. updatedAt 또는 revision 기반 버전 토큰으로 메모 변경 중 이어 읽기 감지 및 재시작 안내. 빈 제목/본문 및 NULL 안전 처리. HTML 원문은 기본 비반환.
+6. 권한: 스페이스와 잠금 노트북, 상위 잠금, 다중 소속/누락된 매핑 및 비정상 JSON 사례를 확인한다. 보호 관계가 하나라도 있거나 판정이 불명확하면 해당 메모 비노출. 잠금/스페이스 의미가 검증되기 전에는 실제 DB 내용을 제공하는 기능의 출시를 보류하고 합성 fixture에서 개발한다. 검색 미리보기, 목록, 상세, 태그 및 상태에서 동일 정책. 범위 밖 ID와 미존재를 외부에 구분 노출하지 않는다.
+7. 메타데이터: tags는 삭제/비활성/스페이스 필터 및 연결된 보호 데이터 비노출. JSON은 타입 검사와 오류 처리. files.downloadURL, 원본 경로·계정 정보는 반환 금지. source status는 연결·스키마·조회 시각을 제공하되 클라우드 동기화 완료를 보장하지 않는다.
+8. 응답: SPEC 한도 초안을 기반으로 총 문자/UTF-8 바이트 상한 및 오류 형식 확정. 민감 데이터 없는 stderr 로그, stdout에는 MCP 메시지만. 메모 콘텐츠는 데이터로 분리하고 지시문으로 실행하지 않는다. 클라이언트 모델에 전달될 수 있음을 명시한다.
+
+## 4. 사용자 접점
+CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README 설치/제거 가이드. GUI/시안/포트 없음. 양 CLI의 현재 버전별 로컬 stdio 등록 구문을 문서/실제 실행으로 검증한다. 앱 전체 디스크 권한을 일괄 부여하도록 강제하지 않는다.
+
+## 5. 검증·품질 위험
+- 후보 명령: uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build. 실제 pyproject/lockfile 설정은 T-01에서 확정. CI는 합성 fixture만 사용.
+- 단위: URI/입력/LIKE escape, JSON 타입·오류, DTO/NULL, Unicode 분할, 날짜 단위, 범위 필터.
+- 통합: 다중 소속·미분류·고아 관계, 삭제/휴지통, 잠금 상위/스페이스/혼합 관계, 태그 누출, WAL 독자/작성자, DB 부재/권한/스키마 변경, 쓰기 차단, bounded retries, 안정 정렬 및 버전 변경.
+- 프로토콜: MCP init/list/call, 잘못된 인수, 오류 메시지, stdio 오염 방지, 반환 크기, 민감 경로 제거, 지시문 포함 메모가 실행되지 않음.
+- 수동: 사용자 승인된 로컬 macOS UpNote에서 UI와 결과 대조 및 수정 후 조회, 두 CLI 실제 연결. 테스트 메모는 사용자가 앱에서 준비/삭제하며 MCP는 쓰지 않는다. 실제 본문/ID는 결과에 복사하지 않는다.
+- 성능: 합성 데이터로 규모·길이별 지연/메모리·응답 크기 측정, 합리적인 기준을 POC 후 사용자와 확인. 원본 DB에 최적화 DDL 금지.
+- Codex-main: 구현 전 T-02 보안/관계 테스트 전략, DB·정책·Tool 구현 독립 리뷰, Q-01 전체 회귀. 반영 보류 및 재리뷰는 WORKFLOW 8절.
+
+## 6. 배포·복구
+- GitHub main은 검증된 커밋만, 로컬 uv 기반 실행 우선. 설치 명령과 패키지 entrypoint는 실제 빌드 확인 후 README에 문서화한다.
+- GitHub Actions에서 lint/test/build 검증 제안. PyPI 패키지명, MCP Registry 및 Claude Code Plugin 등록은 미확인·후속 승인. 아직 출시/배포/패키지 설치 성공을 주장하지 않는다.
+- 되돌리기는 MCP 등록 해제 및 이전 검증 버전 사용. UpNote DB 복구/수정 작업을 MCP가 수행하지 않는다. 보안 결함 발견 시 배포 중단 및 비활성화 안내. 공개 라이선스(MIT 권장)와 제3자 고지는 사용자 확인 후 반영.
+
+## 7. 작업 순서 및 오픈 이슈
+| 순서 | 산출물 | 위험·검증 |
+|---|---|---|
+| P-01/T-01 | 범위 확인·Python/MCP 환경·합성 fixture 기반 | 도구/버전 실제 검증 |
+| T-02 | 읽기 전용 데이터·권한 POC 및 QA 전략 | 실제 관계/잠금 의미 불명확, fail-closed |
+| T-03/T-04 | DB 접근·정책·서비스·Tool 구현 | 경계·누락·유출 독립 리뷰 |
+| T-05 | CLI 연동·설치 문서·CI | 실제 연결·합성 회귀 |
+| Q-01/R-01 | 품질 게이트·승인된 반영 | 미확인 항목 및 출시 판단 |
+
+| 결정 항목 | 제안/시점 | 결정자 |
+|---|---|---|
+| 기본 소스/스택 | SQLite/Python/FastMCP, P-01/T-01 | 사용자/Claude-main |
+| 지원 버전·패키지·라이선스 | P-01/T-01, MIT 후보 | 사용자/Claude-main |
+| 잠금 및 작업 공간 경계 | T-02에서 UI/DB 검증 후 확정 | Claude-main/Codex-main, 사용자 범위 결정 |
+| JSON 요소·관계 우선순위 | T-02에서 데이터 대조 | Claude-main |
+| 응답 크기/성능 | T-02~Q-01 실측 | Claude-main/사용자 |
+| URL Scheme 생성·수정 | v0.2 별도 승인, 공식 지원 확인 | 사용자 |
