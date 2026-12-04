@@ -1,7 +1,7 @@
 # Knowledge Integration Roadmap
 
 > 상태: 장기 설계 방향 / 구현 미착수 · 2026-12-04
-> 사용자 확장 요구사항 기반. SPEC.md와 PLAN.md의 승인 범위 및 TASKS.md의 기존 순서를 변경하지 않는다. Tool 이름·계약·기술 지원 여부는 설계 후보이다. Claude-main이 착수 전 확정하고 Codex-main이 독립 검증한다.
+> 사용자 확장 요구사항 기반. SPEC.md와 PLAN.md의 승인 범위 및 TASKS.md의 기존 순서를 변경하지 않는다. Tool 이름·계약·기술 지원 여부는 설계 후보이다. claude-main이 착수 전 확정하고 codex-main이 독립 검증한다.
 
 ## 1. 비전 및 모듈 경계
 UpNote는 기록을 담당하고, upnote-mcp는 데이터 접근을 담당하며, LLM Wiki는 지식을 담당하고, AI Agent는 지식의 활용을 담당한다. UpNote 원본을 Markdown으로 수집하여 개인 서버의 지식 저장소에서 Karpathy의 LLM Wiki 패턴을 적용하는 Personal Knowledge Platform / Personal Knowledge OS를 장기 목표로 한다. 특정 AI 모델·서비스에 대한 결합을 최소화한다.
@@ -123,7 +123,7 @@ Windows/macOS/Linux, Docker/Compose, Synology NAS CPU 아키텍처, GUI 및 프�
 - 변경 Tool은 읽기 Tool과 분리, 승인된 범위에서만 활성화. 사용자 명시적 승인(삭제/대량 수정 특히 중요), 실행 전 대상·변경·복구 수단 확인, 동시 수정/revision 충돌 방지, 실패·중복 실행 결과 검증. 공식 지원·서비스 이용 조건·배포 가능성 확인 전 보류. 직접 DB DML/DDL 금지.
 - 노트·Markdown·첨부 콘텐츠는 신뢰할 수 없는 데이터이며 Agent 지침으로 실행하지 않는다. 외부 LLM/서비스에 필요한 최소 데이터만 승인된 범위에서 전송한다. 공개 저장소/CI/QA는 합성 fixture만 사용.
 - 추가 테스트 후보: 대량 페이지/동일 timestamp/재시도/변경·삭제·복구·권한 변경, 제목/노트북/태그 변경 후 ID 안정성, 링크·첨부 보존, Markdown 표현/Unicode/한글·다국어/대용량, 경로 경계, 변경 충돌/복구/멱등성, 권한 없는 Tool, remote 인증·오류, 민감 로그, 기존 Client 계약 회귀. 실제 사용자의 데이터 대신 합성 fixture 우선.
-- Codex-main 독립 리뷰 및 WORKFLOW 품질 게이트 적용. 삭제 오인·데이터 손상·보호 데이터 누출·기존 핵심 계약 회귀 시 반영 보류. 요구사항별 수용 기준은 해당 KI 태스크 착수 시 확정하며 기존 AC를 대체하지 않는다.
+- codex-main 독립 리뷰 및 WORKFLOW 품질 게이트 적용. 삭제 오인·데이터 손상·보호 데이터 누출·기존 핵심 계약 회귀 시 반영 보류. 요구사항별 수용 기준은 해당 KI 태스크 착수 시 확정하며 기존 AC를 대체하지 않는다.
 
 ## 9. 단계별 로드맵 및 Gap
 아래 Phase 번호는 장기 제품 로드맵이며 기존 Phase 0 조사 및 P-01~R-01 태스크를 재번호화하지 않는다.

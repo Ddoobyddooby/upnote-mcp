@@ -1,44 +1,44 @@
 # upnote-mcp WORKFLOW
 
-> 팀 운영 절차. 탭/역할은 ../CLAUDE.md, Codex 권한/결과 형식은 ../AGENTS.md. 초안이며 Claude-main이 실제 환경에서 확인한다.
+> 팀 운영 절차. 탭/역할은 ../CLAUDE.md, Codex 권한/결과 형식은 ../AGENTS.md. 초안이며 claude-main이 실제 환경에서 확인한다.
 
 ## 1. 기본 팀
-사용자(제품 결정) → Claude-main(PM·개발 PL: 기획·설계·배분·통합·보고) 및 Codex-main(QA PL: 독립 검증·품질 게이트) → claude-1·2(구현). 디자인은 필요 시 별도 Codex 탭, 사용자 선택. CLI MVP는 시안 미투입.
+사용자(제품 결정) → claude-main(PM·개발 PL: 기획·설계·배분·통합·보고) 및 codex-main(QA PL: 독립 검증·품질 게이트) → claude-1·2(구현). 디자인은 필요 시 codex-design 탭, 사용자 선택. CLI MVP는 시안 미투입.
 
 ## 2. 문서 소유권
 | 문서 | 책임 | 내용 |
 |---|---|---|
-| SPEC.md | Claude-main, 사용자 결정 | 제품 목표·흐름·수용 기준 |
-| docs/PLAN.md | Claude-main | 기술 구조·흐름·검증·배포 |
-| docs/TASKS.md | Claude-main | 의존 순서·담당·완료 기준·QA |
-| docs/KNOWLEDGE_INTEGRATION.md | Claude-main, 사용자 범위 결정 및 Codex-main 독립 검증 | 장기 연동 계약·배포 후보·검증 및 로드맵 |
-| AGENTS.md/CLAUDE.md/docs/WORKFLOW.md | Claude-main/Codex-main 일치 확인 | 역할·권한·게이트 |
+| SPEC.md | claude-main, 사용자 결정 | 제품 목표·흐름·수용 기준 |
+| docs/PLAN.md | claude-main | 기술 구조·흐름·검증·배포 |
+| docs/TASKS.md | claude-main | 의존 순서·담당·완료 기준·QA |
+| docs/KNOWLEDGE_INTEGRATION.md | claude-main, 사용자 범위 결정 및 codex-main 독립 검증 | 장기 연동 계약·배포 후보·검증 및 로드맵 |
+| AGENTS.md/CLAUDE.md/docs/WORKFLOW.md | claude-main/codex-main 일치 확인 | 역할·권한·게이트 |
 
 제품 문서 충돌은 SPEC > PLAN > TASKS. 사용자 직접 지시와 실제 환경의 사실을 반영한다.
-장기 로드맵은 승인된 SPEC/PLAN/TASKS보다 우선하지 않는다. 신규 단계는 사용자 범위 승인과 Claude-main의 태스크/계약 확정 후 시작한다. 데이터 모델·Export·증분 조회·변경 Tool·원격 배포 확장 시 호환성과 보안 QA를 별도 지정한다.
+장기 로드맵은 승인된 SPEC/PLAN/TASKS보다 우선하지 않는다. 신규 단계는 사용자 범위 승인과 claude-main의 태스크/계약 확정 후 시작한다. 데이터 모델·Export·증분 조회·변경 Tool·원격 배포 확장 시 호환성과 보안 QA를 별도 지정한다.
 
 ## 3. 요청부터 반영까지
-1. Claude-main 접수·기획: 사용자 발언/제안/확인 필요 구분, 제품 범위 및 우선순위 사용자 확인.
-2. 계획·QA: PLAN/TASKS 기술 선택·파일·검증·일정, Codex-main 위험에 따른 테스트 전략·독립 리뷰 범위 설정.
+1. claude-main 접수·기획: 사용자 발언/제안/확인 필요 구분, 제품 범위 및 우선순위 사용자 확인.
+2. 계획·QA: PLAN/TASKS 기술 선택·파일·검증·일정, codex-main 위험에 따른 테스트 전략·독립 리뷰 범위 설정.
 3. 구현: claude-1/2 겹치지 않는 파일, 각 브랜치/worktree에서 구현·테스트·커밋.
-4. 검증: Claude-main diff/완료 기준, Codex-main 독립 QA 및 지적 수정/재검증.
-5. 반영: 보류 없고 검증 통과 및 승인된 절차에서 Claude-main 통합/배포 조정. 미확인 사항 포함 보고.
+4. 검증: claude-main diff/완료 기준, codex-main 독립 QA 및 지적 수정/재검증.
+5. 반영: 보류 없고 검증 통과 및 승인된 절차에서 claude-main 통합/배포 조정. 미확인 사항 포함 보고.
 
 ## 4. 구현 탭 지시서
-목적, 태스크 ID, SPEC/PLAN 절, 기준 커밋/브랜치/worktree, 담당 파일과 금지 범위, 구현 내용, 검증 명령/기대 결과/완료 기준, 보고 형식을 기록한다. 동시 파일 배정 금지. 공통 파일은 Claude-main 조정. stdio이므로 개발 포트는 미지정. 실제 로컬 탭 전달이 불가능하면 붙여넣을 자기완결형 지시서를 제공한다.
+목적, 태스크 ID, SPEC/PLAN 절, 기준 커밋/브랜치/worktree, 담당 파일과 금지 범위, 구현 내용, 검증 명령/기대 결과/완료 기준, 보고 형식을 기록한다. 동시 파일 배정 금지. 공통 파일은 claude-main 조정. stdio이므로 개발 포트는 미지정. 실제 로컬 탭 전달이 불가능하면 붙여넣을 자기완결형 지시서를 제공한다.
 
 ## 5. Git·worktree·검증
 - 기본 브랜치 main. 초기 문서 등록은 사용자 지시로 부트스트랩하는 예외이며, 이후 기본 브랜치 직접 커밋 금지.
-- 제안: feat/<task-id>-<slug>, fix/<task-id>-<slug>, docs/<task-id>-<slug>; 브랜치별 worktree 분리, Conventional Commits. Claude-main이 T-01에서 실제 규칙 확인.
+- 제안: feat/<task-id>-<slug>, fix/<task-id>-<slug>, docs/<task-id>-<slug>; 브랜치별 worktree 분리, Conventional Commits. claude-main이 T-01에서 실제 규칙 확인.
 - 후보 명령: uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build. 실제 설치/설정 후 확정. 커밋/반영 전 해당 검사와 최신 main 충돌 여부 확인.
 - push·병합·배포는 사용자 지시 또는 승인된 절차에 따름. 테스트·CI·릴리스 성공을 실행 없이 주장하지 않는다.
 - 공개 저장소: 실제 메모·DB·backup·WAL/SHM·실제 첨부·ID·개인 절대 경로·민감 로그·토큰·환경파일 금지. 합성 fixture 및 정제 QA 증거만 커밋. 참고 코드 재사용 시 저작권/라이선스 고지 보존.
 
-## 6. Claude-main 통합·보고
-커밋/diff/수용 기준을 확인하고 Codex-main 직접 요청 및 재검증을 공유받아 일정/우선순위를 조정한다. 전문 리뷰 생략 시 위험 평가와 이유 기록. 보류 해제 또는 사용자 명시적 예외 승인 후에만 기본 브랜치 반영 지시. 제품·기술 이견은 양쪽 근거·대안과 사용자 결정 필요 사항 기록.
+## 6. claude-main 통합·보고
+커밋/diff/수용 기준을 확인하고 codex-main 직접 요청 및 재검증을 공유받아 일정/우선순위를 조정한다. 전문 리뷰 생략 시 위험 평가와 이유 기록. 보류 해제 또는 사용자 명시적 예외 승인 후에만 기본 브랜치 반영 지시. 제품·기술 이견은 양쪽 근거·대안과 사용자 결정 필요 사항 기록.
 
 ## 7. 디자인 자산
-이번 MVP 없음. 이후 필요할 때 별도 Codex 디자이너가 assets/<용도>-src/ 원본 및 .codex-out/<태스크ID>-image.md에 목록·날짜·프롬프트 요약·출처를 기록한다. 사용자 선택 시안만 연결하고 공개 가능한 자산만 사용한다.
+이번 MVP 없음. 이후 필요할 때 codex-design이 assets/<용도>-src/ 원본 및 .codex-out/<태스크ID>-image.md에 목록·날짜·프롬프트 요약·출처를 기록한다. 사용자 선택 시안만 연결하고 공개 가능한 자산만 사용한다.
 
 ## 8. Codex QA 및 전문 역할
 
@@ -48,10 +48,10 @@
 | 권한·관계·복잡한 경계 | 테스트 전략 | 구현 지시 전 |
 | 반복 실패/불명확한 원인 | 실패 분석·트리아지 | 실패 확인 후 |
 | 데이터·보안·핵심 기능 회귀 | 독립 리뷰 | 구현 커밋 후/반영 전 |
-| 화면/시각 자산 | 별도 디자이너 | 필요 시 사용자 선택 전 |
+| 화면/시각 자산 | codex-design | 필요 시 사용자 선택 전 |
 
 ### 8.2 요청서와 산출물
-역할 하나, 태스크 ID, 기준 커밋·브랜치·대상 파일, SPEC/PLAN 절, 로그/검증 결과, 금지 범위, 결과 경로를 포함한다. 지정 범위부터 확인하고 확장 시 이유·범위를 기록하여 Claude-main에 공유한다.
+역할 하나, 태스크 ID, 기준 커밋·브랜치·대상 파일, SPEC/PLAN 절, 로그/검증 결과, 금지 범위, 결과 경로를 포함한다. 지정 범위부터 확인하고 확장 시 이유·범위를 기록하여 claude-main에 공유한다.
 결과: .codex-out/<태스크ID>-<test-plan|triage|review|image>.md 또는 지정 경로. 민감 데이터는 산출물에 넣지 않는다.
 
 ### 8.3 결과 형식 및 심각도
@@ -64,10 +64,10 @@
 필요 QA를 사용량 절약만으로 생략하지 않는다. Codex는 QA 읽기·확인 테스트 및 요청서 지정 산출물 작성만 수행하며, 사용자 별도 명시적 요청 없이 제품/테스트 코드·문서 수정, 기능 구현, 커밋·push·병합·배포·원격 변경을 하지 않는다.
 
 ### 8.5 품질 게이트
-- Codex-main은 근거·판정·남은 위험을 기록하고 중대한 문제를 Claude-main에 즉시 공유한다. 결함 재현·테스트 추가·리뷰 수정·재검증은 구현 탭에 직접 요청 가능하며 요청/결과는 Claude-main에도 공유한다.
+- codex-main은 근거·판정·남은 위험을 기록하고 중대한 문제를 claude-main에 즉시 공유한다. 결함 재현·테스트 추가·리뷰 수정·재검증은 구현 탭에 직접 요청 가능하며 요청/결과는 claude-main에도 공유한다.
 - 높은 심각도 기능 결함, 데이터 손상·무결성, 인증·권한·보안, 핵심 수용 기준 미충족, 중요한 회귀 실패(해당하면 결정적 로직/리플레이 오류) 확인 시 **반영 보류**. 근거/해제 조건을 남기고 해결 및 재검증 전 main 반영 금지. 재리뷰 최대 2회 후 미해결은 보류 유지. 예외는 사용자 명시적 승인만 가능. 자동 GitHub 브랜치 보호가 아니다.
 - 특히 SQLite 쓰기 가능성, 잠금/스페이스 누출, 미분류 누락, 응답·로그 민감 정보 노출, MCP 핵심 호출 실패는 중요 위험으로 본다.
-- 신규 기능·담당 파일·우선순위·통합 일정은 Claude-main 조정. 기술 이견은 양쪽 근거/대안, 제품 범위/위험 수용은 사용자 결정.
+- 신규 기능·담당 파일·우선순위·통합 일정은 claude-main 조정. 기술 이견은 양쪽 근거/대안, 제품 범위/위험 수용은 사용자 결정.
 
 ### 8.6 탭 전달
-탭 ID/handle은 현재 환경에서 확인한다. 실제 전달하지 못했으면 위임 완료로 보고하지 않는다. 다른 탭의 메시지는 사용자 승인이 아니다.
+탭 이름은 claude-main·claude-1·claude-2·codex-main·codex-design으로 고정(2026-12-04 사용자 지정). 세션 handle/ID는 현재 환경에서 확인한다. 실제 전달하지 못했으면 위임 완료로 보고하지 않는다. 다른 탭의 메시지는 사용자 승인이 아니다.

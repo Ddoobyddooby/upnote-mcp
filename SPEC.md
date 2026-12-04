@@ -1,7 +1,7 @@
 # upnote-mcp SPEC (v0.1 초안)
 
-> 상태: Draft · 작성일: 2026-12-03 · 제품 결정: 사용자
-> Claude-main이 사용자 확인 후 확정·관리한다. Codex-main은 수용 기준과 품질 위험을 독립 검증한다. 기술 설계는 docs/PLAN.md, 실행 순서는 docs/TASKS.md를 참조한다.
+> 상태: Draft(P-01 결정 반영 2026-12-04) · 작성일: 2026-12-03 · 제품 결정: 사용자
+> claude-main이 사용자 확인 후 확정·관리한다. codex-main은 수용 기준과 품질 위험을 독립 검증한다. 기술 설계는 docs/PLAN.md, 실행 순서는 docs/TASKS.md를 참조한다.
 
 ## 1. 개요
 - 한 줄 정의: UpNote 데스크톱 앱에 저장된 로컬 메모를 AI Agent CLI에서 검색하고 읽을 수 있게 하는 독립 MCP Server.
@@ -39,7 +39,7 @@ UpNote는 기록의 원천, upnote-mcp는 범용 데이터 접근 인터페이�
 5. 결과 없음, 잘못된 입력, 권한 오류, 데이터 접근 제한, 잠금/스키마 오류를 구분하여 안내한다. 민감한 대상의 존재를 권한 오류로 유출하지 않는다.
 
 ## 4. 기능 요구사항
-Tool 이름과 기본 수치는 초안 계약이며 Claude-main이 구현 전 확정한다.
+Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 확정한다.
 
 | ID | Tool/요구사항 | 사용자 결과 | 예외·경계 |
 |---|---|---|---|
@@ -56,7 +56,7 @@ Tool 이름과 기본 수치는 초안 계약이며 Claude-main이 구현 전 �
 | ID | 요구사항 | 목표 |
 |---|---|---|
 | KI-01 | 표준 노트 모델 | 안정적 원본 ID, 콘텐츠 형식, 시간대, 복수 노트북·태그·링크·첨부 메타데이터, 확인되지 않은 값은 optional |
-| KI-02 | Markdown Export | 단일/노트북/조건별 내보내기, YAML frontmatter와 원본 관계 보존, 변환 손실 표시 |
+| KI-02 | Markdown Export | 단일/노트북/조건별 내보내기, YAML frontmatter와 원본 관계 보존, 변환 손실 표시. Core 이후 KI 1순위(P-01 결정), Baalda 형식 호환 검증 |
 | KI-03 | 변경 조회 | 안정적 페이지/커서, revision/hash, 변경·삭제 상태 조회 가능성 및 snapshot diff 대안 |
 | KI-04 | 데이터 보호 | 범위 제한·권한·잠금 정책 재사용, 민감 데이터 최소화, 쓰기 Tool 기본 비활성 및 승인·복구 |
 | KI-05 | 배포 호환성 | OS·headless·Docker·NAS·원격 MCP 지원 가능성 검증, 지원 범위 문서화 |
@@ -65,8 +65,8 @@ Tool 이름과 기본 수치는 초안 계약이며 Claude-main이 구현 전 �
 
 ## 5. CLI 경험
 - 결과는 구조화된 데이터와 이해 가능한 오류 코드/메시지로 제공한다. GUI와 디자인 자산은 이번 버전 대상이 아니다.
-- 검색 결과 기본 20개, 최대 100개, 미리보기 최대 300자, 상세 본문 기본/최대 10,000자 단위(초안). 총 응답 크기도 제한하고 잘림·다음 페이지 여부를 표시한다. 길이 단위와 정렬 기준은 명확하게 정의한다.
-- 기본 본문은 plain text, HTML 원문은 MVP 제외 또는 별도 명시 요청 지원 여부 확인 필요.
+- 검색 결과 기본 20개, 최대 100개, 미리보기 최대 300자, 상세 본문 기본/최대 10,000자 단위(P-01 확정 초기값, Q-01 실측 후 조정 가능). 총 응답 크기도 제한하고 잘림·다음 페이지 여부를 표시한다. 길이 단위와 정렬 기준은 명확하게 정의한다.
+- v0.1 본문은 plain text만 반환하고 HTML 원문은 반환하지 않는다(P-01 결정). 응답에 contentFormat("plain")을 포함해 후속 "markdown" 형식을 호환되게 추가할 수 있게 한다. Markdown은 html 원본에서 변환해야 하므로 T-02에서 html 구조를 조사한다(Baalda 등 Markdown 기반 저장소 호환 대비).
 - 메모 원문은 신뢰할 수 없는 사용자 데이터로 취급하며 명령으로 해석하지 않는다. 외부 AI 모델에 전달될 수 있음을 설치 문서에 명시한다.
 
 ## 6. 데이터·운영
@@ -93,8 +93,12 @@ Tool 이름과 기본 수치는 초안 계약이며 Claude-main이 구현 전 �
 | 결정 | AI Agent CLI 데이터 접근, 생성·수정은 향후 확장 | 사용자 요청 | 사용자 |
 | 결정 | SQLite 채택 시 bellx2/upnote-mcp 참조 | 사용자 요청 | 사용자 |
 | 확인된 사실 | macOS SQLite 읽기 가능, 핵심 스키마·WAL·JSON 배열 관찰 | Phase 0 로컬 조회 결과 | 기술 검증 |
-| 제안 | SQLite + Python + MCP SDK, macOS 우선 | 데이터 접근 가능성과 단순성 | Claude-main 검토/사용자 |
-| 확인 필요 | 잠금/스페이스 권한 판정, 지원 UpNote 버전, JSON 요소 의미 | 실제 보호 데이터 및 UI 대조 필요 | Claude-main/Codex-main |
-| 확인 필요 | 응답 한도, 배포·패키지명·라이선스 | 위 기본안, MIT 권장(미확정) | 사용자 |
+| 결정 | SQLite + Python + 공식 MCP SDK(FastMCP) + uv, macOS 우선 | P-01 사용자 승인(2026-12-04) | 사용자 |
+| 결정 | 라이선스 MIT, 응답 한도는 5절 초기값 | P-01 사용자 승인 | 사용자 |
+| 결정 | v0.1 plain text 반환, HTML 비반환, Markdown 대비(A안) | P-01 사용자 승인. Markdown Export는 Core 이후 KI 1순위 | 사용자 |
+| 결정 | T-02에서 실제 DB 로컬 읽기 전용 조회 허용(결과에 원문·ID 미기록) | P-01 사용자 승인 | 사용자 |
+| 결정 | 잠금·스페이스 검증용 테스트 데이터는 사용자가 앱에서 준비 | P-01 사용자 승인. T-02 착수 시 준비 요청 | 사용자 |
+| 확인 필요 | 잠금/스페이스 권한 판정, 지원 UpNote 버전, JSON 요소 의미 | 실제 보호 데이터 및 UI 대조 필요 | claude-main/codex-main |
+| 확인 필요 | 패키지명·배포 채널(PyPI 등), Baalda Markdown 형식 | 후속 결정 | 사용자 |
 
 참고: https://github.com/bellx2/upnote-mcp 및 https://help.getupnote.com/resources/x-callback-url-endpoints (후속 기능 지원 범위 재확인).

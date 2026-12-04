@@ -1,27 +1,30 @@
 # upnote-mcp TASKS (v0.1 초안)
 
-> 기준: ../SPEC.md, PLAN.md · 관리: Claude-main. 모든 작업은 미완료 상태에서 시작한다. 검증 없이 완료 표시하지 않는다.
+> 기준: ../SPEC.md, PLAN.md · 관리: claude-main. 모든 작업은 미완료 상태에서 시작한다. 검증 없이 완료 표시하지 않는다.
 
 ## 범례
 - [ ] 미완료, [x] 완료 기준 검증 완료. 미실행 검증은 미완료.
-- Claude-main: 제품·기술·조정, Codex-main: QA, claude-1/2: 구현. 담당 파일은 후보이며 Claude-main이 착수 전 실제 범위 확정.
+- claude-main: 제품·기술·조정, codex-main: QA, claude-1/2: 구현. 담당 파일은 후보이며 claude-main이 착수 전 실제 범위 확정.
 - 전문 QA는 위험에 따라 지정한다. 생략 사유 기록. WORKFLOW 8절 품질 게이트 준수.
 
 ## 1. 제품 범위
-- [ ] **P-01** Claude-main — 초안 6종 검토 및 제품 범위 확정.
+- [ ] **P-01** claude-main — 초안 6종 검토 및 제품 범위 확정.
   - 산출물: SPEC/PLAN/TASKS 갱신, 실제 탭 확인.
+  - 결정(2026-12-04): Python/FastMCP/uv, MIT, 응답 한도 초기값, plain text + contentFormat(A안: Markdown 대비), T-02 실제 DB 읽기 전용 조회 허용, 잠금·스페이스 테스트 데이터 사용자 준비, 탭 이름 claude-main/claude-1/claude-2/codex-main/codex-design.
   - 완료: SQLite/macOS/MVP 기능·금지 범위·지원 대상·라이선스·배포 단계의 확정/제안/보류 구분. 사용자 승인 및 기술 선택 근거 기록. 미결정 사항은 승인된 POC 범위에 한정.
 
 ## 2. 기술 기반
-- [ ] **T-01** Claude-main (구현 배정 가능) — 프로젝트 부트스트랩.
-  - 선행: P-01. 후보 파일: pyproject.toml, uv.lock, .gitignore, src/upnote_mcp/__init__.py, tests/conftest.py, README.md 초안.
+- [ ] **T-01** claude-main (구현 배정 가능) — 프로젝트 부트스트랩.
+  - 선행: P-01. 후보 파일: pyproject.toml, uv.lock, .gitignore, LICENSE(MIT), src/upnote_mcp/__init__.py, tests/conftest.py, README.md 초안.
+  - .gitignore는 첫 커밋에 포함: .omc/, .env*, *.sqlite3*, *-wal, *-shm, *.upn*, 백업/로그, .venv/.
   - 완료: 지원 Python/SDK 버전·entrypoint·uv/lint/test/build 명령 확정, 합성 DB fixture 구축, 개인 데이터/DB/백업/WAL/로그/환경변수 제외 정책 확인. 라이선스는 사용자 결정 후 추가.
   - 확인: uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build(실제 설정 기준).
-  - Codex-main: 보안·fixture·의존성 위험 확인.
+  - codex-main: 보안·fixture·의존성 위험 확인.
 
-- [ ] **T-02** Claude-main 조정, claude-1/2 POC, Codex-main 테스트 전략 — 데이터 구조와 접근 정책 검증.
+- [ ] **T-02** claude-main 조정, claude-1/2 POC, codex-main 테스트 전략 — 데이터 구조와 접근 정책 검증.
   - 선행: T-01. 산출물: PLAN 검증 메모, 합성 fixture 및 테스트 설계, .codex-out/T-02-test-plan.md.
-  - 확인: JSON 요소 타입/매핑, organizers·notebookLinks·parent 관계, 미분류·다중 연결·고아 레코드, 잠금 노트북 및 상위 계층, 스페이스/locked·혼합 소속, NULL 상태, SQLite mode=ro/WAL/TCC, UI 대조 및 최신성.
+  - 사용자 준비: 앱에서 테스트용 잠금 노트북(하위 노트북 포함)·스페이스·다중 노트북 메모를 생성(T-02 착수 시 요청).
+  - 확인: notes.html 구조(제목·목록·체크박스·표·이미지·내부 링크)와 notes.text의 줄바꿈/목록 보존 여부(Markdown 변환 가능성), JSON 요소 타입/매핑, organizers·notebookLinks·parent 관계, 미분류·다중 연결·고아 레코드, 잠금 노트북 및 상위 계층, 스페이스/locked·혼합 소속, NULL 상태, SQLite mode=ro/WAL/TCC, UI 대조 및 최신성.
   - 완료: 확인된 관계와 미확인 범위 명시, fail-closed 정책 및 쿼리 계약 확정. 보호 데이터에 대한 실제 의미가 불확실하면 실제 DB 콘텐츠 출시 보류. 사용자 실제 DB는 승인된 로컬 조회만, 합성 fixture로 자동 테스트.
   - QA 이유: 접근 정책 오류가 모든 Tool에서 정보 유출이나 누락을 일으킬 수 있음.
 
@@ -30,28 +33,28 @@
   - 선행: T-02. 담당 후보: src/upnote_mcp/{config,db,repository,policy}.py, tests/test_config.py, tests/test_db.py, tests/test_repository.py, tests/test_policy.py.
   - 완료: F-07/08 및 조회 기반, 안전 URI·스키마 검사·파라미터 SQL·읽기 전용·WAL/권한 오류·보호 관계 처리, 미분류 포함 및 중복 제거.
   - 확인: 합성 fixture 단위/통합, 실패·경계·원본 논리 데이터 불변.
-  - Codex-main 독립 리뷰 필수: 데이터 무결성/보안.
+  - codex-main 독립 리뷰 필수: 데이터 무결성/보안.
 
 - [ ] **T-04** claude-2 — DTO·서비스·MCP Tools.
   - 선행: T-02 및 T-03의 검증된 인터페이스 계약. 실제 DB/정책 의존 통합은 T-03 완료 후.
   - 담당 후보: src/upnote_mcp/{models,service,tools,server}.py, tests/test_service.py, tests/test_tools.py, tests/test_mcp.py.
   - 완료: F-01~06, 검색/목록/상세/상태, Unicode 및 빈 값, 페이지·본문 제한·변경 감지, 프로토콜/오류 안전성. 공통 policy 우회 금지.
   - 확인: MCP init/list/call, 입력 경계, prompt injection 데이터 처리, 응답 크기와 로그 유출 방지.
-  - Codex-main 독립 리뷰 필수: 정책 일관성 및 핵심 기능.
+  - codex-main 독립 리뷰 필수: 정책 일관성 및 핵심 기능.
 
-- [ ] **T-05** Claude-main 통합 조정, 구현 탭 배정 — CLI 연동/CI/문서.
+- [ ] **T-05** claude-main 통합 조정, 구현 탭 배정 — CLI 연동/CI/문서.
   - 선행: T-03/04. 담당 후보: README.md, .github/workflows/ci.yml, tests/integration/ (기존 작업과 중복 금지).
   - 완료: 두 CLI 실제 stdio 연결 및 호출 증거, macOS 권한 최소화 가이드, 외부 모델 데이터 전달 고지, 실제 설치/제거 절차, CI lint/test/build 및 합성 fixture만 사용. 실사용 데이터 비공개.
-  - Codex-main: 독립 리뷰/설치 재현성·회귀 검증.
+  - codex-main: 독립 리뷰/설치 재현성·회귀 검증.
 
 ## 4. QA·반영
-- [ ] **Q-01** Codex-main — 통합 독립 리뷰 및 수용 기준.
+- [ ] **Q-01** codex-main — 통합 독립 리뷰 및 수용 기준.
   - 선행: T-03~05 구현 커밋.
   - 산출물: .codex-out/Q-01-review.md(민감 정보 제거), SPEC AC-01~08 대응 증거.
   - 완료: 보안/무결성/기능/경계/회귀 및 성능 결과 확인, 남은 위험·미확인 사항 기록, 지적 해소 및 재검증. 핵심 기준 미충족 시 반영 보류.
   - 재리뷰 최대 2회, 해결되지 않으면 보류 유지 및 사용자 결정 요청.
 
-- [ ] **R-01** Claude-main — 검증 후 승인된 반영.
+- [ ] **R-01** claude-main — 검증 후 승인된 반영.
   - 선행: Q-01 품질 게이트 해제 또는 사용자 명시적 예외 승인.
   - 완료: 최신 main 충돌/검증 확인, 승인된 통합·커밋 보고, 사용자 확인 방법 및 미검증 항목 보고.
   - GitHub Release/PyPI/MCP Registry 공개는 별도 사용자 승인과 배포 검증 전 수행하지 않는다.
@@ -67,9 +70,9 @@
 | ID | 후보 작업 | 선행/완료 기준 | QA 이유 |
 |---|---|---|---|
 | KI-B01 | 표준 Domain Model·메타데이터·링크·첨부 정보 계약 | Core 이후, 원본 ID/관계·optional·날짜·지원 필드 확인, 기존 Tool 호환 | 누락·관계 왜곡·민감 URL/경로 노출 |
-| KI-B02 | Markdown Export POC 및 계약 | B01, frontmatter·원본 보존·손실 보고·개별/일괄 경계 검증 | 변환 손실·경로 탈출·덮어쓰기 |
+| KI-B02 | Markdown Export POC 및 계약 (Core 이후 KI 1순위, P-01 결정) | B01, frontmatter·원본 보존·손실 보고·개별/일괄 경계 검증, Baalda Markdown 형식 호환 확인 | 변환 손실·경로 탈출·덮어쓰기 |
 | KI-B03 | 증분 조회 POC | B01, 정렬/커서·revision/hash·동일 timestamp·삭제/권한변화·snapshot diff 검증 | 누락·중복·거짓 삭제 |
 | KI-B04 | 확장 읽기 정책/후속 변경 Tool 안전성 | B01~03 관련 계약, 공통 fail-closed·명시적 승인·충돌/복구·멱등성 검증. 변경 기능은 공식 지원 확인 전 보류 | 보호 정보 유출·데이터 손상 |
 | KI-B05 | Deployment Readiness | Core 및 해당 KI 기능 검증 후, OS/headless/Docker/NAS/remote 지원 매트릭스, 인증·권한·설치 및 장애 검증 | 접근 제어·호환·운영 리스크 |
 
-Claude-main이 착수 시 담당·범위·검증 명령·수용 기준을 확정하고 Codex-main이 독립 검증한다. Knowledge Sync 서비스, Baalda, LLM Wiki, Hermes Agent, Dashboard, Publishing 및 NAS 인프라 자체 구축은 별도 프로젝트로 남긴다. 이번 문서 등록으로 어떤 구현 태스크도 완료 표시하지 않는다.
+claude-main이 착수 시 담당·범위·검증 명령·수용 기준을 확정하고 codex-main이 독립 검증한다. Knowledge Sync 서비스, Baalda, LLM Wiki, Hermes Agent, Dashboard, Publishing 및 NAS 인프라 자체 구축은 별도 프로젝트로 남긴다. 이번 문서 등록으로 어떤 구현 태스크도 완료 표시하지 않는다.
