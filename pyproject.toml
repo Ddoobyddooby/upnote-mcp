@@ -24,6 +24,17 @@ upnote-mcp = "upnote_mcp.server:main"
 requires = ["uv_build>=0.13.7,<0.14.0"]
 build-backend = "uv_build"
 
+[tool.uv.build-backend]
+# Never ship local data even if it lands inside the package directory (review T-01 #1).
+source-exclude = [
+    "**/*.sqlite*", "**/*.db*", "**/*-wal", "**/*-shm", "**/*-journal",
+    "**/*.upn*", "**/*.bak", "**/*.backup", "**/backups", "**/.env*", "**/*.log", "**/logs",
+]
+wheel-exclude = [
+    "**/*.sqlite*", "**/*.db*", "**/*-wal", "**/*-shm", "**/*-journal",
+    "**/*.upn*", "**/*.bak", "**/*.backup", "**/backups", "**/.env*", "**/*.log", "**/logs",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",

@@ -20,18 +20,20 @@ htmlcov/
 # Secrets and local environment
 .env
 .env.*
+.envrc
 
-# Real UpNote data must never be committed (synthetic fixtures are generated at test time)
-*.sqlite
-*.sqlite3
-*.sqlite3-*
+# Real UpNote data must never be committed (synthetic fixtures are generated at test time).
+# Broad prefix patterns also catch copies/archives such as *.sqlite3.bak or *.upn.zip.
+*.sqlite*
 *.db
+*.db.*
 *-wal
 *-shm
 *-journal
-*.upn
-*.upnx
+*.upn*
+*.bak
 *.backup
+*backup*/
 backups/
 *.log
 logs/
