@@ -14,13 +14,13 @@
   - 완료: SQLite/macOS/MVP 기능·금지 범위·지원 대상·라이선스·배포 단계의 확정/제안/보류 구분. 사용자 승인 및 기술 선택 근거 기록. 미결정 사항은 승인된 POC 범위에 한정.
 
 ## 2. 기술 기반
-- [ ] **T-01** claude-main (구현 배정 가능) — 프로젝트 부트스트랩.
+- [x] **T-01** claude-main (구현 배정 가능) — 프로젝트 부트스트랩.
   - 선행: P-01. 후보 파일: pyproject.toml, uv.lock, .gitignore, LICENSE(MIT), src/upnote_mcp/__init__.py, tests/conftest.py, README.md 초안.
   - .gitignore는 첫 커밋에 포함: .omc/, .env*, *.sqlite3*, *-wal, *-shm, *.upn*, 백업/로그, .venv/.
   - 완료: 지원 Python/SDK 버전·entrypoint·uv/lint/test/build 명령 확정, 합성 DB fixture 구축, 개인 데이터/DB/백업/WAL/로그/환경변수 제외 정책 확인. 라이선스는 사용자 결정 후 추가.
   - 확인: uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build(실제 설정 기준).
   - codex-main: 보안·fixture·의존성 위험 확인.
-  - 진행(2026-12-04, feat/T-01-bootstrap): 위 확인 명령 전부 통과(3.12/3.13/3.14 pytest), server.py는 Tool 없는 스켈레톤(T-04에서 claude-2 소유로 이관), 합성 fixture 스키마는 잠정이며 T-02에서 실제 스키마(DDL만)와 정렬. codex-main 확인 후 완료 처리.
+  - 진행(2026-12-04, feat/T-01-bootstrap): 위 확인 명령 전부 통과(3.12/3.13/3.14 pytest), server.py는 Tool 없는 스켈레톤(T-04에서 claude-2 소유로 이관), 합성 fixture 스키마는 잠정이며 T-02에서 실제 스키마(DDL만)와 정렬. codex-main 독립 리뷰(재리뷰 2) 통과로 완료(.codex-out/T-01-review.md).
 
 - [ ] **T-02** claude-main 조정, claude-1/2 POC, codex-main 테스트 전략 — 데이터 구조와 접근 정책 검증.
   - 선행: T-01. 산출물: PLAN 검증 메모, 합성 fixture 및 테스트 설계, .codex-out/T-02-test-plan.md.
