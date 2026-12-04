@@ -33,6 +33,12 @@ Claude Code CLI / Codex CLI
 
 Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가 생길 때 추가한다. 접근 정책은 각 쿼리에서 보호 데이터가 반환되기 전에 강제하며 동일 스냅샷에서 확인한다. 우회 가능한 별도 raw SQL Tool을 제공하지 않는다.
 
+### Knowledge Integration 확장 경계
+- MCP Interface → Application/Use Cases → Domain Models → UpNote Access Adapter → Data Source의 논리적 책임을 유지한다. 현재 후보 파일과 Python 스택을 우선하며 별도 추상 계층을 미리 구현하지 않는다.
+- 결정론적 데이터 추출·형식 변환·hash·페이지 처리와 AI 추론/위키 정제를 분리한다. 향후 Markdown 변환·메타데이터·첨부 기능은 transport에 종속되지 않도록 서비스 또는 adapter로 검토한다.
+- 안정적 원본 ID 및 명확한 optional 필드, 콘텐츠 형식과 버전, 호환 가능한 응답 계약을 고려하되 실제 값·관계·지원 기능을 검증하기 전 확정하지 않는다.
+- Export, 변경 조회, 삭제 감지 및 deployment 상세 설계는 [KNOWLEDGE_INTEGRATION.md](KNOWLEDGE_INTEGRATION.md) 참조. 이번 MVP의 DB/서비스/Tool 구현 순서와 AC는 그대로 적용한다.
+
 ## 3. 데이터 흐름과 계약
 1. 시작: 설정된 경로 검증 → 존재/권한/SQLite URI 안전 인코딩 → mode=ro (create 금지) → PRAGMA query_only=ON → 필요한 테이블/컬럼·형식 검사. 경로 누락/권한/호환성 문제는 정제된 오류로 처리. symlink·경로 입력 경계 검토.
 2. 읽기: 짧은 연결/읽기 트랜잭션, bounded busy timeout과 필요 시 제한 재시도. WAL/SHM 파일 직접 생성·삭제·복사/체크포인트 금지, immutable=1 금지(활성 DB). SQLite 엔진의 보조 파일 접근/관리 조건을 검증한다. 원본 논리 데이터의 불변을 검증하며 앱 동시 수정과 MCP의 변경을 혼동하지 않는다.
@@ -59,6 +65,7 @@ CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README
 - GitHub main은 검증된 커밋만, 로컬 uv 기반 실행 우선. 설치 명령과 패키지 entrypoint는 실제 빌드 확인 후 README에 문서화한다.
 - GitHub Actions에서 lint/test/build 검증 제안. PyPI 패키지명, MCP Registry 및 Claude Code Plugin 등록은 미확인·후속 승인. 아직 출시/배포/패키지 설치 성공을 주장하지 않는다.
 - 되돌리기는 MCP 등록 해제 및 이전 검증 버전 사용. UpNote DB 복구/수정 작업을 MCP가 수행하지 않는다. 보안 결함 발견 시 배포 중단 및 비활성화 안내. 공개 라이선스(MIT 권장)와 제3자 고지는 사용자 확인 후 반영.
+- 후속 배포는 macOS 로컬 stdio 기준으로 Windows/Linux, GUI 의존성, headless, Docker/CPU 호환성, NAS 배치 및 Streamable HTTP를 각각 검증한다. NAS에서 UpNote 원본 DB를 직접 사용할 수 있다고 가정하지 않는다. 원격 전송은 인증·접근 제어·암호화·비밀 관리와 정책 검증 후 별도 승인한다. 두 배치 후보 및 검증 기준은 KNOWLEDGE_INTEGRATION.md 7절 참조.
 
 ## 7. 작업 순서 및 오픈 이슈
 | 순서 | 산출물 | 위험·검증 |

@@ -9,6 +9,9 @@
 - 주요 사용자: UpNote 데스크톱과 MCP 지원 AI Agent CLI를 사용하는 개발자 및 개인 지식 관리 사용자(후자는 대상 확대 가설).
 - 성공 모습: 로컬에서 서버를 연결하고 자연어 요청으로 적절한 메모를 찾고, 원문을 읽고, 출처를 식별할 수 있다. UpNote 원본 데이터를 변경하지 않는다.
 
+### 장기 비전
+UpNote는 기록의 원천, upnote-mcp는 범용 데이터 접근 인터페이스, LLM Wiki는 정제된 지식, AI Agent는 지식 활용을 담당한다. 특정 모델·노트 앱·지식 서비스에 종속되지 않는 Personal Knowledge Platform / Personal Knowledge OS를 장기 목표로 삼는다. 원본 기록의 Single Source of Truth는 UpNote이며, 초기 외부 지식 저장소 동기화는 단방향으로 설계한다. 현재 v0.1 목표와 수용 기준은 유지한다. 상세 방향은 [Knowledge Integration Roadmap](docs/KNOWLEDGE_INTEGRATION.md)을 참조한다.
+
 ## 2. 목표와 범위
 ### v0.1 권장 범위
 - macOS 우선, 로컬 stdio MCP Server, SQLite 읽기 전용 데이터 소스.
@@ -21,6 +24,12 @@
 - Markdown/UPN/UPNX 파서, 첨부 파일 다운로드, 외부 서버·HTTP 서비스, 벡터 DB·임베딩·자동 분류, GUI.
 - Windows 지원, PyPI/MCP Registry/Claude Code Plugin Marketplace 등록은 후속 별도 결정.
 - v0.2 후보: 공식 URL Scheme으로 열기·생성(명시적 승인 및 결과 확인 필요). 수정·삭제는 공식 지원과 안전성 확인 전 보류. 원본 DB 직접 쓰기는 금지한다.
+
+### 장기 책임과 경계
+- upnote-mcp: 조회·검색, 검증된 인터페이스 기반 CRUD 및 노트북/태그 관리, 표준 메타데이터·링크·첨부 정보, Markdown Export 및 변경 조회 지원을 단계적으로 검토한다. 현재 Tool 목록과 중복되는 기능은 재정의하지 않는다.
+- 별도 프로젝트: Knowledge Sync의 상태·체크포인트·스케줄링·재시도 관리, Baalda 연동, LLM Wiki 생성/요약/분류, RAG·임베딩·벡터 DB·Knowledge Graph, 대시보드·게시·NAS 운영·Agent 자동화. 자동 양방향 동기화는 제외한다.
+- Markdown 백업 파서와 Markdown Export는 다른 기능이다. 후자는 UpNote 원본에서 의미를 보존해 내보내는 후속 기능이며 v0.1의 제외 범위를 바꾸지 않는다.
+- 장기 CRUD는 제품 방향이지 구현 가능성의 확인이 아니다. 공식 지원 및 보안·복구·충돌 검증 전 변경 기능을 활성화하지 않는다.
 
 ## 3. 핵심 사용자 흐름
 1. 사용자가 로컬 UpNote와 MCP Server를 준비하고 CLI에 등록한다.
@@ -42,6 +51,17 @@ Tool 이름과 기본 수치는 초안 계약이며 Claude-main이 구현 전 �
 | F-06 | get_source_status | 연결·스키마·권한 상태와 조회 기준 시각 | 전체 로컬 경로·계정 식별자·메모 원문 노출 금지 |
 | F-07 | 접근 정책 | 허용된 스페이스 및 잠금되지 않은 데이터만 노출 | 판별 불가 시 fail-closed, 모든 Tool 동일 적용 |
 | F-08 | 읽기 전용 | 사용자 메모 및 원본 DB 논리 데이터 불변 | 쓰기 SQL·DDL·직접 WAL 조작·임의 파일 접근 금지 |
+
+### 후속 요구사항 (v0.1 AC와 분리, 착수 별도 승인)
+| ID | 요구사항 | 목표 |
+|---|---|---|
+| KI-01 | 표준 노트 모델 | 안정적 원본 ID, 콘텐츠 형식, 시간대, 복수 노트북·태그·링크·첨부 메타데이터, 확인되지 않은 값은 optional |
+| KI-02 | Markdown Export | 단일/노트북/조건별 내보내기, YAML frontmatter와 원본 관계 보존, 변환 손실 표시 |
+| KI-03 | 변경 조회 | 안정적 페이지/커서, revision/hash, 변경·삭제 상태 조회 가능성 및 snapshot diff 대안 |
+| KI-04 | 데이터 보호 | 범위 제한·권한·잠금 정책 재사용, 민감 데이터 최소화, 쓰기 Tool 기본 비활성 및 승인·복구 |
+| KI-05 | 배포 호환성 | OS·headless·Docker·NAS·원격 MCP 지원 가능성 검증, 지원 범위 문서화 |
+
+상세 계약과 검증 후보는 docs/KNOWLEDGE_INTEGRATION.md에 둔다. 기존 F-01~08과 AC-01~08은 변경하지 않는다.
 
 ## 5. CLI 경험
 - 결과는 구조화된 데이터와 이해 가능한 오류 코드/메시지로 제공한다. GUI와 디자인 자산은 이번 버전 대상이 아니다.

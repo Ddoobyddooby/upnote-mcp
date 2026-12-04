@@ -6,6 +6,7 @@ Claude 개발팀 지침. 한국어로 간결하게 답한다. AGENTS.md와 팀 �
 - UpNote 로컬 데이터를 Claude Code/Codex CLI에서 검색·조회하는 독립 MCP Server.
 - SPEC.md(제품 목표·수용 기준), docs/PLAN.md(기술·검증), docs/TASKS.md(순서·담당), docs/WORKFLOW.md(협업·QA). 제품 충돌은 SPEC > PLAN > TASKS. 사용자 제품 결정 및 위험 수용을 임의 확정하지 않는다.
 - 초기 문서는 Phase 0 조사에 근거한 초안이다. 첫 작업은 사용자 결정 확인과 기술 POC 계획 확정이며, 즉시 전체 구현하지 않는다.
+- docs/KNOWLEDGE_INTEGRATION.md는 Personal Knowledge Platform 연동의 장기 설계 기준이다. 기존 P-01~R-01 우선순위와 읽기 전용 MVP는 유지하며 KI Backlog는 별도 사용자 승인 후 배분한다. 새로운 Tool 계약은 기존 네이밍·Python Domain Model·호환성을 우선한다. 동기화 상태 관리·LLM Wiki·Baalda·NAS 운영은 별도 프로젝트에 맡긴다.
 
 ## 팀 역할
 | 역할 | 책임 | 탭 |

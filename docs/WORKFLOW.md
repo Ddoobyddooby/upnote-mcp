@@ -11,9 +11,11 @@
 | SPEC.md | Claude-main, 사용자 결정 | 제품 목표·흐름·수용 기준 |
 | docs/PLAN.md | Claude-main | 기술 구조·흐름·검증·배포 |
 | docs/TASKS.md | Claude-main | 의존 순서·담당·완료 기준·QA |
+| docs/KNOWLEDGE_INTEGRATION.md | Claude-main, 사용자 범위 결정 및 Codex-main 독립 검증 | 장기 연동 계약·배포 후보·검증 및 로드맵 |
 | AGENTS.md/CLAUDE.md/docs/WORKFLOW.md | Claude-main/Codex-main 일치 확인 | 역할·권한·게이트 |
 
 제품 문서 충돌은 SPEC > PLAN > TASKS. 사용자 직접 지시와 실제 환경의 사실을 반영한다.
+장기 로드맵은 승인된 SPEC/PLAN/TASKS보다 우선하지 않는다. 신규 단계는 사용자 범위 승인과 Claude-main의 태스크/계약 확정 후 시작한다. 데이터 모델·Export·증분 조회·변경 Tool·원격 배포 확장 시 호환성과 보안 QA를 별도 지정한다.
 
 ## 3. 요청부터 반영까지
 1. Claude-main 접수·기획: 사용자 발언/제안/확인 필요 구분, 제품 범위 및 우선순위 사용자 확인.
