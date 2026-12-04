@@ -29,6 +29,10 @@ FORBIDDEN = [
     ".env",
     ".envrc",
     "backups/synthetic.md",
+    "backup/synthetic.md",
+    "my-backup/synthetic.md",
+    ".omc/state.json",
+    ".DS_Store",
 ]
 
 
@@ -44,25 +48,28 @@ def test_build_excludes_local_data(tmp_path: Path) -> None:
         (pkg / rel).parent.mkdir(parents=True, exist_ok=True)
         (pkg / rel).write_bytes(b"")
 
-    out = tmp_path / "dist"
-    subprocess.run(
-        [UV, "build", "--quiet", "--out-dir", str(out), str(proj)],
-        check=True,
-        capture_output=True,
-    )
+    archives: list[list[str]] = []
+    for mode, extra in (("default", []), ("direct-wheel", ["--wheel"])):
+        out = tmp_path / f"dist-{mode}"
+        subprocess.run(
+            [UV, "build", "--quiet", *extra, "--out-dir", str(out), str(proj)],
+            check=True,
+            capture_output=True,
+        )
+        for sdist in out.glob("*.tar.gz"):
+            with tarfile.open(sdist) as tf:
+                archives.append(tf.getnames())
+        [wheel] = out.glob("*.whl")
+        with zipfile.ZipFile(wheel) as zf:
+            wheel_names = zf.namelist()
+            archives.append(wheel_names)
+            entry_points = zf.read(
+                next(n for n in wheel_names if n.endswith("entry_points.txt"))
+            ).decode()
+        assert "upnote-mcp = upnote_mcp.server:main" in entry_points
 
-    [sdist] = out.glob("*.tar.gz")
-    [wheel] = out.glob("*.whl")
-    with tarfile.open(sdist) as tf:
-        sdist_names = tf.getnames()
-    with zipfile.ZipFile(wheel) as zf:
-        wheel_names = zf.namelist()
-        entry_points = zf.read(
-            next(n for n in wheel_names if n.endswith("entry_points.txt"))
-        ).decode()
-
-    for names in (sdist_names, wheel_names):
+    assert len(archives) == 3  # sdist, wheel via sdist, direct wheel
+    for names in archives:
         leaked = [n for n in names for rel in FORBIDDEN if n.endswith(rel)]
         assert leaked == []
         assert any(n.endswith("upnote_mcp/server.py") for n in names)
-    assert "upnote-mcp = upnote_mcp.server:main" in entry_points

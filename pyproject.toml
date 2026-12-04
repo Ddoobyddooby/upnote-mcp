@@ -28,11 +28,15 @@ build-backend = "uv_build"
 # Never ship local data even if it lands inside the package directory (review T-01 #1).
 source-exclude = [
     "**/*.sqlite*", "**/*.db*", "**/*-wal", "**/*-shm", "**/*-journal",
-    "**/*.upn*", "**/*.bak", "**/*.backup", "**/backups", "**/.env*", "**/*.log", "**/logs",
+    "**/*.upn*", "**/*.bak", "**/*.backup", "**/*backup*/**", "**/*.log", "**/logs",
+    # Hidden files/dirs never belong in the package (.env*, .envrc, .omc/, .DS_Store, ...).
+    "**/.*",
 ]
 wheel-exclude = [
     "**/*.sqlite*", "**/*.db*", "**/*-wal", "**/*-shm", "**/*-journal",
-    "**/*.upn*", "**/*.bak", "**/*.backup", "**/backups", "**/.env*", "**/*.log", "**/logs",
+    "**/*.upn*", "**/*.bak", "**/*.backup", "**/*backup*/**", "**/*.log", "**/logs",
+    # Hidden files/dirs never belong in the package (.env*, .envrc, .omc/, .DS_Store, ...).
+    "**/.*",
 ]
 
 [dependency-groups]
