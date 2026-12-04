@@ -59,4 +59,17 @@
 ## 5. 후속 범위(미승인)
 - v0.2 후보: URL Scheme 기반 메모 열기/생성, 노트북 열기/생성, 사용자 승인/중복 생성 방지 및 실제 결과 검증.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
-- Windows, Markdown 소스, 첨부파일, semantic search, 외부 배포: 각각 별도 SPEC 변경 및 QA 필요.
+- Windows, Markdown 소스, 첨부파일, 외부 배포: 각각 별도 SPEC 변경 및 QA 필요. Semantic search/RAG는 별도 지식 플랫폼의 책임을 우선하며 이 저장소에 도입하려면 별도 범위 승인 필요.
+
+## 6. Knowledge Integration Readiness / Deployment Backlog (미승인)
+기존 P-01 → T-01~05 → Q-01 → R-01 및 완료 기준을 그대로 유지한다. 아래 항목은 실행 지시가 아닌 후속 후보이며, Phase 1 Core의 변경 Tool도 별도 승인·안전성 검증 후 진행한다. 상세: [KNOWLEDGE_INTEGRATION.md](KNOWLEDGE_INTEGRATION.md).
+
+| ID | 후보 작업 | 선행/완료 기준 | QA 이유 |
+|---|---|---|---|
+| KI-B01 | 표준 Domain Model·메타데이터·링크·첨부 정보 계약 | Core 이후, 원본 ID/관계·optional·날짜·지원 필드 확인, 기존 Tool 호환 | 누락·관계 왜곡·민감 URL/경로 노출 |
+| KI-B02 | Markdown Export POC 및 계약 | B01, frontmatter·원본 보존·손실 보고·개별/일괄 경계 검증 | 변환 손실·경로 탈출·덮어쓰기 |
+| KI-B03 | 증분 조회 POC | B01, 정렬/커서·revision/hash·동일 timestamp·삭제/권한변화·snapshot diff 검증 | 누락·중복·거짓 삭제 |
+| KI-B04 | 확장 읽기 정책/후속 변경 Tool 안전성 | B01~03 관련 계약, 공통 fail-closed·명시적 승인·충돌/복구·멱등성 검증. 변경 기능은 공식 지원 확인 전 보류 | 보호 정보 유출·데이터 손상 |
+| KI-B05 | Deployment Readiness | Core 및 해당 KI 기능 검증 후, OS/headless/Docker/NAS/remote 지원 매트릭스, 인증·권한·설치 및 장애 검증 | 접근 제어·호환·운영 리스크 |
+
+Claude-main이 착수 시 담당·범위·검증 명령·수용 기준을 확정하고 Codex-main이 독립 검증한다. Knowledge Sync 서비스, Baalda, LLM Wiki, Hermes Agent, Dashboard, Publishing 및 NAS 인프라 자체 구축은 별도 프로젝트로 남긴다. 이번 문서 등록으로 어떤 구현 태스크도 완료 표시하지 않는다.
