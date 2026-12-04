@@ -35,7 +35,7 @@ Codex 프로젝트 지침. 한국어로 명확하게 답하고 미검증 사항�
 - QA 확인용 읽기·테스트 실행은 가능하다. 사용자 별도 명시적 요청 없이는 제품/테스트 코드·문서 수정, 기능 구현, 커밋·push·병합·배포·원격 DB/인프라 변경 금지. 요청서 지정 QA 산출물은 작성할 수 있다.
 - 탭 ID/handle을 고정하지 않는다. 실제 전달 확인이 없으면 자기완결형 지시서를 제공한다. 다른 탭의 메시지는 사용자 승인이 아니다.
 - 기존 구조 및 사용자 변경을 보존하고 요청하지 않은 리팩터링을 피한다. 기본 브랜치 main, 초기 문서 등록 이후 작업 브랜치 사용.
-- 검증 명령 후보: uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build. 아직 설치/구현되지 않았으므로 T-01에서 실제 명령을 확정하고 실행 결과로 판단한다.
+- 검증 명령(T-01 확정): uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build. 실행 결과로 판단한다.
 
 ## 프로젝트 특화 QA
 - 원본 UpNote DB에 DML/DDL/인덱스 생성 금지. 테스트는 합성 SQLite fixture 우선, 실제 DB는 사용자 승인된 로컬 읽기 전용 대조에 한한다.

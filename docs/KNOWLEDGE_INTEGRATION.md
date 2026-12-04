@@ -109,7 +109,7 @@ personal-knowledge/
 Raw는 원본에 충실한 수집 계층, Wiki는 AI 정제 계층, Published는 검토·승인된 공개 자료, Metadata는 동기화 상태 및 lineage, Schema는 관리 규칙이다. Baalda 동기화 백엔드와 실제 Markdown Vault를 동일시하지 않는다. 공식 파일 접근/MCP 인터페이스와 동기화 방식 검증 전 직접 내부 저장소 수정 금지. 실제 개인 기록을 공개 소스 Git에 저장하지 않는다. 게시 대상은 별도 승인과 민감정보 검토가 필요하다.
 
 ## 7. Deployment Readiness
-현 MVP는 macOS 로컬 stdio, Python/FastMCP/SQLite 읽기 전용 후보이며 실제 서버·CLI 연동 미검증. 다음은 조건부 장기 배치안이다.
+현 MVP는 macOS 로컬 stdio, Python/MCP SDK(MCPServer)/SQLite 읽기 전용 후보이며 실제 서버·CLI 연동 미검증. 다음은 조건부 장기 배치안이다.
 
 | Case | 후보 배치 | 검증 조건 |
 |---|---|---|

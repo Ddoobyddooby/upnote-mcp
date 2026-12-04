@@ -9,7 +9,7 @@
 - 링크 컬럼 tagLinks/noteLinks/notebookLinks/fileIds는 조사 데이터에서 유효 JSON 배열. 내부 요소 의미는 미확정. 밀리초 Unix timestamp와 WAL 확인. 일부 메모는 활성 organizers 연결 없음, 일부 빈 필드 및 매우 긴 본문 존재. 현재 샘플에 잠금/비NULL space 사례가 없어 보안 검증이 남았다.
 - 조사한 기본 백업은 UPN/UPNX 및 revisions 구조였으며 Markdown이 발견되지 않았다. 별도 Markdown 내보내기 존재 여부는 미확인. MVP 백업 파서 제외.
 - 기본 경로 후보: ~/Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/upnote.sqlite3. UPNOTE_DB_PATH 환경변수로 재설정. 실제 사용자 경로·식별자는 고정하지 않는다. TCC 권한 오류 관찰; 전체 디스크 접근 권한은 광범위하므로 필요한 실행 환경에서 최소 권한과 철회 방법을 안내한다.
-- 확정(P-01): Python + 공식 MCP Python SDK의 FastMCP + stdio, uv, 내장 sqlite3/json, Pydantic(필요 시), pytest/Ruff, GitHub Actions. SDK와 Python 버전 호환성은 T-01에서 확인해 고정(로컬 Python 3.14.2, uv 0.13.7 확인; SDK 호환 미확인 시 3.12/3.13 고정 검토). 라이선스 MIT. TypeScript + Bun 대안은 채택하지 않음.
+- 확정(P-01/T-01): Python + 공식 MCP Python SDK v2의 MCPServer(구 FastMCP, `mcp.server.mcpserver`) + stdio, uv, 내장 sqlite3/json, Pydantic(필요 시), pytest/Ruff, GitHub Actions. T-01 확정: mcp>=2.3,<3(MIT, Python 3.10~3.14 공식 지원), requires-python >=3.12, 개발 기본 3.14(.python-version), 빌드 백엔드 uv_build, entrypoint `upnote-mcp = upnote_mcp.server:main`. 3.12/3.13/3.14에서 테스트 통과 확인. 라이선스 MIT. TypeScript + Bun 대안은 채택하지 않음.
 - MVP에서는 SQL LIKE 기반 검색을 우선하고 실측으로 성능을 평가한다. FTS/별도 인덱스는 필요 시 외부 로컬 인덱스만 별도 설계한다. 원본에 인덱스 금지. 별도 서버·API·벡터 DB·Docker 불필요.
 - 참고: https://github.com/bellx2/upnote-mcp (src/upnote.ts, src/index.ts, CLAUDE.md, README.md). 기존 TypeScript/Bun 읽기 전용 접근 및 SQL 참조, 실제 호환성 독립 검증. 코드 재사용 시 MIT 원문 저작권/라이선스 고지 보존.
 - 참고: https://help.getupnote.com/resources/x-callback-url-endpoints (후속 URL Scheme 기능). 기존 메모 수정 지원 미확인, MVP는 읽기 전용. 공식 지원 여부와 실제 성공 확인 방식은 별도 POC.
@@ -53,7 +53,7 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
 CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README 설치/제거 가이드. GUI/시안/포트 없음. 양 CLI의 현재 버전별 로컬 stdio 등록 구문을 문서/실제 실행으로 검증한다. 앱 전체 디스크 권한을 일괄 부여하도록 강제하지 않는다.
 
 ## 5. 검증·품질 위험
-- 후보 명령: uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build. 실제 pyproject/lockfile 설정은 T-01에서 확정. CI는 합성 fixture만 사용.
+- 검증 명령(T-01 확정): uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build. 테스트는 MCP in-memory Client와 실제 stdio 하위 프로세스 핸드셰이크를 모두 사용. CI는 합성 fixture만 사용.
 - 단위: URI/입력/LIKE escape, JSON 타입·오류, DTO/NULL, Unicode 분할, 날짜 단위, 범위 필터.
 - 통합: 다중 소속·미분류·고아 관계, 삭제/휴지통, 잠금 상위/스페이스/혼합 관계, 태그 누출, WAL 독자/작성자, DB 부재/권한/스키마 변경, 쓰기 차단, bounded retries, 안정 정렬 및 버전 변경.
 - 프로토콜: MCP init/list/call, 잘못된 인수, 오류 메시지, stdio 오염 방지, 반환 크기, 민감 경로 제거, 지시문 포함 메모가 실행되지 않음.
@@ -78,9 +78,9 @@ CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README
 
 | 결정 항목 | 제안/시점 | 결정자 |
 |---|---|---|
-| 기본 소스/스택 | SQLite/Python/FastMCP/uv 확정(P-01) | 사용자 |
+| 기본 소스/스택 | SQLite/Python/MCP SDK v2 MCPServer/uv 확정(P-01, T-01) | 사용자 |
 | 라이선스 | MIT 확정(P-01), T-01에서 LICENSE 추가 | 사용자 |
-| 지원 Python/SDK 버전 | T-01 실측 후 고정 | claude-main |
+| 지원 Python/SDK 버전 | Python >=3.12, mcp>=2.3,<3 (T-01 확정) | claude-main |
 | 패키지명·배포 채널 | 후속 결정 | 사용자 |
 | 본문 형식 | v0.1 plain text + contentFormat, Markdown은 KI-B02 1순위(P-01 A안) | 사용자 |
 | 잠금 및 작업 공간 경계 | T-02에서 UI/DB 검증 후 확정 | claude-main/codex-main, 사용자 범위 결정 |

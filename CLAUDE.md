@@ -36,7 +36,7 @@ Claude 개발팀 지침. 한국어로 간결하게 답한다. AGENTS.md와 팀 �
 
 ## 구현·Git·검증
 - 기본 브랜치 main. 초기 문서 등록 이후 직접 커밋하지 않는다. 제안 브랜치 feat/<task-id>-<slug>, fix/<task-id>-<slug>, docs/<task-id>-<slug>, 각 worktree 분리. 커밋은 Conventional Commits 제안.
-- 후보 명령: uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build. T-01에서 실제 설정·지원 Python/MCP SDK 버전과 명령 확정.
+- 검증 명령(T-01 확정): uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build. Python >=3.12(개발 3.14), mcp>=2.3,<3(MCPServer API).
 - 완료 기준 검증 후 TASKS 완료 처리. 실행하지 못한 검증은 미확인. push·병합·배포는 사용자 지시 또는 승인된 절차에 따른다.
 - SQLite 원본 DB 읽기 전용, 임의 SQL·DB 수정·실데이터 fixture·민감 로그 금지. 잠금/스페이스 보호 실패 시 비노출. DB 직접 쓰기 기능은 구현하지 않는다.
 - 참고 OSS bellx2/upnote-mcp와 공식 URL Scheme 문서는 PLAN에 기재한다. 재사용은 라이선스 고지 준수. 명시적 제품 결정이 없으면 후속 생성·수정, 패키지 공개를 시작하지 않는다.

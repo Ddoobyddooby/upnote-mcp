@@ -93,7 +93,7 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 | 결정 | AI Agent CLI 데이터 접근, 생성·수정은 향후 확장 | 사용자 요청 | 사용자 |
 | 결정 | SQLite 채택 시 bellx2/upnote-mcp 참조 | 사용자 요청 | 사용자 |
 | 확인된 사실 | macOS SQLite 읽기 가능, 핵심 스키마·WAL·JSON 배열 관찰 | Phase 0 로컬 조회 결과 | 기술 검증 |
-| 결정 | SQLite + Python + 공식 MCP SDK(FastMCP) + uv, macOS 우선 | P-01 사용자 승인(2026-12-04) | 사용자 |
+| 결정 | SQLite + Python + 공식 MCP Python SDK(v2 MCPServer, 구 FastMCP) + uv, macOS 우선 | P-01 사용자 승인(2026-12-04) | 사용자 |
 | 결정 | 라이선스 MIT, 응답 한도는 5절 초기값 | P-01 사용자 승인 | 사용자 |
 | 결정 | v0.1 plain text 반환, HTML 비반환, Markdown 대비(A안) | P-01 사용자 승인. Markdown Export는 Core 이후 KI 1순위 | 사용자 |
 | 결정 | T-02에서 실제 DB 로컬 읽기 전용 조회 허용(결과에 원문·ID 미기록) | P-01 사용자 승인 | 사용자 |

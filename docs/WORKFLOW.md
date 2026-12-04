@@ -30,7 +30,7 @@
 ## 5. Git·worktree·검증
 - 기본 브랜치 main. 초기 문서 등록은 사용자 지시로 부트스트랩하는 예외이며, 이후 기본 브랜치 직접 커밋 금지.
 - 제안: feat/<task-id>-<slug>, fix/<task-id>-<slug>, docs/<task-id>-<slug>; 브랜치별 worktree 분리, Conventional Commits. claude-main이 T-01에서 실제 규칙 확인.
-- 후보 명령: uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build. 실제 설치/설정 후 확정. 커밋/반영 전 해당 검사와 최신 main 충돌 여부 확인.
+- 검증 명령(T-01 확정): uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build. 커밋/반영 전 해당 검사와 최신 main 충돌 여부 확인.
 - push·병합·배포는 사용자 지시 또는 승인된 절차에 따름. 테스트·CI·릴리스 성공을 실행 없이 주장하지 않는다.
 - 공개 저장소: 실제 메모·DB·backup·WAL/SHM·실제 첨부·ID·개인 절대 경로·민감 로그·토큰·환경파일 금지. 합성 fixture 및 정제 QA 증거만 커밋. 참고 코드 재사용 시 저작권/라이선스 고지 보존.
 

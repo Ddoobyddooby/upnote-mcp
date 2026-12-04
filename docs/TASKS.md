@@ -10,7 +10,7 @@
 ## 1. 제품 범위
 - [x] **P-01** claude-main — 초안 6종 검토 및 제품 범위 확정.
   - 산출물: SPEC/PLAN/TASKS 갱신, 실제 탭 확인.
-  - 결정(2026-12-04): Python/FastMCP/uv, MIT, 응답 한도 초기값, plain text + contentFormat(A안: Markdown 대비), T-02 실제 DB 읽기 전용 조회 허용, 잠금·스페이스 테스트 데이터 사용자 준비, 탭 이름 claude-main/claude-1/claude-2/codex-main/codex-design.
+  - 결정(2026-12-04): Python/MCP SDK/uv, MIT, 응답 한도 초기값, plain text + contentFormat(A안: Markdown 대비), T-02 실제 DB 읽기 전용 조회 허용, 잠금·스페이스 테스트 데이터 사용자 준비, 탭 이름 claude-main/claude-1/claude-2/codex-main/codex-design.
   - 완료: SQLite/macOS/MVP 기능·금지 범위·지원 대상·라이선스·배포 단계의 확정/제안/보류 구분. 사용자 승인 및 기술 선택 근거 기록. 미결정 사항은 승인된 POC 범위에 한정.
 
 ## 2. 기술 기반
@@ -20,6 +20,7 @@
   - 완료: 지원 Python/SDK 버전·entrypoint·uv/lint/test/build 명령 확정, 합성 DB fixture 구축, 개인 데이터/DB/백업/WAL/로그/환경변수 제외 정책 확인. 라이선스는 사용자 결정 후 추가.
   - 확인: uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build(실제 설정 기준).
   - codex-main: 보안·fixture·의존성 위험 확인.
+  - 진행(2026-12-04, feat/T-01-bootstrap): 위 확인 명령 전부 통과(3.12/3.13/3.14 pytest), server.py는 Tool 없는 스켈레톤(T-04에서 claude-2 소유로 이관), 합성 fixture 스키마는 잠정이며 T-02에서 실제 스키마(DDL만)와 정렬. codex-main 확인 후 완료 처리.
 
 - [ ] **T-02** claude-main 조정, claude-1/2 POC, codex-main 테스트 전략 — 데이터 구조와 접근 정책 검증.
   - 선행: T-01. 산출물: PLAN 검증 메모, 합성 fixture 및 테스트 설계, .codex-out/T-02-test-plan.md.
