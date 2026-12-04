@@ -8,7 +8,7 @@
 - 전문 QA는 위험에 따라 지정한다. 생략 사유 기록. WORKFLOW 8절 품질 게이트 준수.
 
 ## 1. 제품 범위
-- [ ] **P-01** claude-main — 초안 6종 검토 및 제품 범위 확정.
+- [x] **P-01** claude-main — 초안 6종 검토 및 제품 범위 확정.
   - 산출물: SPEC/PLAN/TASKS 갱신, 실제 탭 확인.
   - 결정(2026-12-04): Python/FastMCP/uv, MIT, 응답 한도 초기값, plain text + contentFormat(A안: Markdown 대비), T-02 실제 DB 읽기 전용 조회 허용, 잠금·스페이스 테스트 데이터 사용자 준비, 탭 이름 claude-main/claude-1/claude-2/codex-main/codex-design.
   - 완료: SQLite/macOS/MVP 기능·금지 범위·지원 대상·라이선스·배포 단계의 확정/제안/보류 구분. 사용자 승인 및 기술 선택 근거 기록. 미결정 사항은 승인된 POC 범위에 한정.
