@@ -225,3 +225,28 @@ def test_overlong_path_and_nul_byte_are_sanitized(tmp_path: Path) -> None:
         assert err.value.code in {"source_missing", "permission_denied"}
         assert str(tmp_path) not in str(err.value)
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "table", ["notes", "notebooks", "tags", "workspaces", "lists", "organizers"]
+)
+@pytest.mark.parametrize("extra_first", [False, True])
+def test_composite_primary_key_is_schema_unsupported(
+    tmp_path: Path, table: str, extra_first: bool
+) -> None:
+    path = build_synthetic_db(tmp_path / "cpk.sqlite3")
+    con = sqlite3.connect(path)
+    info = list(con.execute(f"PRAGMA table_info({table})"))  # noqa: S608
+    other = next(r[1] for r in info if r[1] != "id")
+    decl = ", ".join(f'"{r[1]}" {r[2]}' for r in info)
+    key = f'"{other}", "id"' if extra_first else f'"id", "{other}"'
+    cols = ",".join(f'"{r[1]}"' for r in info)
+    con.execute(f"ALTER TABLE {table} RENAME TO old_t")  # noqa: S608
+    con.execute(f"CREATE TABLE {table} ({decl}, PRIMARY KEY ({key}))")  # noqa: S608
+    con.execute(f"INSERT INTO {table} SELECT {cols} FROM old_t")  # noqa: S608
+    con.execute("DROP TABLE old_t")
+    con.commit()
+    con.close()
+    with pytest.raises(SourceError) as err, read_snapshot(path):
+        pass
+    assert err.value.code == "schema_unsupported"
