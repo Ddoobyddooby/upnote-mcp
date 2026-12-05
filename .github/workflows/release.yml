@@ -1,0 +1,100 @@
+name: Release
+
+# Tag push (v*): verify, build and publish to PyPI via Trusted Publishing (OIDC, no stored token).
+# workflow_dispatch: verify and build only, never publishes.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false  # never cancel a release half way
+
+jobs:
+  build:
+    name: Verify and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Defence in depth: tests must never see a real UpNote DB.
+      UPNOTE_MCP_DB_PATH: /nonexistent/upnote-mcp-release/upnote.sqlite3
+      UPNOTE_MCP_SPACES: ""
+    steps:
+      # Third-party actions are pinned to commit SHAs (tag in the comment).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.7"
+          python-version: "3.14"
+          enable-cache: false
+      - name: Tag must match the pyproject version
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          uv run --no-project python - <<'PY'
+          import os, sys, tomllib
+          with open("pyproject.toml", "rb") as f:
+              version = tomllib.load(f)["project"]["version"]
+          tag = os.environ["TAG"]
+          if tag != f"v{version}":
+              sys.exit(f"tag does not match pyproject version {version!r}")
+          print("tag matches pyproject version")
+          PY
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest
+      - run: uv build
+      - name: Inspect the distributions
+        run: |
+          uv run --no-project python - <<'PY'
+          import pathlib, re, sys, tarfile, zipfile
+          dist = pathlib.Path("dist")
+          wheels, sdists = sorted(dist.glob("*.whl")), sorted(dist.glob("*.tar.gz"))
+          visible = [p for p in dist.iterdir() if not p.name.startswith(".")]  # uv adds .gitignore
+          if len(wheels) != 1 or len(sdists) != 1 or len(visible) != 2:
+              sys.exit("dist/ must hold exactly one wheel and one sdist")
+          names = zipfile.ZipFile(wheels[0]).namelist() + tarfile.open(sdists[0]).getnames()
+          bad = re.compile(
+              r"(^|/)(tests|\.codex-out|\.omc|\.github|\.git|docs)(/|$)"
+              r"|\.(sqlite3?|db|upn|upnx|bak|log)(-wal|-shm|-journal)?$|(^|/)\.env"
+          )
+          leaked = [n for n in names if bad.search(n)]
+          if leaked:
+              sys.exit(f"unexpected files in distributions: {len(leaked)}")
+          print("distributions contain no tests, local data or tooling files")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    # only a real tag push publishes; manual runs stop after the build job
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/upnote-mcp
+    permissions:
+      id-token: write  # OIDC for Trusted Publishing; nothing else is granted
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
