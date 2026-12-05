@@ -33,6 +33,7 @@
   - fixture 보강(T-01 리뷰 #4): 실제 키·JSON 형태 확인 후 workspaces와 연결된 잠금/비잠금/미확인 스페이스, organizers↔notebookLinks 불일치·고아, 잘못된 JSON/요소 타입, NULL 보호 상태, 삭제 노트북·태그에 연결된 메모를 독립 사례로 구성. T-03에서 노출/비노출을 구분 검증 가능해야 함.
 
 ## 3. 구현
+- 인터페이스 계약(2026-12-05, claude-main): src/upnote_mcp/records.py — T-03이 NoteSource/Snapshot 구현, T-04가 소비. 변경은 claude-main 경유.
 - [ ] **T-03** claude-1 — config/DB/repository/access policy.
   - 선행: T-02. 담당 후보: src/upnote_mcp/{config,db,repository,policy}.py, tests/test_config.py, tests/test_db.py, tests/test_repository.py, tests/test_policy.py.
   - 완료: F-07/08 및 조회 기반, 안전 URI·스키마 검사·파라미터 SQL·읽기 전용·WAL/권한 오류·보호 관계 처리, 미분류 포함 및 중복 제거.
