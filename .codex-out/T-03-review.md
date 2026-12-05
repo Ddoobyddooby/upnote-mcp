@@ -62,3 +62,11 @@
 - #1 빈 문자열 ID의 허용 workspace가 있어도 메모가 보이지 않았다. #2 상하위 노트북 간 스페이스 불일치와 삭제된 `lists` 행의 스페이스 불일치에서 이전 공개 메모가 모두 숨겨졌다.
 - #4 합성 `inactive=NULL` 태그가 메모의 태그에서 빠졌으며 메모 자체는 가시였다. #5 순환 심볼릭 링크는 파일명이 없는 `source_missing`으로 정제됐다. #6 PLAN의 경로 설정 이름과 구현이 `UPNOTE_MCP_DB_PATH`로 일치했다.
 - 직접 실행한 `git diff --check`, locked sync, Ruff 검사/포맷 검사, Python 3.14.2 pytest 429개, 빌드는 통과했다. 테스트에 누락된 임시 DB 경로를 설정했다. 실제 UpNote DB와 앱에 대한 실측은 수행하지 않았으며, 실측 결과는 구현 탭 보고로 구분했다.
+
+## 재리뷰 2
+
+통과 · `feat/T-03-data @ 881337503f196fad9ceab78a0b326d5dc3bd69d0` · 이전 `e5d7cf0`. **T-03 QA 반영 보류 해제.**
+
+- 마지막 지적 #3 해결. `src/upnote_mcp/db.py:117`에서 `id`의 기본 키 순서가 1이며 나머지 모든 컬럼이 키에 속하지 않는지 확인한다. 이전/수정 커밋으로 같은 빈 합성 스키마를 직접 열었다. 정상 단일 키는 두 버전 모두 통과했고 `id` 앞·뒤에 추가 컬럼을 둔 복합 키는 이전 버전에서 열렸으나 수정 버전에서 모두 `schema_unsupported`였다. 정상 스키마의 `query_only=1`도 확인했다.
+- 6개 테이블과 복합 키 순서 두 가지를 다루는 회귀 12개가 추가됐다. `git diff --check`, locked sync, Ruff 검사·포맷 검사, Python 3.14.2에서 pytest 441개, `uv build`가 직접 통과했다.
+- 실제 UpNote DB와 앱에는 접근하지 않았다. 실DB 스키마 재확인 결과는 Claude-main이 전달한 집계다.

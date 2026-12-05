@@ -34,18 +34,20 @@
 
 ## 3. 구현
 - 인터페이스 계약(2026-12-05, claude-main): src/upnote_mcp/records.py — T-03이 NoteSource/Snapshot 구현, T-04가 소비. 변경은 claude-main 경유.
-- [ ] **T-03** claude-1 — config/DB/repository/access policy.
+- [x] **T-03** claude-1 — config/DB/repository/access policy.
   - 선행: T-02. 담당 후보: src/upnote_mcp/{config,db,repository,policy}.py, tests/test_config.py, tests/test_db.py, tests/test_repository.py, tests/test_policy.py.
   - 완료: F-07/08 및 조회 기반, 안전 URI·스키마 검사·파라미터 SQL·읽기 전용·WAL/권한 오류·보호 관계 처리, 미분류 포함 및 중복 제거.
   - 확인: 합성 fixture 단위/통합, 실패·경계·원본 논리 데이터 불변.
   - codex-main 독립 리뷰 필수: 데이터 무결성/보안.
+  - 완료(2026-12-05): feat/T-03-data @ 8813375, codex-main 재리뷰 2 통과(.codex-out/T-03-review.md). 실DB 읽기 전용 집계 확인(노출 571, T02 더미 기대대로). 테스트 실DB 접근 방지(conftest autouse). 미확인: 대규모 DB 성능, 앱 쓰기 순간 busy 경합, 앱 업데이트 시 스키마 변화(→ schema_unsupported).
 
-- [ ] **T-04** claude-2 — DTO·서비스·MCP Tools.
+- [x] **T-04** claude-2 — DTO·서비스·MCP Tools.
   - 선행: T-02 및 T-03의 검증된 인터페이스 계약. 실제 DB/정책 의존 통합은 T-03 완료 후.
   - 담당 후보: src/upnote_mcp/{models,service,tools,server}.py, tests/test_service.py, tests/test_tools.py, tests/test_mcp.py.
   - 완료: F-01~06, 검색/목록/상세/상태, Unicode 및 빈 값, 페이지·본문 제한·변경 감지, 프로토콜/오류 안전성. 공통 policy 우회 금지.
   - 확인: MCP init/list/call, 입력 경계, prompt injection 데이터 처리, 응답 크기와 로그 유출 방지.
   - codex-main 독립 리뷰 필수: 정책 일관성 및 핵심 기능.
+  - 완료(2026-12-05): feat/T-04-tools @ 10afaf3, codex-main 재리뷰 2 통과(.codex-out/T-04-review.md). 결정: StrictInt/StrictStr 입력, DTO ≤64KiB, preview 300·title 500·tag 100 하드 상한, 청크 ≤limit(경계 없으면 forcedSplit), offset>0은 version 필수, id 1~128자 제어문자 없음. 미확인: 동기 Tool의 부하·취소 특성, SDK가 text+structuredContent 중복 전송(와이어 약 2배), 실제 CLI 연결(T-05).
 
 - [ ] **T-05** claude-main 통합 조정, 구현 탭 배정 — CLI 연동/CI/문서.
   - 선행: T-03/04. 담당 후보: README.md, .github/workflows/ci.yml, tests/integration/ (기존 작업과 중복 금지).
