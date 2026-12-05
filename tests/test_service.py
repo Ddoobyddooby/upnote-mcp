@@ -400,3 +400,27 @@ def test_forced_split_under_small_response_cap(monkeypatch):
     d = s.get_note("n1", limit=100)
     assert d.forcedSplit and 0 < d.length <= 100 and d.hasMore
     assert len(d.model_dump_json().encode()) <= 2_000
+
+
+BAD_TIMES = [float("nan"), float("inf"), float("-inf"), 1e300, -1e300]
+
+
+@pytest.mark.parametrize("bad", BAD_TIMES)
+def test_non_finite_or_out_of_range_times_are_null_everywhere(bad):
+    s, _ = make([note("n1", "T", text="T\nbody " * 5000, updated=bad, created=bad)])
+    for item in (s.list_notes().items[0], s.search_notes("body").items[0]):
+        assert item.updatedAt is None
+    d = s.get_note("n1")
+    assert d.updatedAt is None and d.createdAt is None and ".na." in d.version
+    d2 = s.get_note("n1", offset=d.nextOffset, version=d.version)  # continuation works
+    assert d2.offset == d.nextOffset
+
+
+def test_bad_time_version_still_detects_text_change():
+    a = note("n1", text="aaa", updated=float("inf"))
+    b = note("n1", text="aab", updated=float("inf"))
+    assert svc.version_token(a) != svc.version_token(b)
+    s, src = make([a])
+    d = s.get_note("n1", limit=1)
+    src.visible[0] = b
+    assert code(s.get_note, "n1", offset=1, limit=1, version=d.version) == "note_changed"

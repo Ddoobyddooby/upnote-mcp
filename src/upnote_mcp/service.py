@@ -147,14 +147,23 @@ def _clip(text: str, n: int) -> str:
     return text[: end if end is not None else n]
 
 
-def iso_utc(ms: float | None) -> str | None:
+def _time_ms(ms: float | None) -> int | None:
+    """Integer milliseconds, or None for None, NaN, +/-inf and out-of-range values."""
     if ms is None:
         return None
     try:
         value = int(round(ms))
-        dt = datetime.fromtimestamp(value // 1000, tz=UTC)
+        datetime.fromtimestamp(value // 1000, tz=UTC)
     except (OverflowError, OSError, ValueError):
         return None
+    return value
+
+
+def iso_utc(ms: float | None) -> str | None:
+    value = _time_ms(ms)
+    if value is None:
+        return None
+    dt = datetime.fromtimestamp(value // 1000, tz=UTC)
     return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{value % 1000:03d}Z"
 
 
@@ -167,7 +176,11 @@ def make_preview(title: str, text: str) -> str:
 def version_token(rec: NoteRecord) -> str:
     """Opaque change token: updatedAt + revision + a hash of the text (hash only here)."""
     digest = hashlib.sha256(rec.text.encode("utf-8", "surrogatepass")).hexdigest()[:16]
-    upd = "n" if rec.updated_at_ms is None else str(int(round(rec.updated_at_ms)))
+    if rec.updated_at_ms is None:
+        upd = "n"
+    else:  # non-finite/out-of-range times get a fixed marker; the text hash still detects edits
+        value = _time_ms(rec.updated_at_ms)
+        upd = "na" if value is None else str(value)
     rev = "n" if rec.revision is None else str(rec.revision)
     return f"v1.{upd}.{rev}.{digest}"
 
