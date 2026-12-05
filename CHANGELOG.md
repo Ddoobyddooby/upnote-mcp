@@ -1,0 +1,38 @@
+# Changelog
+
+All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/),
+versioning: [SemVer](https://semver.org/).
+
+## [0.1.0] - Unreleased (alpha, macOS only)
+First release. Unofficial; not affiliated with UpNote.
+
+### Added
+- Six read-only MCP tools over stdio: `search_notes`, `get_note`, `list_notes`, `list_notebooks`, `list_tags`,
+  `get_source_status`.
+- Read-only access to the UpNote SQLite database (`mode=ro`, `query_only=ON`, fixed parameterized queries); no tool
+  writes, accepts a path, or runs SQL.
+- Fail-closed access policy: notes in locked notebooks (or under a locked parent), locked/deleted/non-allowed spaces,
+  trashed or deleted notes, and notes whose protection state is unknown are not returned by any tool. A protected
+  note id and a missing id give the same `not_found`.
+- Space allow-list: `UPNOTE_MCP_SPACES` (comma-separated names, exact match) exposes unlocked non-default spaces
+  in addition to the default space; `UPNOTE_MCP_DB_PATH` overrides the database path.
+- Limits: `limit` default 20 / max 100, query 1-200 characters, note text in chunks of at most 10,000 characters
+  (grapheme-aware; `forcedSplit` marks the rare forced cut), preview 300 characters, serialized result at most
+  64 KiB. Plain text only (`contentFormat: "plain"`); HTML is never returned.
+- Structured error codes: `invalid_argument`, `not_found`, `note_changed`, `response_too_large`, `internal`,
+  `source_missing`, `permission_denied`, `schema_unsupported`, `source_corrupt`, `busy`.
+
+### Known limits and unverified areas
+- macOS only; Windows/Linux unsupported and untested.
+- Behaviour verified against synthetic fixtures and one maintainer-observed UpNote version; other UpNote versions
+  may be reported as `schema_unsupported`.
+- macOS permission prompts (TCC) for the real UpNote container were not verified; see the install guide.
+- Collapsed sections, checkbox state, highlights and table merges are not preserved in plain text (UpNote's `text`).
+- Tool calls are synchronous; load and cancellation behaviour were not measured.
+- Results reflect the local database at read time; cloud sync completion is not guaranteed.
+
+### Data transfer notice
+Everything a tool returns, including note text as written, is sent by your AI CLI to its model provider.
+See [SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md).
+
+[0.1.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.1.0

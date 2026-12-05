@@ -8,18 +8,27 @@ Versions used: Claude Code 2.1.337, Codex CLI 0.174.0, uv from Homebrew.
 - macOS and the UpNote desktop app (it creates the local database). Windows/Linux: unsupported, unverified.
 - Python 3.12+ (uv installs one if needed) and `uv`.
 
-## 2. Get the code
+## 2. Install
+### From PyPI (after v0.1.0 is published) **[unverified until published]**
+```sh
+uvx upnote-mcp            # runs the server over stdio; normally started by your CLI, not by hand
+```
+Register it as `uvx upnote-mcp` in section 3 (instead of `uv run --directory ... upnote-mcp`).
+`pip install upnote-mcp` is the alternative; register the installed `upnote-mcp` command.
+
+### From source
 ```sh
 git clone https://github.com/Ddoobyddooby/upnote-mcp.git upnote-mcp
 cd upnote-mcp
 uv sync --locked          # [ran]
 ```
 The server command is `uv run --directory <path-to-repo> upnote-mcp`. **[ran]** over stdio with an MCP client
-(`initialize`, `tools/list`, `get_source_status`, `list_notes`). Installing from a package index is not
-available yet; `uvx --from <path>` is **[unverified]**.
+(`initialize`, `tools/list`, `get_source_status`, `list_notes`). `uvx --from <path>` is **[unverified]**.
 
 ## 3. Register with a CLI
-Use the absolute path of the clone. Registration only stores a command line; it does not read your notes.
+With the PyPI package use `uvx upnote-mcp` as the command (e.g. `claude mcp add upnote -- uvx upnote-mcp`,
+`codex mcp add upnote -- uvx upnote-mcp`; **[unverified until published]**). The examples below use a source
+clone, so they need its absolute path. Registration only stores a command line; it does not read your notes.
 
 ### Claude Code **[help]**
 ```sh

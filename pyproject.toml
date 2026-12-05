@@ -1,21 +1,34 @@
 [project]
 name = "upnote-mcp"
 version = "0.1.0"
-description = "Read-only MCP server for searching and reading local UpNote notes (unofficial)."
+description = "Read-only MCP server to search and read your local UpNote notes from Claude Code and Codex CLI (unofficial, macOS)."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
+authors = [{ name = "Ddoobyddooby" }]
 requires-python = ">=3.12"
+keywords = ["upnote", "mcp", "model-context-protocol", "notes", "claude", "codex"]
 dependencies = [
     "mcp>=2.3,<3",
 ]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
     "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Topic :: Text Processing",
+    "Topic :: Utilities",
 ]
+
+[project.urls]
+Homepage = "https://github.com/Ddoobyddooby/upnote-mcp"
+Repository = "https://github.com/Ddoobyddooby/upnote-mcp"
+Issues = "https://github.com/Ddoobyddooby/upnote-mcp/issues"
+Changelog = "https://github.com/Ddoobyddooby/upnote-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
 upnote-mcp = "upnote_mcp.server:main"
