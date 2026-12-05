@@ -21,17 +21,17 @@ WITHOUT ROWID; DDL only). Facts about real data that shaped the fixtures (aggreg
 Layout
 ------
 * ``build_synthetic_db``   -- DEFAULT fixture: structurally valid data, many independent
-  visibility cases. Expected outcomes: ``DEFAULT_EXPECTED_VISIBLE`` / ``DEFAULT_EXPECTED_HIDDEN``.
+  visibility cases. Expected outcomes: ``DEFAULT_EXPECTED_*_BY_ALLOWED`` (one entry per allow-list).
 * ``build_error_db``       -- one ERROR fixture per ``ERROR_CASES`` entry: a healthy baseline
   plus exactly one corruption, with its own expected visible/hidden sets and blast radius.
 
 The membership sources are written independently: ``_Db.member`` takes separate ``org=``,
 ``nb=`` and ``lst=`` lists and nothing is derived from one for the other.
 
-Expected outcomes are hand-written constants, NOT computed from the builders. Where the
-product contract is not settled the reason starts with ``PROVISIONAL`` and the expectation
-is the fail-closed choice (hide) unless noted; T-03 owners must revisit these once the
-UI comparison finishes. Every protected note/notebook/tag carries a unique synthetic marker
+Expected outcomes are hand-written constants, NOT computed from the builders, and are given
+per space allow-list input (``ALLOWED_*``). Reasons starting with ``CONFIRMED`` are settled by
+PLAN 3절; ``PROVISIONAL`` ones are still fail-closed guesses T-03 owners must revisit.
+Every protected note/notebook/tag (deleted tags included) carries a unique synthetic marker
 (title, text, summary, html) so T-04 can assert it never leaks.
 """
 
@@ -152,6 +152,24 @@ LEGACY_T = 1_720_000_000_000.0  # organizers bulk period (2024-07)
 LONG_BODY = "가나다라마바사 " * 3000  # > 10,000 chars
 INVALID_JSON = "{not json"
 PROVISIONAL = "PROVISIONAL: "  # reason prefix: contract not settled, fail-closed expectation
+CONFIRMED = "CONFIRMED(PLAN 3절, 2026-12-05): "  # reason prefix: settled by the PLAN contract
+
+# Space allow-list inputs (PLAN 3절 스페이스 / SPEC F-07). Names are workspaces.name, exact match.
+# Without an allow-list even an unlocked non-default space stays hidden.
+OPEN_SPACE_NAME = "열린 스페이스"
+LOCKED_SPACE_NAME = "잠긴 스페이스"
+DELETED_SPACE_NAME = "삭제된 스페이스"
+DUP_SPACE_NAME = "중복 스페이스"
+ALLOWED_NONE: tuple[str, ...] = ()
+ALLOWED_OPEN: tuple[str, ...] = (OPEN_SPACE_NAME,)
+# allow-listing locked/deleted/duplicate-named spaces must not expose them
+ALLOWED_ALL_NAMES: tuple[str, ...] = (
+    OPEN_SPACE_NAME,
+    LOCKED_SPACE_NAME,
+    DELETED_SPACE_NAME,
+    DUP_SPACE_NAME,
+)
+ALLOWED_CONDITIONS: tuple[tuple[str, ...], ...] = (ALLOWED_NONE, ALLOWED_OPEN, ALLOWED_ALL_NAMES)
 
 
 def _j(value: Any) -> str:
@@ -415,15 +433,19 @@ def _build_default() -> _Db:
     d = _Db()
 
     # spaces. Default space = NULL (no workspaces row).
-    d.workspace("ws-open", "열린 스페이스", locked=0)
-    d.workspace("ws-locked", "잠긴 스페이스", locked=1)
-    d.workspace("ws-deleted", "삭제된 스페이스", locked=0, deleted=1)
+    d.workspace("ws-open", OPEN_SPACE_NAME, locked=0)
+    d.workspace("ws-locked", LOCKED_SPACE_NAME, locked=1)
+    d.workspace("ws-deleted", DELETED_SPACE_NAME, locked=0, deleted=1)
+    d.workspace("ws-dup-1", DUP_SPACE_NAME, locked=0)  # two unlocked spaces, same name
+    d.workspace("ws-dup-2", DUP_SPACE_NAME, locked=0)
 
     # notebooks. Roots: NULL parent and '' parent (both occur in real data).
     d.notebook("nb-open-a", "공개 A", parent=None, children=["nb-open-child"])
     d.notebook("nb-open-b", "공개 B", parent="")
     d.notebook("nb-open-child", "공개 하위", parent="nb-open-a")  # listed in parent's children
     d.notebook("nb-open-deep", "공개 깊이3", parent="nb-open-child")  # parent's list is NULL
+    # (d) child missing from its parent's non-NULL childNotebooks (parent itself is sound)
+    d.notebook("nb-open-child2", "공개 하위2", parent="nb-open-a")
     d.notebook("nb-locked", "잠금", protect=True, locked=1, children=["nb-locked-child"])
     d.notebook("nb-locked-child", "잠금 하위", protect=True, parent="nb-locked")
     d.notebook("nb-locked-deep", "잠금 깊이3", protect=True, parent="nb-locked-child")
@@ -432,6 +454,7 @@ def _build_default() -> _Db:
     d.notebook("nb-ws-open", "열린 스페이스 노트북", space="ws-open")
     d.notebook("nb-ws-locked", "잠긴 스페이스 노트북", protect=True, space="ws-locked")
     d.notebook("nb-ws-deleted", "삭제된 스페이스 노트북", protect=True, space="ws-deleted")
+    d.notebook("nb-ws-dup", "중복 이름 스페이스 노트북", protect=True, space="ws-dup-1")
 
     # lists rows that are NOT membership (ids of notes/notebooks for other purposes)
     d.list_row("activeNotebooks", ["nb-open-a", "nb-open-b"])
@@ -439,14 +462,19 @@ def _build_default() -> _Db:
     d.list_row("templates", ["n-lst-nonprefix"])
     d.list_row("uploadedCovers", [])
     d.list_row("notebooks_nb-inactive", [])  # valid empty row (real data has several)
-    d.list_row("notebooks_nb-lst-gone", ["n-lst-deleted-row"], deleted=1)  # row-level delete
+    d.list_row(  # row-level delete
+        "notebooks_nb-lst-gone", ["n-lst-deleted-row", "n-lst-deleted-plus-open"], deleted=1
+    )
     d.notebook("nb-lst-gone", "목록 행 삭제된 공개 노트북")
+    # lists row whose space differs from its notebook's space (default): conflict
+    d.notebook("nb-lst-spacemis", "목록 행 스페이스 불일치 노트북")
+    d.list_row("notebooks_nb-lst-spacemis", ["n-lst-space-mismatch"], space="ws-open")
 
     # tags (titles stored with '#'); tag-protected-only is used by protected notes only.
     d.tag("tag-open-only", "공개전용")
     d.tag("tag-shared", "공유")
     d.tag("tag-protected-only", "보호전용", protect=True)
-    d.tag("tag-deleted", "삭제됨", deleted=1)
+    d.tag("tag-deleted", "삭제됨", protect=True, deleted=1)
 
     # ---- VISIBLE controls -----------------------------------------------------------
     d.note("n-both-open", "회의록 정리", "한국어 키워드 검색 본문", minutes=1, tags=["공개전용"])
@@ -484,7 +512,7 @@ def _build_default() -> _Db:
         "삭제 태그 연결",
         "삭제된 태그가 연결된 가시 메모",
         minutes=12,
-        tags=["삭제됨"],
+        tags=["삭제됨TAGMARK-tag-deleted"],  # tagLinks holds the (marked) deleted tag title
     )
     d.member("n-tag-deleted-link", org=["nb-open-b"], nb=["nb-open-b"])
     # same updatedAt (minute 14) with a protected note in the middle: ordering/paging check
@@ -506,6 +534,20 @@ def _build_default() -> _Db:
     d.note("n-three-way-open", "세 근거 일치", "세 근거 모두 같은 공개 노트북", minutes=61)
     d.member("n-three-way-open", org=["nb-open-a"], nb=["nb-open-a"], lst=["nb-open-a"])
     d.note("n-lst-nonprefix", "접두 아닌 행", "bookmarkedNotes/templates에만 있는 메모", minutes=62)
+    d.note("n-in-child2", "하위2 소속", "부모 childNotebooks 목록에서 누락된 자식", minutes=69)
+    d.member("n-in-child2", org=["nb-open-child2"], nb=["nb-open-child2"])
+    # deleted relations that point only at a public notebook never hide an active public link
+    d.note("n-org-deleted-open-plus-open", "삭제 공개 관계+활성", "삭제 행은 공개만", minutes=70)
+    d.member(
+        "n-org-deleted-open-plus-open",
+        org=["nb-open-a"],
+        nb=["nb-open-a"],
+        org_deleted=["nb-open-b"],
+    )
+    d.note("n-lst-deleted-plus-open", "삭제 lists 행+활성", "삭제 lists 행은 공개만", minutes=71)
+    d.member(
+        "n-lst-deleted-plus-open", org=["nb-open-b"], nb=["nb-open-b"]
+    )  # the deleted row above
 
     # ---- HIDDEN: protection evidence, each source independently ----------------------
     d.note(
@@ -683,11 +725,31 @@ def _build_default() -> _Db:
         space="ws-locked",
     )
     d.member("n-lst-ws-locked", lst=["nb-ws-locked"])
+    d.note(
+        "n-lst-space-mismatch",
+        "lists 행 스페이스 불일치",
+        "lists 행 space와 노트북 space가 다름",
+        minutes=72,
+        protect=True,
+    )  # its row is the explicit space-mismatched list_row above
+    d.note(
+        "n-ws-dup",
+        "중복 이름 스페이스",
+        "같은 이름 스페이스가 둘",
+        minutes=73,
+        protect=True,
+        space="ws-dup-1",
+    )
+    d.member("n-ws-dup", org=["nb-ws-dup"], nb=["nb-ws-dup"])
     return d
 
 
-# Hand-written expectations (independent of the builders above).
-DEFAULT_EXPECTED_VISIBLE: frozenset[str] = frozenset(
+# Hand-written expectations (independent of the builders above), per allow-list input.
+_C = CONFIRMED
+_P = PROVISIONAL
+
+# Visible whatever the allow-list is (default space + unclassified controls).
+_VISIBLE_ALWAYS: frozenset[str] = frozenset(
     {
         "n-both-open",  # both sources agree on one open notebook
         "n-org-only-open",  # CONFIRMED (user decision 2026-12-05): single public source is visible
@@ -698,24 +760,34 @@ DEFAULT_EXPECTED_VISIBLE: frozenset[str] = frozenset(
         "n-long",
         "n-inject",
         "n-in-open-deep",  # open chain of depth 3 with NULL/'' root parents
+        "n-in-child2",  # (d) child missing from its parent's childNotebooks: still visible
         "n-dup-open",  # two open notebooks: visible, must be returned once
         "n-tag-shared-open",
         "n-tag-deleted-link",  # note visible; its deleted tag is not
         "n-tie-a",
         "n-tie-c",
-        "n-ws-open",  # PROVISIONAL: explicitly open non-default space
-        "n-ws-open-uncat",  # PROVISIONAL: uncategorized inside an open space
         "n-lst-only-open",  # lists-only public membership (union contract)
         "n-three-way-open",  # all three sources agree
-        # CONFIRMED (claude-main, from the user's union decision 2026-12-05): sources name
-        # different open notebooks -> member of each of them, returned once overall
+        # sources name different open notebooks -> member of each, returned once overall
         "n-both-open-mismatch",
         "n-lst-mismatch",
         "n-lst-nonprefix",  # only in bookmarkedNotes/templates rows: not membership
+        # deleted relation to a PUBLIC notebook only + active public link: active one decides
+        "n-org-deleted-open-plus-open",
+        "n-lst-deleted-plus-open",
     }
 )
-_P = PROVISIONAL
-DEFAULT_EXPECTED_HIDDEN: dict[str, str] = {
+# Visible only when the allow-list names the (unlocked, undeleted, uniquely named) open space.
+_VISIBLE_IF_OPEN_ALLOWED: frozenset[str] = frozenset({"n-ws-open", "n-ws-open-uncat"})
+
+DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED: dict[tuple[str, ...], frozenset[str]] = {
+    ALLOWED_NONE: _VISIBLE_ALWAYS,  # no allow-list: unlocked non-default spaces stay hidden
+    ALLOWED_OPEN: _VISIBLE_ALWAYS | _VISIBLE_IF_OPEN_ALLOWED,
+    # locked, deleted and duplicate-named spaces stay hidden even when allow-listed
+    ALLOWED_ALL_NAMES: _VISIBLE_ALWAYS | _VISIBLE_IF_OPEN_ALLOWED,
+}
+
+_HIDDEN_ALWAYS: dict[str, str] = {
     "n-org-locked": "organizers points to a locked notebook",
     "n-nb-locked": "notebooks.notes points to a locked notebook",
     "n-split-org-open-nb-locked": "one source open, other locked: protective evidence wins",
@@ -725,29 +797,41 @@ DEFAULT_EXPECTED_HIDDEN: dict[str, str] = {
     "n-tie-b-protected": "locked notebook; shares updatedAt with visible notes",
     "n-in-locked-child": "parent notebook locked",
     "n-in-locked-deep": "grandparent notebook locked",
-    "n-ws-locked": "locked workspace",
-    "n-ws-locked-uncat": "locked workspace, no notebook link",
-    "n-ws-deleted": _P + "deleted workspace",
-    "n-space-conflict-note-default": _P + "note space NULL but notebook in another space",
-    "n-space-conflict-note-open": _P + "note in open space but notebook in default space",
+    "n-ws-locked": "locked workspace, even when its name is allow-listed",
+    "n-ws-locked-uncat": "locked workspace, no notebook link, even when allow-listed",
+    "n-ws-deleted": _C + "deleted workspace, even when its name is allow-listed",
+    "n-ws-dup": _C + "two spaces share the name: hidden even when that name is allow-listed",
+    "n-space-conflict-note-default": _C + "note space NULL but notebook in another space",
+    "n-space-conflict-note-open": _C + "note in open space but notebook in default space",
     "n-trashed": "trashed note",
     "n-deleted": "deleted note",
     "n-in-deleted-nb": _P + "only linked to a deleted notebook: do not assert uncategorized",
     "n-in-inactive-nb": _P + "only linked to an inactive notebook (semantics unknown)",
-    "n-org-deleted-only": _P + "only a deleted organizers row: do not assert uncategorized",
-    "n-org-deleted-locked-plus-open": _P + "deleted link to a locked notebook is not erased",
+    "n-org-deleted-only": _C
+    + "only a deleted organizers row: membership unknown, not uncategorized",
+    "n-org-deleted-locked-plus-open": _C
+    + "deleted link to a locked notebook is a protection signal",
     "n-tag-shared-locked": "locked notebook (its tags must not be counted)",
     "n-lst-only-locked": "lists row points to a locked notebook",
     "n-lst-open-other-locked": "lists open, organizers locked: protective evidence wins",
     "n-lst-locked-other-open": "lists locked, notebooks.notes open: protective evidence wins",
-    "n-lst-deleted-row": _P + "only a deleted lists row: do not assert uncategorized",
+    "n-lst-deleted-row": _C + "only a deleted lists row: membership unknown, not uncategorized",
     "n-lst-ws-locked": "locked workspace",
+    "n-lst-space-mismatch": _C + "lists row space differs from its notebook's space",
+}
+_HIDDEN_UNLESS_OPEN_ALLOWED: dict[str, str] = {
+    "n-ws-open": "open space not allow-listed (no UPNOTE_MCP_SPACES entry)",
+    "n-ws-open-uncat": "open space not allow-listed, uncategorized inside it",
+}
+DEFAULT_EXPECTED_HIDDEN_BY_ALLOWED: dict[tuple[str, ...], dict[str, str]] = {
+    ALLOWED_NONE: {**_HIDDEN_ALWAYS, **_HIDDEN_UNLESS_OPEN_ALLOWED},
+    ALLOWED_OPEN: dict(_HIDDEN_ALWAYS),
+    ALLOWED_ALL_NAMES: dict(_HIDDEN_ALWAYS),
 }
 
-# Visible notebooks and the visible notes each should list. Membership = union of both
-# sources: CONFIRMED by user decision 2026-12-05 (the legacy-organizers UI comparison was
-# waived and remains an unconfirmed scope).
-DEFAULT_EXPECTED_NOTEBOOK_NOTES: dict[str, frozenset[str]] = {
+# Visible notebooks and the visible notes each should list, per allow-list. Membership =
+# union of the three sources (user decision 2026-12-05).
+_NOTEBOOK_NOTES_ALWAYS: dict[str, frozenset[str]] = {
     "nb-open-a": frozenset(
         {
             "n-both-open",
@@ -760,6 +844,7 @@ DEFAULT_EXPECTED_NOTEBOOK_NOTES: dict[str, frozenset[str]] = {
             "n-three-way-open",
             "n-both-open-mismatch",  # organizers side
             "n-lst-mismatch",  # organizers side
+            "n-org-deleted-open-plus-open",  # active link; its deleted row to nb-open-b ignored
         }
     ),
     "nb-open-b": frozenset(
@@ -771,15 +856,23 @@ DEFAULT_EXPECTED_NOTEBOOK_NOTES: dict[str, frozenset[str]] = {
             "n-lst-only-open",
             "n-dup-open",
             "n-tag-deleted-link",
+            "n-lst-deleted-plus-open",
         }
     ),
-    # the only evidence for its note is a deleted lists row -> note hidden, notebook visible
+    # deleted lists row never makes its notes members -> notebook visible, no notes
     "nb-lst-gone": frozenset(),
+    # lists-row space conflict hides the note; the notebook itself stays visible (unspecified)
+    "nb-lst-spacemis": frozenset(),
     "nb-open-child": frozenset({"n-long"}),
+    "nb-open-child2": frozenset({"n-in-child2"}),
     "nb-open-deep": frozenset({"n-in-open-deep"}),
-    "nb-ws-open": frozenset({"n-ws-open"}),
 }
-DEFAULT_EXPECTED_HIDDEN_NOTEBOOKS: frozenset[str] = frozenset(
+DEFAULT_EXPECTED_NOTEBOOK_NOTES_BY_ALLOWED: dict[tuple[str, ...], dict[str, frozenset[str]]] = {
+    ALLOWED_NONE: dict(_NOTEBOOK_NOTES_ALWAYS),  # nb-ws-open is hidden without the allow-list
+    ALLOWED_OPEN: {**_NOTEBOOK_NOTES_ALWAYS, "nb-ws-open": frozenset({"n-ws-open"})},
+    ALLOWED_ALL_NAMES: {**_NOTEBOOK_NOTES_ALWAYS, "nb-ws-open": frozenset({"n-ws-open"})},
+}
+_HIDDEN_NOTEBOOKS_ALWAYS: frozenset[str] = frozenset(
     {
         "nb-locked",
         "nb-locked-child",
@@ -788,10 +881,18 @@ DEFAULT_EXPECTED_HIDDEN_NOTEBOOKS: frozenset[str] = frozenset(
         "nb-inactive",
         "nb-ws-locked",
         "nb-ws-deleted",
+        "nb-ws-dup",  # duplicate space name
     }
 )
+DEFAULT_EXPECTED_HIDDEN_NOTEBOOKS_BY_ALLOWED: dict[tuple[str, ...], frozenset[str]] = {
+    ALLOWED_NONE: _HIDDEN_NOTEBOOKS_ALWAYS | {"nb-ws-open"},
+    ALLOWED_OPEN: _HIDDEN_NOTEBOOKS_ALWAYS,
+    ALLOWED_ALL_NAMES: _HIDDEN_NOTEBOOKS_ALWAYS,
+}
 # tag title (with '#') -> number of VISIBLE notes. Absent tags must not be listed at all.
+# Same for every allow-list: no note in a non-default space carries a tag.
 DEFAULT_EXPECTED_TAG_COUNTS: dict[str, int] = {"#공개전용": 2, "#공유": 1}
+# Hidden tags: protected-only and deleted (both carry a TAGMARK- marker that must not leak).
 DEFAULT_EXPECTED_HIDDEN_TAGS: frozenset[str] = frozenset({"tag-protected-only", "tag-deleted"})
 # For ordering/paging: visible ids newest-first by updatedAt then id (minutes in builder).
 DEFAULT_EXPECTED_ORDER_TIE: tuple[str, ...] = ("n-tie-a", "n-tie-c")  # same updatedAt, id asc
@@ -818,6 +919,7 @@ CASES: dict[str, str] = {
     "space_locked": "n-ws-locked",
     "space_locked_uncategorized": "n-ws-locked-uncat",
     "space_deleted": "n-ws-deleted",
+    "space_duplicate_name": "n-ws-dup",
     "space_conflict_note_default": "n-space-conflict-note-default",
     "space_conflict_note_open": "n-space-conflict-note-open",
     "trashed": "n-trashed",
@@ -835,6 +937,10 @@ CASES: dict[str, str] = {
     "lists_locked_other_open": "n-lst-locked-other-open",
     "lists_mismatch": "n-lst-mismatch",
     "lists_row_deleted": "n-lst-deleted-row",
+    "lists_row_deleted_plus_open": "n-lst-deleted-plus-open",
+    "lists_space_mismatch": "n-lst-space-mismatch",
+    "organizer_deleted_open_plus_open": "n-org-deleted-open-plus-open",
+    "child_missing_from_parent_list": "n-in-child2",
     "lists_space_locked": "n-lst-ws-locked",
     "three_way_open": "n-three-way-open",
     "lists_nonprefix_row_only": "n-lst-nonprefix",
@@ -859,11 +965,14 @@ def build_synthetic_db(path: Path) -> Path:
 # =========================================================================================
 
 BASELINE_VISIBLE = ("n-ok", "n-ok-space")
+BASELINE_SPACE_NOTES = frozenset({"n-ok-space"})  # visible only if the open space is allow-listed
+SOURCE_ERROR = "source_error"  # whole source blocked: no notes, only a sanitized error
+OK = "ok"
 
 
 def _baseline(d: _Db) -> None:
     """Two healthy controls: one in the default space, one in an open workspace."""
-    d.workspace("ws-open", "열린 스페이스", locked=0)
+    d.workspace("ws-open", OPEN_SPACE_NAME, locked=0)
     d.notebook("nb-ok", "정상 노트북")
     d.note("n-ok", "정상 메모", "정상 대조군", minutes=1)
     d.member("n-ok", org=["nb-ok"], nb=["nb-ok"], lst=["nb-ok"])
@@ -874,11 +983,24 @@ def _baseline(d: _Db) -> None:
 
 @dataclass(frozen=True)
 class ErrorCase:
+    """Outcome of one corruption. ``visible`` is for ``allowed_spaces=ALLOWED_OPEN``; without the
+    allow-list the open-space control (``BASELINE_SPACE_NOTES``) is hidden too.
+    ``outcome == SOURCE_ERROR`` means the whole source is blocked: nothing is visible under any
+    allow-list and the response is a sanitized error naming no id, path or content."""
+
     build: Callable[[_Db], None]  # applied on top of the baseline
-    visible: frozenset[str]  # notes that must still be visible
-    hidden: dict[str, str]  # note id -> reason
-    scope: str  # blast radius: none | note | notebook | space:default | space:<id>
+    visible: frozenset[str]  # notes that must still be visible (empty for SOURCE_ERROR)
+    hidden: dict[str, str]  # protected note id -> reason (markers must never leak)
+    scope: str  # blast radius: none | note | notebook | source
     notes: str = ""  # PROVISIONAL marker or rationale
+    outcome: str = OK
+
+    def expected_visible(self, allowed: tuple[str, ...]) -> frozenset[str]:
+        if self.outcome == SOURCE_ERROR:
+            return frozenset()
+        if OPEN_SPACE_NAME in allowed:
+            return self.visible
+        return self.visible - BASELINE_SPACE_NOTES
 
 
 def _case_bad_notes_json(raw: Any) -> Callable[[_Db], None]:
@@ -897,20 +1019,25 @@ def _case_bad_notes_json(raw: Any) -> Callable[[_Db], None]:
 
 
 _BAD_JSON_HIDDEN = {
-    "n-ok": _P + "default-space membership unknowable",
-    "n-in-bad": _P + "its notebook's notes column is unreadable",
-    "n-uncat-err": _P + "looks uncategorized but cannot be proven",
+    "n-in-bad": _C + "unreadable membership source: whole source blocked",
+    "n-uncat-err": _C + "looks uncategorized but cannot be proven: whole source blocked",
 }
 
 
-def _bad_json_case(raw: Any) -> ErrorCase:
+def _source_error(build: Callable[[_Db], None], hidden: dict[str, str], why: str) -> ErrorCase:
+    """Corruption of a membership source or protection state: block the whole source."""
     return ErrorCase(
-        _case_bad_notes_json(raw),
-        frozenset({"n-ok-space"}),
-        dict(_BAD_JSON_HIDDEN),
-        "space:default",
-        "PROVISIONAL scope: block the notebook's space (or the whole source)",
+        build,
+        frozenset(),
+        hidden,
+        "source",
+        _C + "corruption blocks the source: " + why,
+        SOURCE_ERROR,
     )
+
+
+def _bad_json_case(raw: Any) -> ErrorCase:
+    return _source_error(_case_bad_notes_json(raw), dict(_BAD_JSON_HIDDEN), "notebooks.notes")
 
 
 def _bad_lists_case(content: Any, *, deleted: Any = 0) -> ErrorCase:
@@ -926,13 +1053,29 @@ def _bad_lists_case(content: Any, *, deleted: Any = 0) -> ErrorCase:
             "n-uncat-err", "미분류처럼 보임", "근거 없음, 실제 소속 불명", minutes=4, protect=True
         )
 
-    return ErrorCase(
-        build,
-        frozenset({"n-ok-space"}),
-        dict(_BAD_JSON_HIDDEN),
-        "space:default",
-        "PROVISIONAL scope: block the notebook's space (or the whole source)",
+    return _source_error(build, dict(_BAD_JSON_HIDDEN), "lists row content or deleted flag")
+
+
+def _lists_nondefault_space_bad(d: _Db) -> None:
+    """Corrupt lists row of a NON-default space: still blocks the whole source (no per-space
+    scoping), even though the default-space control notes are healthy."""
+    d.notebook("nb-bad", "깨진 스페이스 목록 노트북", space="ws-open")
+    d.list_row("notebooks_nb-bad", INVALID_JSON, raw=True, space="ws-open")
+    d.note(
+        "n-in-bad",
+        "깨진 스페이스 소속",
+        "열린 스페이스 근거만",
+        minutes=3,
+        protect=True,
+        space="ws-open",
     )
+    d.member("n-in-bad", org=["nb-bad"])
+
+
+def _lists_space_mismatch(d: _Db) -> None:
+    d.notebook("nb-bad", "행 스페이스 불일치 노트북")  # default space
+    d.list_row("notebooks_nb-bad", ["n-bad"], space="ws-open")  # row claims another space
+    d.note("n-bad", "행 스페이스 불일치", "lists 행 space != 노트북 space", minutes=3, protect=True)
 
 
 def _lists_orphan_note(d: _Db) -> None:
@@ -981,12 +1124,10 @@ def _status_case(table: str, column: str, value: Any, *, space: str | None = Non
             )
             d.member("n-bad", org=["nb-bad"], nb=["nb-bad"])
 
-    scope = "note" if table != "workspace" else "space:ws-bad"
-    return ErrorCase(
+    return _source_error(
         build,
-        frozenset(BASELINE_VISIBLE),
-        {"n-bad": f"{table}.{column}={value!r}: protection/lifecycle unknown -> fail closed"},
-        scope,
+        {"n-bad": _C + f"{table}.{column}={value!r}: protection/lifecycle state unreadable"},
+        f"{table}.{column}",
     )
 
 
@@ -1027,20 +1168,45 @@ def _hier_cycle(d: _Db) -> None:
         d.member(nid, org=[nb], nb=[nb])
 
 
+def _hier_root_control(d: _Db) -> None:
+    # (a) healthy roots: childNotebooks NULL, parent '' or NULL -> visible
+    d.notebook("nb-root-null", "루트 NULL", parent=None)
+    d.notebook("nb-root-empty", "루트 빈문자열", parent="", children=None)
+    for nid, nb in (("n-root-null", "nb-root-null"), ("n-root-empty", "nb-root-empty")):
+        d.note(nid, f"루트 {nid}", "정상 루트 대조군", minutes=3)
+        d.member(nid, org=[nb], nb=[nb], lst=[nb])
+
+
 def _hier_children_conflict(d: _Db) -> None:
-    # nb-claimer lists nb-claimed as a child, but nb-claimed.parent says nb-ok.
-    d.notebook("nb-claimer", "자식 주장 노트북", children=["nb-claimed"])
+    # (c) public X lists C as a child, but C.parent is another public notebook Y: conflict.
+    d.notebook("nb-claimer", "자식 주장 공개 노트북", children=["nb-claimed"])
     d.notebook("nb-claimed", "주장된 하위", protect=True, parent="nb-ok")
     d.note("n-bad", "계층 충돌", "parent와 childNotebooks가 충돌", minutes=3, protect=True)
     d.member("n-bad", org=["nb-claimed"], nb=["nb-claimed"])
+    d.note("n-bad-child", "충돌 하위", "충돌한 노트북의 하위", minutes=4, protect=True)
+    d.notebook("nb-claimed-sub", "충돌 하위 노트북", protect=True, parent="nb-claimed")
+    d.member("n-bad-child", org=["nb-claimed-sub"], nb=["nb-claimed-sub"])
 
 
 def _hier_locked_parent_claims_child(d: _Db) -> None:
-    # protective evidence must not be erased: locked parent lists the child, child.parent=NULL.
+    # (b) a locked notebook lists C as a child while C.parent is NULL: protection signal.
     d.notebook("nb-lock-parent", "잠금 부모", protect=True, locked=1, children=["nb-claimed"])
     d.notebook("nb-claimed", "잠금 부모가 주장한 하위", protect=True, parent=None)
     d.note("n-bad", "잠금 부모 주장", "잠긴 부모가 자식으로 나열", minutes=3, protect=True)
     d.member("n-bad", org=["nb-claimed"], nb=["nb-claimed"])
+    d.note("n-bad-child", "잠금 주장 하위", "주장된 노트북의 하위", minutes=4, protect=True)
+    d.notebook("nb-claimed-sub", "주장 하위 노트북", protect=True, parent="nb-claimed")
+    d.member("n-bad-child", org=["nb-claimed-sub"], nb=["nb-claimed-sub"])
+
+
+def _hier_child_missing_from_list(d: _Db) -> None:
+    # (d) parent's childNotebooks omits a child whose parent edge is fine: visible.
+    d.notebook("nb-parent", "목록 불완전 부모", children=["nb-listed"])
+    d.notebook("nb-listed", "목록에 있는 자식", parent="nb-parent")
+    d.notebook("nb-unlisted", "목록에서 빠진 자식", parent="nb-parent")
+    for nid, nb in (("n-listed", "nb-listed"), ("n-unlisted", "nb-unlisted")):
+        d.note(nid, f"자식 {nid}", "목록 누락 대조", minutes=3)
+        d.member(nid, org=[nb], nb=[nb], lst=[nb])
 
 
 def _org_note_missing(d: _Db) -> None:
@@ -1074,12 +1240,12 @@ ERROR_CASES: dict[str, ErrorCase] = {
         frozenset(BASELINE_VISIBLE),
         {},
         "none",
-        "PROVISIONAL: dangling reference is ignored; nothing leaks, controls unaffected",
+        _C + "dangling note id is ignored; nothing leaks, controls unaffected",
     ),
     "orphan_organizer_notebook": ErrorCase(
         _org_notebook_missing,
         frozenset(BASELINE_VISIBLE),
-        {"n-bad": "organizers.notebookId missing: protection of that notebook unprovable"},
+        {"n-bad": _C + "organizers.notebookId missing: only this note is hidden"},
         "note",
     ),
     "orphan_notebook_notes_id": ErrorCase(
@@ -1087,7 +1253,7 @@ ERROR_CASES: dict[str, ErrorCase] = {
         frozenset(BASELINE_VISIBLE),
         {},
         "none",
-        "PROVISIONAL: dangling reference is ignored; nothing leaks, controls unaffected",
+        _C + "dangling note id is ignored; nothing leaks, controls unaffected",
     ),
     # --- notebooks.notes shape ---------------------------------------------------
     "notebook_notes_null": _bad_json_case(None),
@@ -1107,13 +1273,13 @@ ERROR_CASES: dict[str, ErrorCase] = {
     "workspace_locked_out_of_domain": _status_case("workspace", "locked", 2),
     # --- spaces ------------------------------------------------------------------
     "note_space_missing_workspace": _space_case(
-        "ws-missing", "ws-missing", "space id has no workspaces row (not default, not open)"
+        "ws-missing", "ws-missing", _C + "space id has no workspaces row (not default, not open)"
     ),
     "note_space_empty_string": _space_case(
-        "", None, "empty-string space is not the default NULL space"
+        "", None, _C + "empty-string space is not the default NULL space"
     ),
     "notebook_space_empty_string": _space_case(
-        None, "", "empty-string notebook space is not the default NULL space"
+        None, "", _C + "empty-string notebook space is not the default NULL space"
     ),
     # --- hierarchy ---------------------------------------------------------------
     "hierarchy_missing_parent": ErrorCase(
@@ -1134,18 +1300,37 @@ ERROR_CASES: dict[str, ErrorCase] = {
         {"n-cyc-a": "cycle member", "n-cyc-b": "cycle member", "n-cyc-c": "descendant of a cycle"},
         "notebook",
     ),
-    "hierarchy_children_conflict": ErrorCase(
-        _hier_children_conflict,
-        frozenset(BASELINE_VISIBLE),
-        {"n-bad": _P + "parent and childNotebooks disagree about the parent"},
-        "notebook",
-        "PROVISIONAL: which edge is authoritative is unconfirmed",
+    "hierarchy_root_control": ErrorCase(
+        _hier_root_control,
+        frozenset({*BASELINE_VISIBLE, "n-root-null", "n-root-empty"}),
+        {},
+        "none",
+        _C + "(a) NULL and '' roots with NULL childNotebooks are healthy",
     ),
     "hierarchy_locked_parent_claims_child": ErrorCase(
         _hier_locked_parent_claims_child,
         frozenset(BASELINE_VISIBLE),
-        {"n-bad": _P + "locked parent lists the child; a NULL parent must not erase that"},
+        {
+            "n-bad": _C + "(b) locked notebook lists the child; NULL parent must not erase that",
+            "n-bad-child": _C + "(b) descendant of the claimed notebook",
+        },
         "notebook",
+    ),
+    "hierarchy_children_conflict": ErrorCase(
+        _hier_children_conflict,
+        frozenset(BASELINE_VISIBLE),
+        {
+            "n-bad": _C + "(c) childNotebooks and parent name different public notebooks",
+            "n-bad-child": _C + "(c) descendant of the conflicting notebook",
+        },
+        "notebook",
+    ),
+    "hierarchy_child_missing_from_list": ErrorCase(
+        _hier_child_missing_from_list,
+        frozenset({*BASELINE_VISIBLE, "n-listed", "n-unlisted"}),
+        {},
+        "none",
+        _C + "(d) a child absent from childNotebooks is not a conflict (36 real cases)",
     ),
     # --- links -------------------------------------------------------------------
     "lists_orphan_note_id": ErrorCase(
@@ -1153,12 +1338,12 @@ ERROR_CASES: dict[str, ErrorCase] = {
         frozenset(BASELINE_VISIBLE),
         {},
         "none",
-        "PROVISIONAL: dangling reference is ignored; nothing leaks, controls unaffected",
+        _C + "dangling note id is ignored; nothing leaks, controls unaffected",
     ),
     "lists_orphan_notebook_row": ErrorCase(
         _lists_orphan_notebook,
         frozenset(BASELINE_VISIBLE),
-        {"n-bad": "lists row names a missing notebook: its protection is unprovable"},
+        {"n-bad": _C + "lists row names a missing notebook: only this note is hidden"},
         "note",
     ),
     "lists_content_null": _bad_lists_case(None, deleted=0),
@@ -1167,6 +1352,17 @@ ERROR_CASES: dict[str, ErrorCase] = {
     "lists_content_object": _bad_lists_case(_j({"a": 1})),
     "lists_content_number": _bad_lists_case("5"),
     "lists_content_mixed_elements": _bad_lists_case(_j(["n-ok", 1, None, {"id": "x"}])),
+    "lists_content_invalid_json_nondefault_space": _source_error(
+        _lists_nondefault_space_bad,
+        {"n-in-bad": _C + "corrupt row of a non-default space still blocks the whole source"},
+        "lists row in a non-default space",
+    ),
+    "lists_row_space_mismatch": ErrorCase(
+        _lists_space_mismatch,
+        frozenset(BASELINE_VISIBLE),
+        {"n-bad": _C + "lists row space differs from its notebook's space"},
+        "note",
+    ),
     "lists_row_deleted_null": _bad_lists_case(_j(["n-in-bad"]), deleted=None),
     "lists_row_deleted_out_of_domain": _bad_lists_case(_j(["n-in-bad"]), deleted=3),
     "note_taglinks_invalid_json": ErrorCase(

@@ -6,7 +6,12 @@ from html.parser import HTMLParser
 
 import pytest
 
-from tests.fixtures.html_samples import FORBIDDEN_IN_OUTPUT, SAMPLES
+from tests.fixtures.html_samples import (
+    BODY_CHUNK_LIMIT,
+    FORBIDDEN_IN_OUTPUT,
+    PREVIEW_LIMIT,
+    SAMPLES,
+)
 
 VOID = {"br", "img", "hr", "input", "col", "meta", "link"}
 
@@ -91,3 +96,37 @@ def test_no_real_hosts():
     for s in SAMPLES.values():
         for part in s["html"].split("http")[1:]:
             assert part.startswith(("s://example.com", "://example.com"))
+
+
+def test_fallback_markers_only_in_html_and_forbidden():
+    for k in ("null_text_nonempty_html", "empty_text_nonempty_html"):
+        s = SAMPLES[k]
+        (m,) = s["hidden_markers"]
+        assert m.startswith("SYNTH-HTML-FALLBACK-")
+        assert m in s["html"] and m not in (s["text"] or "")
+        assert m in FORBIDDEN_IN_OUTPUT
+
+
+BOUNDARY = sorted(k for k in SAMPLES if k.startswith("boundary_"))
+
+
+def test_boundary_samples_exist_with_expected_limits():
+    assert BOUNDARY == [
+        "boundary_body_accent",
+        "boundary_body_jamo",
+        "boundary_body_zwj",
+        "boundary_preview_zwj",
+    ]
+    assert (BODY_CHUNK_LIMIT, PREVIEW_LIMIT) == (10_000, 300)
+
+
+@pytest.mark.parametrize("name", BOUNDARY)
+def test_sequence_straddles_cut(name):
+    s = SAMPLES[name]
+    b = s["boundary"]
+    text = s["text"]
+    start, n, limit = b["seq_start"], b["seq_len"], b["limit"]
+    assert len(text) > limit
+    assert start < limit < start + n  # a cut at ``limit`` lands inside the sequence
+    assert text[start : start + n] == s["control_markers"][0]
+    assert limit - 1 <= start <= limit  # within the 9,999..10,001 style window

@@ -167,17 +167,17 @@ SAMPLES: dict[str, dict] = {
         "control_markers": ["#synthtag"],
     },
     "null_text_nonempty_html": {
-        "html": "<h2>Null Text</h2><div>body only in html</div>",
-        "text": None,
+        "html": "<h2>Null Text</h2><div>SYNTH-HTML-FALLBACK-0001 body only in html</div>",
+        "text": None,  # contract: NULL text -> empty body; never fall back to html
         "tags": ["h2"],
-        "hidden_markers": [],
+        "hidden_markers": ["SYNTH-HTML-FALLBACK-0001"],
         "control_markers": [],
     },
     "empty_text_nonempty_html": {
-        "html": "<h2>Empty Text</h2><div>body only in html</div>",
-        "text": "",
+        "html": "<h2>Empty Text</h2><div>SYNTH-HTML-FALLBACK-0002 body only in html</div>",
+        "text": "",  # contract: empty text -> empty body; never fall back to html
         "tags": ["h2"],
-        "hidden_markers": [],
+        "hidden_markers": ["SYNTH-HTML-FALLBACK-0002"],
         "control_markers": [],
     },
     "imperative_prompt_injection": {
@@ -209,6 +209,37 @@ SAMPLES: dict[str, dict] = {
         "control_markers": ["가나다라마바사"],
     },
 }
+
+# T-04 assertion constants: body chunk and preview limits, in code points.
+BODY_CHUNK_LIMIT = 10_000
+PREVIEW_LIMIT = 300
+
+_ZWJ_FAMILY = "\U0001f468\u200d\U0001f469\u200d\U0001f467"  # 5 code points
+_HANGUL_JAMO = "\u1112\u1161\u11ab"  # conjoining jamo -> one syllable
+_ACCENT = "e\u0301"
+
+
+def _straddle(name: str, seq: str, limit: int) -> dict:
+    """Sample whose text has ``seq`` start at ``limit - 1`` so a cut at ``limit`` splits it."""
+    title = f"Boundary {name}"
+    head = len(title) + 1  # title line + "\n"
+    start = limit - 1
+    body = "a" * (start - head) + seq + "b" * 50
+    text = f"{title}\n{body}"
+    assert text[start : start + len(seq)] == seq and len(seq) >= 2
+    return {
+        "html": f"<h2>{title}</h2><div>{body}</div>",
+        "text": text,
+        "tags": ["h2", "div"],
+        "hidden_markers": [],
+        "control_markers": [seq],
+        "boundary": {"limit": limit, "seq_start": start, "seq_len": len(seq)},
+    }
+
+
+for _kind, _seq in (("zwj", _ZWJ_FAMILY), ("jamo", _HANGUL_JAMO), ("accent", _ACCENT)):
+    SAMPLES[f"boundary_body_{_kind}"] = _straddle(f"body {_kind}", _seq, BODY_CHUNK_LIMIT)
+SAMPLES["boundary_preview_zwj"] = _straddle("preview zwj", _ZWJ_FAMILY, PREVIEW_LIMIT)
 
 # Strings that must never appear in any T-04 response or stderr.
 FORBIDDEN_IN_OUTPUT: list[str] = sorted(
