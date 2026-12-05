@@ -543,7 +543,6 @@ def _build_default() -> _Db:
         "양쪽 공개 불일치",
         "org=A nb=B 서로 다른 공개 노트북",
         minutes=25,
-        protect=True,
     )
     d.member("n-both-open-mismatch", org=["nb-open-a"], nb=["nb-open-b"])
     d.note("n-mixed-nb", "혼합 소속", "공개+잠금 노트북 동시 소속", minutes=26, protect=True)
@@ -666,7 +665,6 @@ def _build_default() -> _Db:
         "lists 불일치",
         "org=A lists=B 서로 다른 공개 노트북",
         minutes=66,
-        protect=True,
     )
     d.member("n-lst-mismatch", org=["nb-open-a"], lst=["nb-open-b"])
     d.note(
@@ -709,6 +707,10 @@ DEFAULT_EXPECTED_VISIBLE: frozenset[str] = frozenset(
         "n-ws-open-uncat",  # PROVISIONAL: uncategorized inside an open space
         "n-lst-only-open",  # lists-only public membership (union contract)
         "n-three-way-open",  # all three sources agree
+        # CONFIRMED (claude-main, from the user's union decision 2026-12-05): sources name
+        # different open notebooks -> member of each of them, returned once overall
+        "n-both-open-mismatch",
+        "n-lst-mismatch",
         "n-lst-nonprefix",  # only in bookmarkedNotes/templates rows: not membership
     }
 )
@@ -719,7 +721,6 @@ DEFAULT_EXPECTED_HIDDEN: dict[str, str] = {
     "n-split-org-open-nb-locked": "one source open, other locked: protective evidence wins",
     "n-split-org-locked-nb-open": "one source locked, other open: protective evidence wins",
     "n-both-locked": "both sources agree on a locked notebook",
-    "n-both-open-mismatch": _P + "both open but different notebooks: ambiguous -> hide",
     "n-mixed-nb": "member of an open and a locked notebook",
     "n-tie-b-protected": "locked notebook; shares updatedAt with visible notes",
     "n-in-locked-child": "parent notebook locked",
@@ -739,7 +740,6 @@ DEFAULT_EXPECTED_HIDDEN: dict[str, str] = {
     "n-lst-only-locked": "lists row points to a locked notebook",
     "n-lst-open-other-locked": "lists open, organizers locked: protective evidence wins",
     "n-lst-locked-other-open": "lists locked, notebooks.notes open: protective evidence wins",
-    "n-lst-mismatch": _P + "organizers and lists name different open notebooks: ambiguous",
     "n-lst-deleted-row": _P + "only a deleted lists row: do not assert uncategorized",
     "n-lst-ws-locked": "locked workspace",
 }
@@ -758,10 +758,14 @@ DEFAULT_EXPECTED_NOTEBOOK_NOTES: dict[str, frozenset[str]] = {
             "n-tie-a",
             "n-tie-c",
             "n-three-way-open",
+            "n-both-open-mismatch",  # organizers side
+            "n-lst-mismatch",  # organizers side
         }
     ),
     "nb-open-b": frozenset(
         {
+            "n-both-open-mismatch",  # notebooks.notes side
+            "n-lst-mismatch",  # lists side
             "n-org-only-open",
             "n-nb-only-open",
             "n-lst-only-open",
