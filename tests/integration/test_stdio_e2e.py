@@ -39,7 +39,11 @@ from tests.fixtures.synthetic_db import (
     DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED,
     default_protected_markers,
 )
-from tests.integration.conftest import StdioSession, _env
+from tests.integration.conftest import (
+    HTML_FALLBACK_NOTES,
+    StdioSession,
+    _env,
+)
 
 VISIBLE = DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[ALLOWED_NONE]
 HIDDEN = DEFAULT_EXPECTED_HIDDEN_BY_ALLOWED[ALLOWED_NONE]
@@ -255,8 +259,7 @@ def test_no_protected_marker_on_wire_or_stderr(session: StdioSession) -> None:
     leaked = [m for m in markers if m in session.wire or m in stderr]
     assert leaked == []
     assert "Traceback" not in stderr
-    for line in session.stdout_lines:  # stdout carries JSON-RPC and nothing else
-        assert line.startswith("{")
+    session.assert_wire_is_json_rpc()  # every line, including any after the last response
 
 
 def test_database_logical_data_is_unchanged(e2e_db: Path, session: StdioSession) -> None:
@@ -295,3 +298,43 @@ def test_source_failures_are_sanitized(tmp_path: Path) -> None:
         stderr = s.close()
     assert "private-folder" not in stderr and "nope.sqlite3" not in stderr
     assert not missing.exists() and not missing.parent.exists()  # nothing was created
+
+
+def test_html_only_markers_are_in_the_db_but_never_in_any_response(
+    e2e_db: Path, session: StdioSession
+) -> None:
+    assert FORBIDDEN_IN_OUTPUT  # the sample set really defines HTML-only markers
+    con = sqlite3.connect(f"{e2e_db.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        for marker in FORBIDDEN_IN_OUTPUT:  # positive control: present in the stored html
+            hits = {
+                r[0]
+                for r in con.execute("SELECT id FROM notes WHERE html LIKE ?", (f"%{marker}%",))
+            }
+            assert {"n-both-open", *HTML_FALLBACK_NOTES} <= hits, marker
+            assert (
+                con.execute(
+                    "SELECT count(*) FROM notes "
+                    "WHERE text LIKE ? OR title LIKE ? OR summary LIKE ?",
+                    (f"%{marker}%",) * 3,
+                ).fetchone()[0]
+                == 0
+            )
+    finally:
+        con.close()
+    for marker in FORBIDDEN_IN_OUTPUT:
+        err, page, text = session.call("search_notes", {"query": marker})
+        assert not err and page["items"] == [], marker
+    for note_id in ("n-both-open", *HTML_FALLBACK_NOTES):
+        err, note, text = session.call("get_note", {"note_id": note_id})
+        assert not err, note_id
+        assert not [m for m in FORBIDDEN_IN_OUTPUT if m in text], note_id
+    _, plain, _ = session.call("get_note", {"note_id": "n-both-open"})
+    assert plain["content"] == "한국어 키워드 검색 본문"  # plain-text positive control
+    for note_id in HTML_FALLBACK_NOTES:  # NULL / empty text never falls back to html
+        _, note, _ = session.call("get_note", {"note_id": note_id})
+        assert note["content"] == "" and note["totalLength"] == 0
+    _all_ids(session)
+    stderr = session.close()
+    session.assert_wire_is_json_rpc()
+    assert not [m for m in FORBIDDEN_IN_OUTPUT if m in session.wire or m in stderr]
