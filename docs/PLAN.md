@@ -43,6 +43,9 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
 1. 시작: 설정된 경로 검증 → 존재/권한/SQLite URI 안전 인코딩 → mode=ro (create 금지) → PRAGMA query_only=ON → 필요한 테이블/컬럼·형식 검사. 경로 누락/권한/호환성 문제는 정제된 오류로 처리. symlink·경로 입력 경계 검토.
 2. 읽기: 짧은 연결/읽기 트랜잭션, bounded busy timeout과 필요 시 제한 재시도. WAL/SHM 파일 직접 생성·삭제·복사/체크포인트 금지, immutable=1 금지(활성 DB). SQLite 엔진의 보조 파일 접근/관리 조건을 검증한다. 원본 논리 데이터의 불변을 검증하며 앱 동시 수정과 MCP의 변경을 혼동하지 않는다.
 3. 전체 검색/목록: notes 기준 deleted=0 AND trashed=0, 접근 정책 필터. organizers INNER JOIN 필수화 금지. 노트북 필터는 검증된 관계로 EXISTS 등 활용, 중복 제거. notes.notebookLinks와 organizers, notebooks.notes/parent/childNotebooks의 의미 및 불일치 처리 POC. NULL/미상 상태는 보수적으로 처리.
+   - 소속 계약(사용자 결정 2026-12-05): 소속 = organizers(deleted=0) ∪ notebooks.notes(JSON 배열 문자열 요소). notes.notebookLinks는 사용하지 않는다(관측 전부 빈 배열). 어느 근거로든 잠금 노트북/잠금 조상/보호 스페이스가 나타나면 비노출(다른 근거의 공개 소속으로 지우지 않음). 한쪽 근거에만 있는 공개 소속은 노출. 미분류 = 두 근거가 모두 유효하게 파싱되고 어디에도 연결 없음. 근거: T-02 POC(organizers는 2024-07 일괄 생성분 위주, 이후 메모는 notebooks.notes에만 존재) — 구방식 organizers 연결의 앱 표시 여부 UI 대조는 사용자 결정으로 생략(미확인).
+   - 계층: notebooks.parent를 신뢰 간선으로 사용(NULL·''는 루트). childNotebooks는 불완전하여 판정 근거로 쓰지 않는다.
+   - 태그: notes.tagLinks는 태그 id가 아니라 tags.title에서 '#'을 뗀 제목으로 연결된다(대소문자 차이 관측, 비교 규칙은 T-03 확정).
 4. 키워드: 파라미터 바인딩, LIKE 와일드카드 %/_ 및 이스케이프를 리터럴로 처리. 한국어 Unicode 부분 문자열 검색 검증; 대소문자/정규화/검색 랭킹은 문서화. 인수 길이·limit 범위 제한. 정렬은 updatedAt DESC, id를 tie-breaker로 제안. 페이지 변경 시 중복/누락 정책 명시.
 5. 상세: get_note는 ID와 offset/limit(문자 단위) 검증, 전체 길이/다음 offset/잘림 표시. updatedAt 또는 revision 기반 버전 토큰으로 메모 변경 중 이어 읽기 감지 및 재시작 안내. 빈 제목/본문 및 NULL 안전 처리. v0.1은 notes.text 기반 plain text만 반환하고 contentFormat="plain"을 포함한다. HTML 원문은 반환하지 않는다. 후속 Markdown(KI-B02)은 html을 내부 변환해 contentFormat="markdown"으로 호환 추가한다.
 6. 권한: 스페이스와 잠금 노트북, 상위 잠금, 다중 소속/누락된 매핑 및 비정상 JSON 사례를 확인한다. 보호 관계가 하나라도 있거나 판정이 불명확하면 해당 메모 비노출. 잠금/스페이스 의미가 검증되기 전에는 실제 DB 내용을 제공하는 기능의 출시를 보류하고 합성 fixture에서 개발한다. 검색 미리보기, 목록, 상세, 태그 및 상태에서 동일 정책. 범위 밖 ID와 미존재를 외부에 구분 노출하지 않는다.
