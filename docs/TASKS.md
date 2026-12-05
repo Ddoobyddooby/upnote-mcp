@@ -49,10 +49,11 @@
   - codex-main 독립 리뷰 필수: 정책 일관성 및 핵심 기능.
   - 완료(2026-12-05): feat/T-04-tools @ 10afaf3, codex-main 재리뷰 2 통과(.codex-out/T-04-review.md). 결정: StrictInt/StrictStr 입력, DTO ≤64KiB, preview 300·title 500·tag 100 하드 상한, 청크 ≤limit(경계 없으면 forcedSplit), offset>0은 version 필수, id 1~128자 제어문자 없음. 미확인: 동기 Tool의 부하·취소 특성, SDK가 text+structuredContent 중복 전송(와이어 약 2배), 실제 CLI 연결(T-05).
 
-- [ ] **T-05** claude-main 통합 조정, 구현 탭 배정 — CLI 연동/CI/문서.
+- [x] **T-05** claude-main 통합 조정, 구현 탭 배정 — CLI 연동/CI/문서.
   - 선행: T-03/04. 담당 후보: README.md, .github/workflows/ci.yml, tests/integration/ (기존 작업과 중복 금지).
   - 완료: 두 CLI 실제 stdio 연결 및 호출 증거, macOS 권한 최소화 가이드, 외부 모델 데이터 전달 고지, 실제 설치/제거 절차, CI lint/test/build 및 합성 fixture만 사용. 실사용 데이터 비공개.
   - codex-main: 독립 리뷰/설치 재현성·회귀 검증.
+  - 완료(2026-12-05): feat/T-05 @ 981243d. codex-main 리뷰 → 재리뷰 2회 → 사용자 예외 승인(재리뷰 한도 1회 초과, 재리뷰 2 High 단일 항목) 추가 확인 통과(.codex-out/T-05-review.md). CI(ubuntu 3.12-3.14, macOS 3.12·3.14), stdio e2e(AC-02~07 합성), README/INSTALL/SECURITY. 두 CLI 연결은 합성 DB·임시 설정으로 확인(Claude Code 2.1.337, Codex CLI 0.174.0 — 비대화형 exec는 승인 오버라이드 필요). 미확인: 정식 mcp add 등록(--help 구문만), macOS TCC 실제 프롬프트, 실DB CLI 사용(AC-01/07 사용자 로컬 확인), uvx 설치.
 
 ## 4. QA·반영
 - [ ] **Q-01** codex-main — 통합 독립 리뷰 및 수용 기준.
