@@ -583,8 +583,8 @@ def _build_default() -> _Db:
 DEFAULT_EXPECTED_VISIBLE: frozenset[str] = frozenset(
     {
         "n-both-open",  # both sources agree on one open notebook
-        "n-org-only-open",  # PROVISIONAL: single public source, no conflicting evidence
-        "n-nb-only-open",  # PROVISIONAL: same, other source
+        "n-org-only-open",  # CONFIRMED (user decision 2026-12-05): single public source is visible
+        "n-nb-only-open",  # CONFIRMED: same, other source
         "n-uncat",  # truly uncategorized: every source valid, no link anywhere
         "n-empty-text",
         "n-special",
@@ -626,8 +626,9 @@ DEFAULT_EXPECTED_HIDDEN: dict[str, str] = {
     "n-tag-shared-locked": "locked notebook (its tags must not be counted)",
 }
 
-# Visible notebooks and the visible notes each should list (membership = union of sources,
-# PROVISIONAL until the UI comparison picks an authoritative source).
+# Visible notebooks and the visible notes each should list. Membership = union of both
+# sources: CONFIRMED by user decision 2026-12-05 (the legacy-organizers UI comparison was
+# waived and remains an unconfirmed scope).
 DEFAULT_EXPECTED_NOTEBOOK_NOTES: dict[str, frozenset[str]] = {
     "nb-open-a": frozenset(
         {
