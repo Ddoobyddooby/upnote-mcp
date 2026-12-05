@@ -22,7 +22,7 @@ A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CL
 
 ## Quick start
 ```sh
-git clone <this repository> upnote-mcp && cd upnote-mcp
+git clone https://github.com/Ddoobyddooby/upnote-mcp.git upnote-mcp && cd upnote-mcp
 uv sync --locked
 # Claude Code (project-local, only this directory tree):
 claude mcp add upnote -- uv run --directory "$PWD" upnote-mcp

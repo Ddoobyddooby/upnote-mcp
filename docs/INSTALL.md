@@ -10,7 +10,7 @@ Versions used: Claude Code 2.1.337, Codex CLI 0.174.0, uv from Homebrew.
 
 ## 2. Get the code
 ```sh
-git clone <this repository> upnote-mcp
+git clone https://github.com/Ddoobyddooby/upnote-mcp.git upnote-mcp
 cd upnote-mcp
 uv sync --locked          # [ran]
 ```
