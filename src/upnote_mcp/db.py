@@ -114,7 +114,9 @@ def _check_schema(con: sqlite3.Connection) -> None:
             for row in con.execute(f"PRAGMA table_info({table})")  # noqa: S608 - fixed names
         }
         ok = all(name in info and info[name][0] == typ for name, typ in columns.items())
-        if not ok or not info["id"][1]:  # id must be (part of) the primary key
+        # the primary key must be exactly (id): a composite key would allow duplicate ids
+        only_id = ok and info["id"][1] == 1 and all(v[1] == 0 for k, v in info.items() if k != "id")
+        if not only_id:
             raise SourceError("schema_unsupported", "UpNote database schema is not supported")
 
 

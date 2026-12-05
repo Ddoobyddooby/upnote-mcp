@@ -226,7 +226,7 @@ def test_safe_cut_regional_pairs_and_single_wide_cluster():
     flags = "\U0001f1e6\U0001f1e7\U0001f1e8\U0001f1e9"
     assert safe_cut(flags, 0, 3) == 2 and safe_cut(flags, 0, 2) == 2
     wide = "e" + "́" * 10
-    assert safe_cut(wide, 0, 3) == len(wide)  # no earlier boundary: extend rather than split
+    assert safe_cut(wide, 0, 3) == 3  # no boundary in the window: forced cut at the limit
     assert safe_cut("가나다", 0, 2) == 2
 
 
@@ -371,20 +371,32 @@ def test_crlf_is_one_boundary():
     assert d.content == "ab" and not d.content.endswith("\r")
 
 
-def test_oversized_grapheme_returned_whole_when_it_fits():
+def test_chunk_never_exceeds_limit_oversized_grapheme_forced_split():
     text = "e" + "\u0301" * 400 + "z"
     s, _ = make([note("n1", text=text)])
-    d = s.get_note("n1", limit=1)
-    assert d.length == 401 and not d.forcedSplit and d.nextOffset == 401
-    d2 = s.get_note("n1", offset=401, limit=1, version=d.version)
-    assert d2.content == "z"
+    d = s.get_note("n1", limit=100)
+    assert d.length == 100 and d.forcedSplit and d.nextOffset == 100
+    assert s.get_note("n1", limit=1000).forcedSplit is False  # whole grapheme fits the window
 
 
-def test_oversized_grapheme_forced_split_when_cap_exceeded(monkeypatch):
-    monkeypatch.setattr(svc, "MAX_RESPONSE_BYTES", 2_000)
-    monkeypatch.setattr(svc, "MAX_CLUSTER_SCAN", 10_000)
-    text = "e" + "\u0301" * 5000
+@pytest.mark.parametrize("n", [10_000, 20_000])
+def test_giant_single_grapheme_reassembles_in_limit_sized_chunks(n):
+    text = "e" + "\u0301" * n  # n+1 code points, one grapheme
     s, _ = make([note("n1", text=text)])
+    d = s.get_note("n1", limit=10_000)
+    assert d.length <= 10_000 and d.forcedSplit
+    out, version, off = d.content, d.version, d.nextOffset
+    while off is not None:
+        nxt = s.get_note("n1", offset=off, limit=10_000, version=version)
+        assert nxt.length <= 10_000
+        out += nxt.content
+        off = nxt.nextOffset
+    assert out == text
+
+
+def test_forced_split_under_small_response_cap(monkeypatch):
+    monkeypatch.setattr(svc, "MAX_RESPONSE_BYTES", 2_000)
+    s, _ = make([note("n1", text="e" + "\u0301" * 5000)])
     d = s.get_note("n1", limit=100)
     assert d.forcedSplit and 0 < d.length <= 100 and d.hasMore
     assert len(d.model_dump_json().encode()) <= 2_000
