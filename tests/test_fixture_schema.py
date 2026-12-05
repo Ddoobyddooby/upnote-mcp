@@ -732,3 +732,69 @@ def test_error_db_is_wal_and_read_only_uri(error_con: Callable[[str], sqlite3.Co
     assert c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     with pytest.raises(sqlite3.OperationalError):
         c.execute("UPDATE notes SET title='x'")
+
+
+# --- builders never touch an existing path ----------------------------------------------------
+
+
+def _snapshot(path: Path) -> tuple[bytes, str]:
+    con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        mode = con.execute("PRAGMA journal_mode").fetchone()[0]
+    finally:
+        con.close()
+    return path.read_bytes(), mode
+
+
+@pytest.mark.parametrize("builder", ["default", "error"])
+def test_builders_refuse_an_existing_sqlite_file(tmp_path: Path, builder: str) -> None:
+    from tests.fixtures.synthetic_db import build_synthetic_db
+
+    victim = tmp_path / "victim.sqlite3"
+    sqlite3.connect(victim).executescript("CREATE TABLE t (a); INSERT INTO t VALUES (1);")
+    before = _snapshot(victim)
+    assert before[1] == "delete"  # a rollback-journal DB: must stay that way
+    with pytest.raises(FileExistsError):
+        if builder == "default":
+            build_synthetic_db(victim)
+        else:
+            build_error_db(victim, next(iter(ERROR_CASES)))
+    assert _snapshot(victim) == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["victim.sqlite3"]  # no temp leftovers
+
+
+def test_builders_refuse_plain_files_symlinks_and_missing_parents(tmp_path: Path) -> None:
+    from tests.fixtures.synthetic_db import build_synthetic_db
+
+    plain = tmp_path / "plain.txt"
+    plain.write_bytes(b"not a database")
+    with pytest.raises(FileExistsError):
+        build_synthetic_db(plain)
+    assert plain.read_bytes() == b"not a database"
+
+    target = tmp_path / "target.sqlite3"
+    sqlite3.connect(target).executescript("CREATE TABLE t (a);")
+    before = _snapshot(target)
+    link = tmp_path / "link.sqlite3"
+    link.symlink_to(target)
+    with pytest.raises(FileExistsError):
+        build_synthetic_db(link)
+    assert _snapshot(target) == before and link.is_symlink()
+
+    dangling = tmp_path / "dangling.sqlite3"
+    dangling.symlink_to(tmp_path / "nowhere.sqlite3")
+    with pytest.raises(FileExistsError):
+        build_error_db(dangling, next(iter(ERROR_CASES)))
+    assert not (tmp_path / "nowhere.sqlite3").exists()
+
+    with pytest.raises(FileNotFoundError):
+        build_synthetic_db(tmp_path / "no-such-dir" / "x.sqlite3")
+    assert not (tmp_path / "no-such-dir").exists()
+
+
+def test_builder_output_is_wal_and_leaves_no_temp_files(tmp_path: Path) -> None:
+    from tests.fixtures.synthetic_db import build_synthetic_db
+
+    out = build_synthetic_db(tmp_path / "ok.sqlite3")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["ok.sqlite3"]
+    assert _snapshot(out)[1] == "wal"
