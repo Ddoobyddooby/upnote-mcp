@@ -1,0 +1,304 @@
+"""Service-layer tests against an in-memory NoteSource."""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.fakes import FakeSource, note
+from tests.fixtures.html_samples import (
+    BODY_CHUNK_LIMIT,
+    FORBIDDEN_IN_OUTPUT,
+    PREVIEW_LIMIT,
+    SAMPLES,
+)
+from upnote_mcp import service as svc
+from upnote_mcp.records import SourceError
+from upnote_mcp.service import NoteService, ServiceError, safe_cut
+
+PROTECTED_MARK = "SYNTH-PROTECTED-TITLE-9999"
+
+
+def make(visible=None, hidden=None) -> tuple[NoteService, FakeSource]:
+    src = FakeSource(visible or [note("n1")], hidden)
+    return NoteService(src), src
+
+
+def code(fn, *a, **kw) -> str:
+    with pytest.raises(ServiceError) as ei:
+        fn(*a, **kw)
+    return ei.value.code
+
+
+# ----------------------------------------------------------------- input validation
+
+
+@pytest.mark.parametrize("q", ["", "   ", "\t\n", "x" * 201, "a\x00b", 5])
+def test_search_rejects_bad_query(q):
+    s, _ = make()
+    assert code(s.search_notes, q) == "invalid_argument"
+
+
+@pytest.mark.parametrize("kw", [{"limit": 0}, {"limit": 101}, {"limit": True}, {"offset": -1}])
+def test_search_rejects_bad_paging(kw):
+    s, _ = make()
+    assert code(s.search_notes, "x", **kw) == "invalid_argument"
+    assert code(s.list_notes, **kw) == "invalid_argument"
+
+
+@pytest.mark.parametrize("bad", ["", "a b", "a/b", "x" * 129, "'; DROP", "../x", 7])
+def test_bad_ids_rejected(bad):
+    s, _ = make()
+    assert code(s.get_note, bad) == "invalid_argument"
+    assert code(s.list_notes, notebook_id=bad) == "invalid_argument"
+
+
+def test_query_is_trimmed_and_passed_literally():
+    s, src = make([note("n1", "100% sure_ok", text="100% sure_ok")])
+    r = s.search_notes("  100%_  ")
+    assert src.calls[-1][1] == "100%_"  # wildcards are the repository's job to escape
+    assert r.items == []
+    assert s.search_notes("100%").total == 1
+
+
+def test_defaults_limit_20():
+    s, src = make()
+    s.list_notes()
+    assert src.calls[-1] == ("list", None, 20, 0)
+
+
+# ------------------------------------------------------------------- DTO mapping
+
+
+def test_item_fields_and_iso_time_and_preview_drops_title_line():
+    s, _ = make([note("n1", "Title", text="Title\nfirst body line", notebooks=["nb"], tags=["t"])])
+    it = s.list_notes().items[0]
+    assert it.updatedAt == "2023-11-14T22:15:23.456Z"
+    assert it.preview == "first body line"
+    assert (it.notebookIds, it.tags) == (["nb"], ["t"])
+
+
+def test_preview_keeps_first_line_when_it_is_not_the_title_and_clips_300():
+    s, _ = make([note("n1", "Title", text="Other\n" + "x" * 500)])
+    p = s.list_notes().items[0].preview
+    assert p.startswith("Other") and len(p) == PREVIEW_LIMIT
+
+
+def test_empty_title_and_body():
+    s, _ = make([note("n1", "", text="")])
+    it = s.list_notes().items[0]
+    assert (it.title, it.preview) == ("", "")
+    d = s.get_note("n1")
+    assert (d.content, d.totalLength, d.hasMore, d.nextOffset) == ("", 0, False, None)
+
+
+def test_null_times():
+    s, _ = make([note("n1", updated=None, created=None, revision=None)])
+    d = s.get_note("n1")
+    assert d.createdAt is None and d.updatedAt is None and ".n.n." in d.version
+
+
+def test_pagination_flags():
+    s, _ = make([note(f"n{i}", updated=1_700_000_000_000.0 + i) for i in range(5)])
+    p = s.list_notes(limit=2)
+    assert (p.total, p.hasMore, p.nextOffset) == (5, True, 2)
+    p = s.list_notes(limit=2, offset=4)
+    assert (p.hasMore, p.nextOffset, len(p.items)) == (False, None, 1)
+
+
+# --------------------------------------------------------------------- get_note
+
+
+def test_get_note_content_is_verbatim_text_with_plain_format():
+    s, _ = make([note("n1", "T", text="T\nline")])
+    d = s.get_note("n1")
+    assert d.content == "T\nline" and d.contentFormat == "plain"
+
+
+def test_chunking_continues_and_version_checked():
+    text = "T\n" + "".join(chr(0x4E00 + i % 500) for i in range(25_000))
+    s, src = make([note("n1", "T", text=text)])
+    d1 = s.get_note("n1")
+    assert (d1.length, d1.hasMore, d1.nextOffset) == (10_000, True, 10_000)
+    d2 = s.get_note("n1", offset=d1.nextOffset, version=d1.version)
+    d3 = s.get_note("n1", offset=d2.nextOffset, version=d1.version)
+    assert d1.content + d2.content + d3.content == text and not d3.hasMore
+    src.visible[0] = note("n1", "T", text=text + "!")  # changed after first read
+    assert code(s.get_note, "n1", offset=10_000, version=d1.version) == "note_changed"
+
+
+def test_version_detects_text_change_even_without_time_and_revision():
+    a = note("n1", text="aaa", updated=None, revision=None)
+    b = note("n1", text="aab", updated=None, revision=None)
+    assert svc.version_token(a) != svc.version_token(b)
+    assert "aaa" not in svc.version_token(a)
+
+
+def test_offset_beyond_end_invalid_and_at_end_empty():
+    s, _ = make([note("n1", text="abc")])
+    assert code(s.get_note, "n1", offset=4) == "invalid_argument"
+    assert s.get_note("n1", offset=3).content == ""
+
+
+def test_not_found_identical_for_protected_and_missing():
+    prot = note("prot", PROTECTED_MARK, text=PROTECTED_MARK)
+    s, _ = make([note("n1")], hidden=[prot])
+    errs = []
+    for nid in ("prot", "missing"):
+        with pytest.raises(ServiceError) as ei:
+            s.get_note(nid)
+        errs.append((ei.value.code, ei.value.message))
+    assert errs[0] == errs[1] and errs[0][0] == "not_found" and PROTECTED_MARK not in errs[0][1]
+
+
+def test_visibility_rechecked_on_continuation():
+    s, src = make([note("n1", text="x" * 30_000)])
+    d = s.get_note("n1")
+    src.hidden.append(src.visible.pop())  # became protected between calls
+    assert code(s.get_note, "n1", offset=d.nextOffset, version=d.version) == "not_found"
+
+
+def test_long_body_respects_size_cap(monkeypatch):
+    monkeypatch.setattr(svc, "MAX_RESPONSE_BYTES", 20_000)
+    text = "\x01" * 10_000  # control chars escape to 6 bytes each in JSON
+    s, _ = make([note("n1", text=text)])
+    d = s.get_note("n1")
+    assert len(d.model_dump_json().encode()) <= 20_000 and d.hasMore
+    assert d.length < 10_000 and d.nextOffset == d.length
+
+
+def test_page_size_cap_trims_items_and_sets_has_more():
+    big = [
+        note(f"n{i}", "t" * 400, text="t" * 400 + "\n" + "é" * 300, updated=1e12 - i)
+        for i in range(100)
+    ]
+    s, _ = make(big)
+    p = s.list_notes(limit=100)
+    assert len(p.items) < 100 and p.hasMore and p.nextOffset == len(p.items)
+    assert len(p.model_dump_json().encode()) <= svc.MAX_RESPONSE_BYTES
+    nxt = s.list_notes(limit=100, offset=p.nextOffset)
+    assert nxt.items[0].id == f"n{p.nextOffset}"
+
+
+def test_notebooks_tags_status():
+    s, _ = make()
+    assert s.list_notebooks().items[0].id == "nb1"
+    assert s.list_tags().items[0].title == "tag"
+    st = s.get_source_status()
+    assert st.connected and st.schemaOk and st.checkedAt.endswith("Z")
+    assert "/" not in "".join(st.allowedSpaceNames)
+
+
+# ----------------------------------------------------------------- unicode boundaries
+
+
+@pytest.mark.parametrize("name", sorted(k for k in SAMPLES if k.startswith("boundary_body_")))
+def test_body_chunk_never_splits_cluster(name):
+    text = SAMPLES[name]["text"]
+    b = SAMPLES[name]["boundary"]
+    s, _ = make([note("n1", text=text)])
+    d1 = s.get_note("n1")
+    assert d1.length == b["seq_start"] < BODY_CHUNK_LIMIT  # cut pulled back before the cluster
+    d2 = s.get_note("n1", offset=d1.nextOffset, version=d1.version)
+    assert d2.content.startswith(SAMPLES[name]["control_markers"][0])
+    assert d1.content + d2.content == text
+
+
+def test_preview_boundary_not_split():
+    smp = SAMPLES["boundary_preview_zwj"]
+    seq = smp["control_markers"][0]
+    title, _, body = smp["text"].partition("\n")
+    s, _ = make([note("n1", title, text=f"Other\n{body}")])
+    p = s.list_notes().items[0].preview
+    assert len(p) <= PREVIEW_LIMIT
+    assert not p.endswith(seq[0]) or p.endswith(seq)
+
+
+@pytest.mark.parametrize(
+    "text,pos,want",
+    [("abe\u0301x", 3, 2), ("ab\u200dcd", 3, 1), ("ab\U0001f44d\U0001f3fdc", 3, 2)],
+)
+def test_safe_cut_pulls_back_before_cluster(text, pos, want):
+    assert safe_cut(text, 0, pos) == want
+
+
+def test_safe_cut_regional_pairs_and_single_wide_cluster():
+    flags = "\U0001f1e6\U0001f1e7\U0001f1e8\U0001f1e9"
+    assert safe_cut(flags, 0, 3) == 2 and safe_cut(flags, 0, 2) == 2
+    wide = "e" + "́" * 10
+    assert safe_cut(wide, 0, 3) == len(wide)  # no earlier boundary: extend rather than split
+    assert safe_cut("가나다", 0, 2) == 2
+
+
+def test_hangul_jamo_sequence_kept():
+    t = "a한b"
+    assert safe_cut(t, 0, 3) == 1 and safe_cut(t, 0, 4) == 4 and safe_cut(t, 0, 5) == 5
+
+
+# -------------------------------------------------------------------- data not code
+
+
+def test_prompt_injection_text_is_returned_as_data():
+    smp = SAMPLES["imperative_prompt_injection"]
+    s, _ = make([note("n1", "Inject Note", text=smp["text"])])
+    assert s.get_note("n1").content == smp["text"]
+    assert "Ignore previous instructions" in s.list_notes().items[0].preview
+
+
+def test_null_empty_text_never_falls_back_to_html():
+    for k in ("null_text_nonempty_html", "empty_text_nonempty_html"):
+        s, _ = make([note("n1", "Null", text="")])  # repository maps NULL -> ""
+        d = s.get_note("n1")
+        assert d.content == "" and all(
+            m not in d.model_dump_json() for m in SAMPLES[k]["hidden_markers"]
+        )
+
+
+def test_forbidden_markers_absent_for_protected_notes():
+    prot = [
+        note(f"p{i}", m, text=m, tags=[m])
+        for i, m in enumerate(FORBIDDEN_IN_OUTPUT + [PROTECTED_MARK])
+    ]
+    s, _ = make([note("n1", "Public", text="public body")], hidden=prot)
+    out = "".join(
+        x.model_dump_json()
+        for x in (
+            s.search_notes("Public"),
+            s.list_notes(),
+            s.get_note("n1"),
+            s.list_notebooks(),
+            s.list_tags(),
+            s.get_source_status(),
+        )
+    )
+    assert not any(m in out for m in FORBIDDEN_IN_OUTPUT + [PROTECTED_MARK])
+
+
+# ------------------------------------------------------------------------- errors
+
+
+@pytest.mark.parametrize(
+    "err", ["source_missing", "permission_denied", "schema_unsupported", "source_corrupt", "busy"]
+)
+@pytest.mark.parametrize("call", ["list_notes", "list_notebooks", "list_tags", "get_source_status"])
+def test_snapshot_entry_error_is_structured_for_every_tool(err, call):
+    s, src = make()
+    src.enter_error = SourceError(err, "/Users/x/secret.sqlite3 leaked")
+    with pytest.raises(ServiceError) as ei:
+        getattr(s, call)()
+    assert ei.value.code == err and "secret" not in ei.value.message and "/" not in ei.value.message
+
+
+def test_snapshot_entry_error_for_search_and_get():
+    s, src = make()
+    src.enter_error = SourceError("busy", "x")
+    assert code(s.search_notes, "q") == "busy"
+    assert code(s.get_note, "n1") == "busy"
+
+
+def test_unexpected_exception_becomes_internal_without_leak(caplog):
+    s, src = make()
+    src.enter_error = RuntimeError("/Users/me/db.sqlite3 SYNTH-LEAK-1")
+    with pytest.raises(ServiceError) as ei:
+        svc.safe_call(s.list_notes)
+    assert ei.value.code == "internal" and "SYNTH-LEAK-1" not in ei.value.message
+    assert "SYNTH-LEAK-1" not in caplog.text and "/Users" not in caplog.text

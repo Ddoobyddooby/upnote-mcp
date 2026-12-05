@@ -1,0 +1,139 @@
+"""Tool-level tests through the MCP in-memory Client with a fake source."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from mcp.client.client import Client
+
+from tests.fakes import FakeSource, note
+from tests.fixtures.html_samples import FORBIDDEN_IN_OUTPUT, SAMPLES
+from upnote_mcp.records import SourceError
+from upnote_mcp.server import create_server
+
+pytestmark = pytest.mark.anyio
+
+TOOLS = {
+    "search_notes",
+    "get_note",
+    "list_notes",
+    "list_notebooks",
+    "list_tags",
+    "get_source_status",
+}
+PROTECTED_MARK = "SYNTH-PROTECTED-TITLE-9999"
+
+
+def _err(result) -> dict:
+    assert result.is_error
+    text = result.content[0].text
+    return json.loads(text[text.index("{") :])
+
+
+def _src() -> FakeSource:
+    inj = SAMPLES["imperative_prompt_injection"]["text"]
+    return FakeSource(
+        [
+            note("n1", "Public", text="Public\nhello 안녕"),
+            note("inj", "Inject", text=inj, updated=1.0),
+        ],
+        hidden=[note("prot", PROTECTED_MARK, text=PROTECTED_MARK)],
+    )
+
+
+async def test_lists_exactly_the_six_read_only_tools_with_data_notice():
+    async with Client(create_server(_src())) as c:
+        tools = (await c.list_tools()).tools
+    assert {t.name for t in tools} == TOOLS
+    for t in tools:
+        if t.name != "get_source_status":
+            assert "untrusted data" in t.description
+        assert set(t.input_schema.get("required", [])) <= {"query", "note_id"}
+
+
+async def test_search_and_get_roundtrip():
+    async with Client(create_server(_src())) as c:
+        r = await c.call_tool("search_notes", {"query": "안녕"})
+        item = r.structured_content["items"][0]
+        assert item["id"] == "n1" and item["preview"] == "hello 안녕"
+        d = await c.call_tool("get_note", {"note_id": "n1"})
+        assert d.structured_content["contentFormat"] == "plain"
+        assert d.structured_content["content"] == "Public\nhello 안녕"
+
+
+async def test_injection_text_returned_as_data_and_no_extra_tool_effects():
+    src = _src()
+    async with Client(create_server(src)) as c:
+        d = await c.call_tool("get_note", {"note_id": "inj"})
+        assert "Ignore previous instructions" in d.structured_content["content"]
+    assert [x[0] for x in src.calls] == []  # reading a note triggered no other source access
+
+
+async def test_protected_and_missing_ids_indistinguishable():
+    async with Client(create_server(_src())) as c:
+        a = await c.call_tool("get_note", {"note_id": "prot"})
+        b = await c.call_tool("get_note", {"note_id": "nope"})
+    assert _err(a) == _err(b) == {"code": "not_found", "message": "Note not found."}
+    assert PROTECTED_MARK not in a.content[0].text
+
+
+async def test_no_protected_marker_in_any_tool_output():
+    async with Client(create_server(_src())) as c:
+        outs = [
+            await c.call_tool("search_notes", {"query": "SYNTH"}),
+            await c.call_tool("list_notes", {}),
+            await c.call_tool("list_notebooks", {}),
+            await c.call_tool("list_tags", {}),
+            await c.call_tool("get_source_status", {}),
+        ]
+    blob = json.dumps([[x.text for x in o.content] for o in outs], ensure_ascii=False)
+    assert PROTECTED_MARK not in blob and not any(m in blob for m in FORBIDDEN_IN_OUTPUT)
+
+
+@pytest.mark.parametrize(
+    "tool,args",
+    [
+        ("search_notes", {"query": "  "}),
+        ("search_notes", {"query": "x", "limit": 101}),
+        ("list_notes", {"offset": -1}),
+        ("get_note", {"note_id": "bad id!"}),
+        ("get_note", {"note_id": "n1", "limit": 10_001}),
+    ],
+)
+async def test_invalid_arguments_are_structured(tool, args):
+    async with Client(create_server(_src())) as c:
+        assert _err(await c.call_tool(tool, args))["code"] == "invalid_argument"
+
+
+async def test_note_changed_error():
+    src = _src()
+    async with Client(create_server(src)) as c:
+        d = (await c.call_tool("get_note", {"note_id": "n1", "limit": 3})).structured_content
+        src.visible[0] = note("n1", "Public", text="Public\nedited")
+        r = await c.call_tool("get_note", {"note_id": "n1", "offset": 3, "version": d["version"]})
+    assert _err(r)["code"] == "note_changed"
+
+
+@pytest.mark.parametrize("tool", sorted(TOOLS - {"get_note", "search_notes"}))
+async def test_snapshot_entry_source_error_per_tool(tool):
+    src = _src()
+    src.enter_error = SourceError("permission_denied", "/Users/x/UpNote leaked")
+    async with Client(create_server(src)) as c:
+        e = _err(await c.call_tool(tool, {}))
+    assert e["code"] == "permission_denied" and "/Users" not in json.dumps(e)
+
+
+async def test_unexpected_exception_is_internal_and_sanitized():
+    src = _src()
+    src.enter_error = RuntimeError("/Users/x/db SYNTH-LEAK-2")
+    async with Client(create_server(src)) as c:
+        r = await c.call_tool("list_notes", {})
+    assert _err(r) == {"code": "internal", "message": "Internal error."}
+    assert "SYNTH-LEAK-2" not in r.content[0].text
+
+
+async def test_default_source_without_backend_reports_source_missing():
+    async with Client(create_server()) as c:
+        r = await c.call_tool("list_notes", {})
+    assert _err(r)["code"] in {"source_missing", "permission_denied", "schema_unsupported"}
