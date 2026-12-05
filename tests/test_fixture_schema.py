@@ -101,6 +101,15 @@ REAL_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("sortBy", "TEXT"),
         ("space", "TEXT"),
     ],
+    "lists": [
+        ("id", "TEXT"),
+        ("syncedAt", "DOUBLE"),
+        ("synced", "INTEGER"),
+        ("deleted", "INTEGER"),
+        ("revision", "INTEGER"),
+        ("content", "TEXT"),
+        ("space", "TEXT"),
+    ],
     "workspaces": [
         ("id", "TEXT"),
         ("updatedAt", "DOUBLE"),
@@ -170,6 +179,18 @@ def _nb(con: sqlite3.Connection) -> set[tuple[str, str]]:
     return out
 
 
+def _lst(con: sqlite3.Connection) -> set[tuple[str, str]]:
+    """(note, notebook) pairs from live ``notebooks_<id>`` rows; other rows are not membership."""
+    out: set[tuple[str, str]] = set()
+    for r in con.execute("SELECT id, content FROM lists WHERE deleted = 0"):
+        if not r["id"].startswith("notebooks_"):
+            continue
+        for n in _list(r["content"]) or []:
+            if isinstance(n, str):
+                out.add((n, r["id"].removeprefix("notebooks_")))
+    return out
+
+
 def _by(pairs: set[tuple[str, str]], note: str) -> set[str]:
     return {nb for n, nb in pairs if n == note}
 
@@ -225,7 +246,7 @@ def test_expected_notebooks_tags_reference_real_rows(con: sqlite3.Connection) ->
 def test_expected_notebook_membership_matches_visible_union(con: sqlite3.Connection) -> None:
     # Cross-check the hand-written per-notebook sets against the raw sources (union, visible
     # notes only). Hidden-by-ambiguity notes are excluded by DEFAULT_EXPECTED_VISIBLE itself.
-    union = _org(con) | _nb(con)
+    union = _org(con) | _nb(con) | _lst(con)
     for nb, expected in DEFAULT_EXPECTED_NOTEBOOK_NOTES.items():
         raw = {n for n, b in union if b == nb} & DEFAULT_EXPECTED_VISIBLE
         assert raw == expected, nb
@@ -280,9 +301,10 @@ def test_notebook_links_is_never_a_membership_source(con: sqlite3.Connection) ->
 
 
 def test_membership_sources_are_not_mirrors(con: sqlite3.Connection) -> None:
-    org, nb = _org(con), _nb(con)
-    assert org != nb
-    assert org - nb and nb - org and org & nb  # each-only and both all occur
+    org, nb, lst = _org(con), _nb(con), _lst(con)
+    assert len({frozenset(org), frozenset(nb), frozenset(lst)}) == 3
+    assert org - nb - lst and nb - org - lst and lst - org - nb  # each-only occurs
+    assert org & nb & lst  # all-three agreement occurs
 
 
 @pytest.mark.parametrize(
@@ -311,6 +333,59 @@ def test_membership_case_shapes(
     assert _by(_nb(con), n) == nb_expected
 
 
+@pytest.mark.parametrize(
+    ("case", "org_expected", "nb_expected", "lst_expected"),
+    [
+        ("lists_only_open", set(), set(), {"nb-open-b"}),
+        ("lists_only_locked", set(), set(), {"nb-locked"}),
+        ("lists_open_other_locked", {"nb-locked"}, set(), {"nb-open-a"}),
+        ("lists_locked_other_open", set(), {"nb-open-a"}, {"nb-locked"}),
+        ("lists_mismatch", {"nb-open-a"}, set(), {"nb-open-b"}),
+        ("lists_space_locked", set(), set(), {"nb-ws-locked"}),
+        ("three_way_open", {"nb-open-a"}, {"nb-open-a"}, {"nb-open-a"}),
+        ("lists_nonprefix_row_only", set(), set(), set()),
+        ("lists_row_deleted", set(), set(), set()),  # its only lists row has deleted=1
+    ],
+)
+def test_lists_membership_case_shapes(
+    con: sqlite3.Connection,
+    case: str,
+    org_expected: set[str],
+    nb_expected: set[str],
+    lst_expected: set[str],
+) -> None:
+    n = CASES[case]
+    assert _by(_org(con), n) == org_expected
+    assert _by(_nb(con), n) == nb_expected
+    assert _by(_lst(con), n) == lst_expected
+
+
+def test_lists_non_notebook_rows_are_not_membership(con: sqlite3.Connection) -> None:
+    rows = {r["id"]: json.loads(r["content"]) for r in con.execute("SELECT * FROM lists")}
+    nonprefix = {k for k in rows if not k.startswith("notebooks_")}
+    assert {"activeNotebooks", "bookmarkedNotes", "templates"} <= nonprefix
+    n = CASES["lists_nonprefix_row_only"]
+    assert n in rows["bookmarkedNotes"] and n in rows["templates"]
+    assert n in DEFAULT_EXPECTED_VISIBLE  # still truly uncategorized
+    assert not any(a == n for a, _ in _org(con) | _nb(con) | _lst(con))
+
+
+def test_lists_deleted_row(con: sqlite3.Connection) -> None:
+    row = con.execute("SELECT * FROM lists WHERE id = 'notebooks_nb-lst-gone'").fetchone()
+    assert row["deleted"] == 1
+    assert json.loads(row["content"]) == [CASES["lists_row_deleted"]]
+    assert "nb-lst-gone" in DEFAULT_EXPECTED_NOTEBOOK_NOTES  # notebook itself stays visible
+
+
+def test_lists_row_space_mirrors_notebook_space(con: sqlite3.Connection) -> None:
+    # ASSUMED from real data (all 78 notebooks_ rows matched their notebook's space)
+    for r in con.execute("SELECT id, space FROM lists WHERE id LIKE 'notebooks_%'"):
+        nb = con.execute(
+            "SELECT space FROM notebooks WHERE id = ?", (r["id"].removeprefix("notebooks_"),)
+        ).fetchone()
+        assert nb is not None and nb["space"] == r["space"]
+
+
 def test_deleted_organizer_cases(con: sqlite3.Connection) -> None:
     only = CASES["organizer_deleted_only"]
     assert _by(_org(con, deleted=1), only) == {"nb-open-a"}
@@ -324,6 +399,9 @@ def test_default_json_columns_are_all_valid_arrays_of_strings(con: sqlite3.Conne
     for r in con.execute("SELECT notes FROM notebooks"):
         v = _list(r[0])
         assert v is not None and all(isinstance(x, str) for x in v)
+    for r in con.execute("SELECT content FROM lists"):
+        v = _list(r[0])
+        assert v is not None and all(isinstance(x, str) for x in v)
     for r in con.execute("SELECT tagLinks, noteLinks, fileIds FROM notes"):
         for col in r:
             v = _list(col)
@@ -332,7 +410,7 @@ def test_default_json_columns_are_all_valid_arrays_of_strings(con: sqlite3.Conne
 
 def test_default_has_no_orphans(con: sqlite3.Connection) -> None:
     notes, nbs = _ids(con, "notes"), _ids(con, "notebooks")
-    pairs = _org(con) | _org(con, deleted=1) | _nb(con)
+    pairs = _org(con) | _org(con, deleted=1) | _nb(con) | _lst(con)
     assert all(n in notes and b in nbs for n, b in pairs)
 
 
@@ -419,6 +497,11 @@ def test_tie_group_shares_updated_at_with_a_protected_note(con: sqlite3.Connecti
 
 # --- error fixtures --------------------------------------------------------------------------
 
+
+def _lrow(con: sqlite3.Connection) -> sqlite3.Row:
+    return con.execute("SELECT * FROM lists WHERE id = 'notebooks_nb-bad'").fetchone()
+
+
 ERROR_CHECKS: dict[str, Callable[[sqlite3.Connection], bool]] = {
     "orphan_organizer_note": lambda c: (
         ("n-gone", "nb-ok") in _org(c) and "n-gone" not in _ids(c, "notes")
@@ -475,6 +558,23 @@ ERROR_CHECKS: dict[str, Callable[[sqlite3.Connection], bool]] = {
         and "nb-claimed" in _list(_nbrow(c, "nb-lock-parent")["childNotebooks"])
         and _nbrow(c, "nb-claimed")["parent"] is None
     ),
+    "lists_orphan_note_id": lambda c: (
+        ("n-gone", "nb-ok") in _lst(c) and "n-gone" not in _ids(c, "notes")
+    ),
+    "lists_orphan_notebook_row": lambda c: (
+        ("n-bad", "nb-gone") in _lst(c) and "nb-gone" not in _ids(c, "notebooks")
+    ),
+    "lists_content_null": lambda c: _lrow(c)["content"] is None,
+    "lists_content_empty_string": lambda c: _lrow(c)["content"] == "",
+    "lists_content_invalid_json": lambda c: _lrow(c)["content"] == INVALID_JSON,
+    "lists_content_object": lambda c: isinstance(json.loads(_lrow(c)["content"]), dict),
+    "lists_content_number": lambda c: json.loads(_lrow(c)["content"]) == 5,
+    "lists_content_mixed_elements": lambda c: (
+        {type(x).__name__ for x in json.loads(_lrow(c)["content"])}
+        >= {"str", "int", "NoneType", "dict"}
+    ),
+    "lists_row_deleted_null": lambda c: _lrow(c)["deleted"] is None,
+    "lists_row_deleted_out_of_domain": lambda c: _lrow(c)["deleted"] == 3,
     "note_taglinks_invalid_json": lambda c: (
         c.execute("SELECT tagLinks FROM notes WHERE id='n-bad-tags'").fetchone()[0] == INVALID_JSON
     ),
@@ -498,10 +598,12 @@ def test_error_db_contains_exactly_its_corruption_and_controls(
     assert set(spec.hidden) <= notes
     assert spec.visible.isdisjoint(spec.hidden)
     assert spec.scope
-    # baseline stays healthy: each control is backed by BOTH sources in a valid notebook
+    # baseline stays healthy: each control is backed by all three sources in a valid notebook
     assert _by(_org(c), "n-ok") == {"nb-ok"}
+    assert "nb-ok" in _by(_lst(c), "n-ok")  # mixed-elements case adds a stray extra entry
     assert "nb-ok" in _by(_nb(c), "n-ok")  # mixed-elements case adds a stray extra source
     assert _by(_org(c), "n-ok-space") == {"nb-ok-space"} == _by(_nb(c), "n-ok-space")
+    assert _by(_lst(c), "n-ok-space") == {"nb-ok-space"}
 
 
 def test_error_db_corruption_is_isolated(error_con: Callable[[str], sqlite3.Connection]) -> None:

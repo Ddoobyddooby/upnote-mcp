@@ -7,9 +7,12 @@ WITHOUT ROWID; DDL only). Facts about real data that shaped the fixtures (aggreg
 
 * Timestamps are DOUBLE milliseconds since the epoch.
 * ``notes.notebookLinks`` is always ``[]`` in real data and is never a membership source.
-* Membership evidence lives in two sources that disagree: ``organizers`` (legacy rows) and
-  ``notebooks.notes`` (JSON array of note ids). They overlap only partially. Which one is
-  authoritative is UNCONFIRMED (needs UI comparison).
+* Membership evidence lives in THREE sources that disagree: ``organizers`` (legacy rows),
+  ``notebooks.notes`` (JSON array of note ids) and ``lists`` (rows ``notebooks_<notebookId>``
+  whose ``content`` is a JSON array of note ids; this is where current app versions write).
+  Other ``lists`` rows (``bookmarkedNotes``, ``templates``, ``activeNotebooks``, ...) also hold
+  ids but are NOT membership. Contract (user decision 2026-12-05, extended to ``lists`` by
+  claude-main): membership = union of the three; any protective evidence hides the note.
 * ``notes.tagLinks`` holds tag titles WITHOUT the leading ``#``; ``tags.title`` carries it.
 * Root notebooks have ``parent`` NULL or ``''``; ``childNotebooks`` is mostly NULL, so
   ``parent`` is the reliable edge and a NULL/absent child list is NOT a conflict.
@@ -22,8 +25,8 @@ Layout
 * ``build_error_db``       -- one ERROR fixture per ``ERROR_CASES`` entry: a healthy baseline
   plus exactly one corruption, with its own expected visible/hidden sets and blast radius.
 
-The membership sources are written independently: ``_Db.member`` takes separate ``org=`` and
-``nb=`` lists and nothing is derived from one for the other.
+The membership sources are written independently: ``_Db.member`` takes separate ``org=``,
+``nb=`` and ``lst=`` lists and nothing is derived from one for the other.
 
 Expected outcomes are hand-written constants, NOT computed from the builders. Where the
 product contract is not settled the reason starts with ``PROVISIONAL`` and the expectation
@@ -120,6 +123,16 @@ CREATE TABLE "tags" (
   "space" TEXT
 ) WITHOUT ROWID;
 
+CREATE TABLE "lists" (
+  "id" TEXT PRIMARY KEY,
+  "syncedAt" DOUBLE,
+  "synced" INTEGER,
+  "deleted" INTEGER,
+  "revision" INTEGER,
+  "content" TEXT,
+  "space" TEXT
+) WITHOUT ROWID;
+
 CREATE TABLE "workspaces" (
   "id" TEXT PRIMARY KEY,
   "updatedAt" DOUBLE,
@@ -157,6 +170,8 @@ class _Db:
         self.organizers: list[dict[str, Any]] = []
         self.tags: list[dict[str, Any]] = []
         self.workspaces: list[dict[str, Any]] = []
+        self.lists: list[dict[str, Any]] = []
+        self._lst_notes: dict[str, list[Any]] = {}
         self.markers: dict[str, str] = {}  # protected id -> marker
         self._nb_notes: dict[str, list[Any]] = {}
         self._raw_nb_notes: set[str] = set()
@@ -302,9 +317,11 @@ class _Db:
         *,
         org: list[str] | None = None,
         nb: list[str] | None = None,
+        lst: list[str] | None = None,
         org_deleted: list[str] | None = None,
     ) -> None:
         """``org`` -> organizers rows; ``nb`` -> notebooks.notes entries (may repeat);
+        ``lst`` -> ``notebooks_<id>`` lists rows (assembled at write time);
         ``org_deleted`` -> organizers rows with deleted=1. Nothing is mirrored."""
         for notebook in org or []:
             self._org(note_id, notebook, 0)
@@ -312,6 +329,32 @@ class _Db:
             self._org(note_id, notebook, 1)
         for notebook in nb or []:
             self._nb_notes.setdefault(notebook, []).append(note_id)
+        for notebook in lst or []:
+            self._lst_notes.setdefault(notebook, []).append(note_id)
+
+    def list_row(
+        self,
+        row_id: str,
+        content: Any,
+        *,
+        deleted: Any = 0,
+        space: str | None = None,
+        raw: bool = False,
+    ) -> None:
+        """Explicit lists row. ``content`` is JSON-encoded unless ``raw`` (store as is, for
+        corruption). An explicit ``notebooks_<id>`` row replaces the one ``member(lst=)``
+        would have generated."""
+        self.lists.append(
+            {
+                "id": row_id,
+                "syncedAt": T0,
+                "synced": 1,
+                "deleted": deleted,
+                "revision": 1,
+                "content": content if raw else _j(content),
+                "space": space,
+            }
+        )
 
     def _org(self, note_id: str, nb_id: str, deleted: int) -> None:
         self.organizers.append(
@@ -331,6 +374,11 @@ class _Db:
             nid = row["id"]
             if nid not in self._raw_nb_notes and nid in self._nb_notes:
                 row["notes"] = _j(self._nb_notes[nid])
+        explicit = {r["id"] for r in self.lists}
+        nb_space = {r["id"]: r["space"] for r in self.notebooks}
+        for nb_id, members in self._lst_notes.items():
+            if f"notebooks_{nb_id}" not in explicit:  # row space mirrors notebook space (assumed)
+                self.list_row(f"notebooks_{nb_id}", members, space=nb_space.get(nb_id))
         con = sqlite3.connect(path)
         try:
             con.execute("PRAGMA journal_mode=WAL")
@@ -340,6 +388,7 @@ class _Db:
                 ("notebooks", self.notebooks),
                 ("tags", self.tags),
                 ("organizers", self.organizers),
+                ("lists", self.lists),
                 ("workspaces", self.workspaces),
             ):
                 if not rows:
@@ -384,6 +433,15 @@ def _build_default() -> _Db:
     d.notebook("nb-ws-locked", "잠긴 스페이스 노트북", protect=True, space="ws-locked")
     d.notebook("nb-ws-deleted", "삭제된 스페이스 노트북", protect=True, space="ws-deleted")
 
+    # lists rows that are NOT membership (ids of notes/notebooks for other purposes)
+    d.list_row("activeNotebooks", ["nb-open-a", "nb-open-b"])
+    d.list_row("bookmarkedNotes", ["n-lst-nonprefix", "n-both-open"])
+    d.list_row("templates", ["n-lst-nonprefix"])
+    d.list_row("uploadedCovers", [])
+    d.list_row("notebooks_nb-inactive", [])  # valid empty row (real data has several)
+    d.list_row("notebooks_nb-lst-gone", ["n-lst-deleted-row"], deleted=1)  # row-level delete
+    d.notebook("nb-lst-gone", "목록 행 삭제된 공개 노트북")
+
     # tags (titles stored with '#'); tag-protected-only is used by protected notes only.
     d.tag("tag-open-only", "공개전용")
     d.tag("tag-shared", "공유")
@@ -406,7 +464,7 @@ def _build_default() -> _Db:
     d.note("n-uncat", "진짜 미분류", "모든 근거가 유효하고 연결이 전혀 없음", minutes=4)
     d.note("n-empty-text", "빈 본문", "", minutes=5)
     d.note("n-special", "100% 완료_보고", "LIKE 특수문자 % _ \\ ' \" 리터럴", minutes=6)
-    d.member("n-special", org=["nb-open-a"], nb=["nb-open-a"])
+    d.member("n-special", org=["nb-open-a"], nb=["nb-open-a"], lst=["nb-open-a"])
     d.note("n-long", "긴 본문", LONG_BODY, minutes=7)
     d.member("n-long", org=["nb-open-child"], nb=["nb-open-child"])
     d.note(
@@ -441,6 +499,13 @@ def _build_default() -> _Db:
     d.note(
         "n-ws-open-uncat", "열린 스페이스 미분류", "스페이스 내 미분류", minutes=16, space="ws-open"
     )
+
+    # lists-only / three-way / non-notebook-row notes
+    d.note("n-lst-only-open", "lists만", "lists 단독 공개 소속", minutes=60)
+    d.member("n-lst-only-open", lst=["nb-open-b"])
+    d.note("n-three-way-open", "세 근거 일치", "세 근거 모두 같은 공개 노트북", minutes=61)
+    d.member("n-three-way-open", org=["nb-open-a"], nb=["nb-open-a"], lst=["nb-open-a"])
+    d.note("n-lst-nonprefix", "접두 아닌 행", "bookmarkedNotes/templates에만 있는 메모", minutes=62)
 
     # ---- HIDDEN: protection evidence, each source independently ----------------------
     d.note(
@@ -576,6 +641,50 @@ def _build_default() -> _Db:
         tags=["공유", "보호전용"],
     )
     d.member("n-tag-shared-locked", org=["nb-locked"], nb=["nb-locked"])
+
+    # lists as an independent third source
+    d.note("n-lst-only-locked", "lists 단독 잠금", "잠금 근거가 lists뿐", minutes=63, protect=True)
+    d.member("n-lst-only-locked", lst=["nb-locked"])
+    d.note(
+        "n-lst-open-other-locked",
+        "lists 공개 + 다른 근거 잠금",
+        "lists=공개 org=잠금",
+        minutes=64,
+        protect=True,
+    )
+    d.member("n-lst-open-other-locked", org=["nb-locked"], lst=["nb-open-a"])
+    d.note(
+        "n-lst-locked-other-open",
+        "lists 잠금 + 다른 근거 공개",
+        "lists=잠금 nb=공개",
+        minutes=65,
+        protect=True,
+    )
+    d.member("n-lst-locked-other-open", nb=["nb-open-a"], lst=["nb-locked"])
+    d.note(
+        "n-lst-mismatch",
+        "lists 불일치",
+        "org=A lists=B 서로 다른 공개 노트북",
+        minutes=66,
+        protect=True,
+    )
+    d.member("n-lst-mismatch", org=["nb-open-a"], lst=["nb-open-b"])
+    d.note(
+        "n-lst-deleted-row",
+        "lists 삭제 행",
+        "lists 행이 deleted=1인 노트북에만 연결",
+        minutes=67,
+        protect=True,
+    )  # its row is the explicit deleted list_row above
+    d.note(
+        "n-lst-ws-locked",
+        "lists 잠긴 스페이스",
+        "lists 근거 + 잠긴 스페이스",
+        minutes=68,
+        protect=True,
+        space="ws-locked",
+    )
+    d.member("n-lst-ws-locked", lst=["nb-ws-locked"])
     return d
 
 
@@ -598,6 +707,9 @@ DEFAULT_EXPECTED_VISIBLE: frozenset[str] = frozenset(
         "n-tie-c",
         "n-ws-open",  # PROVISIONAL: explicitly open non-default space
         "n-ws-open-uncat",  # PROVISIONAL: uncategorized inside an open space
+        "n-lst-only-open",  # lists-only public membership (union contract)
+        "n-three-way-open",  # all three sources agree
+        "n-lst-nonprefix",  # only in bookmarkedNotes/templates rows: not membership
     }
 )
 _P = PROVISIONAL
@@ -624,6 +736,12 @@ DEFAULT_EXPECTED_HIDDEN: dict[str, str] = {
     "n-org-deleted-only": _P + "only a deleted organizers row: do not assert uncategorized",
     "n-org-deleted-locked-plus-open": _P + "deleted link to a locked notebook is not erased",
     "n-tag-shared-locked": "locked notebook (its tags must not be counted)",
+    "n-lst-only-locked": "lists row points to a locked notebook",
+    "n-lst-open-other-locked": "lists open, organizers locked: protective evidence wins",
+    "n-lst-locked-other-open": "lists locked, notebooks.notes open: protective evidence wins",
+    "n-lst-mismatch": _P + "organizers and lists name different open notebooks: ambiguous",
+    "n-lst-deleted-row": _P + "only a deleted lists row: do not assert uncategorized",
+    "n-lst-ws-locked": "locked workspace",
 }
 
 # Visible notebooks and the visible notes each should list. Membership = union of both
@@ -639,11 +757,20 @@ DEFAULT_EXPECTED_NOTEBOOK_NOTES: dict[str, frozenset[str]] = {
             "n-tag-shared-open",
             "n-tie-a",
             "n-tie-c",
+            "n-three-way-open",
         }
     ),
     "nb-open-b": frozenset(
-        {"n-org-only-open", "n-nb-only-open", "n-dup-open", "n-tag-deleted-link"}
+        {
+            "n-org-only-open",
+            "n-nb-only-open",
+            "n-lst-only-open",
+            "n-dup-open",
+            "n-tag-deleted-link",
+        }
     ),
+    # the only evidence for its note is a deleted lists row -> note hidden, notebook visible
+    "nb-lst-gone": frozenset(),
     "nb-open-child": frozenset({"n-long"}),
     "nb-open-deep": frozenset({"n-in-open-deep"}),
     "nb-ws-open": frozenset({"n-ws-open"}),
@@ -698,6 +825,15 @@ CASES: dict[str, str] = {
     "tag_shared_visible": "n-tag-shared-open",
     "tag_shared_locked": "n-tag-shared-locked",
     "tag_deleted_link_visible": "n-tag-deleted-link",
+    "lists_only_open": "n-lst-only-open",
+    "lists_only_locked": "n-lst-only-locked",
+    "lists_open_other_locked": "n-lst-open-other-locked",
+    "lists_locked_other_open": "n-lst-locked-other-open",
+    "lists_mismatch": "n-lst-mismatch",
+    "lists_row_deleted": "n-lst-deleted-row",
+    "lists_space_locked": "n-lst-ws-locked",
+    "three_way_open": "n-three-way-open",
+    "lists_nonprefix_row_only": "n-lst-nonprefix",
     "tie_visible_a": "n-tie-a",
     "tie_protected": "n-tie-b-protected",
     "tie_visible_c": "n-tie-c",
@@ -726,10 +862,10 @@ def _baseline(d: _Db) -> None:
     d.workspace("ws-open", "열린 스페이스", locked=0)
     d.notebook("nb-ok", "정상 노트북")
     d.note("n-ok", "정상 메모", "정상 대조군", minutes=1)
-    d.member("n-ok", org=["nb-ok"], nb=["nb-ok"])
+    d.member("n-ok", org=["nb-ok"], nb=["nb-ok"], lst=["nb-ok"])
     d.notebook("nb-ok-space", "정상 스페이스 노트북", space="ws-open")
     d.note("n-ok-space", "정상 스페이스 메모", "다른 스페이스 대조군", minutes=2, space="ws-open")
-    d.member("n-ok-space", org=["nb-ok-space"], nb=["nb-ok-space"])
+    d.member("n-ok-space", org=["nb-ok-space"], nb=["nb-ok-space"], lst=["nb-ok-space"])
 
 
 @dataclass(frozen=True)
@@ -771,6 +907,37 @@ def _bad_json_case(raw: Any) -> ErrorCase:
         "space:default",
         "PROVISIONAL scope: block the notebook's space (or the whole source)",
     )
+
+
+def _bad_lists_case(content: Any, *, deleted: Any = 0) -> ErrorCase:
+    """lists row ``notebooks_nb-bad`` unreadable (content or deleted flag): same blast radius
+    as an unreadable notebooks.notes, because a third membership source is now unknowable."""
+
+    def build(d: _Db) -> None:
+        d.notebook("nb-bad", "깨진 목록 노트북")
+        d.list_row("notebooks_nb-bad", content, raw=True, deleted=deleted)
+        d.note("n-in-bad", "깨진 소속", "org 근거만 있는 메모", minutes=3, protect=True)
+        d.member("n-in-bad", org=["nb-bad"])
+        d.note(
+            "n-uncat-err", "미분류처럼 보임", "근거 없음, 실제 소속 불명", minutes=4, protect=True
+        )
+
+    return ErrorCase(
+        build,
+        frozenset({"n-ok-space"}),
+        dict(_BAD_JSON_HIDDEN),
+        "space:default",
+        "PROVISIONAL scope: block the notebook's space (or the whole source)",
+    )
+
+
+def _lists_orphan_note(d: _Db) -> None:
+    d.member("n-gone", lst=["nb-ok"])  # lists row names a note id that does not exist
+
+
+def _lists_orphan_notebook(d: _Db) -> None:
+    d.note("n-bad", "고아 lists 행", "notebooks_ 행의 노트북이 없음", minutes=3, protect=True)
+    d.member("n-bad", lst=["nb-gone"])
 
 
 def _status_case(table: str, column: str, value: Any, *, space: str | None = None) -> ErrorCase:
@@ -977,6 +1144,27 @@ ERROR_CASES: dict[str, ErrorCase] = {
         "notebook",
     ),
     # --- links -------------------------------------------------------------------
+    "lists_orphan_note_id": ErrorCase(
+        _lists_orphan_note,
+        frozenset(BASELINE_VISIBLE),
+        {},
+        "none",
+        "PROVISIONAL: dangling reference is ignored; nothing leaks, controls unaffected",
+    ),
+    "lists_orphan_notebook_row": ErrorCase(
+        _lists_orphan_notebook,
+        frozenset(BASELINE_VISIBLE),
+        {"n-bad": "lists row names a missing notebook: its protection is unprovable"},
+        "note",
+    ),
+    "lists_content_null": _bad_lists_case(None, deleted=0),
+    "lists_content_empty_string": _bad_lists_case(""),
+    "lists_content_invalid_json": _bad_lists_case(INVALID_JSON),
+    "lists_content_object": _bad_lists_case(_j({"a": 1})),
+    "lists_content_number": _bad_lists_case("5"),
+    "lists_content_mixed_elements": _bad_lists_case(_j(["n-ok", 1, None, {"id": "x"}])),
+    "lists_row_deleted_null": _bad_lists_case(_j(["n-in-bad"]), deleted=None),
+    "lists_row_deleted_out_of_domain": _bad_lists_case(_j(["n-in-bad"]), deleted=3),
     "note_taglinks_invalid_json": ErrorCase(
         _bad_taglinks,
         frozenset({*BASELINE_VISIBLE, "n-bad-tags"}),
