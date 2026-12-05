@@ -195,3 +195,107 @@ def test_invalid_notebook_id_hides_only_its_exclusive_members(synthetic_db: Path
     assert "n-lst-only-open" not in a.visible_notes
     assert "n-dup-open" in a.visible_notes  # also in a valid public notebook
     assert a.note_notebooks["n-dup-open"] == ("nb-open-a",)
+
+
+# --- T-03 review regressions (#1, #2, #4) ---------------------------------------------------
+
+_OPEN = ("열린 스페이스",)
+
+
+@pytest.mark.parametrize(
+    "stmts",
+    [
+        # review #1: workspace id '' + note space '' (allowed name), no notebook link
+        [
+            ("UPDATE workspaces SET id = '' WHERE id = 'ws-open'", ()),
+            ("UPDATE notes SET space = '' WHERE id = 'n-ws-open-uncat'", ()),
+        ],
+        # empty note space alone, workspace '' absent
+        [("UPDATE notes SET space = '' WHERE id = 'n-ws-open-uncat'", ())],
+    ],
+)
+def test_empty_string_space_is_never_exposed(synthetic_db: Path, stmts: list) -> None:
+    _mutate(synthetic_db, *stmts)
+    a = _access(synthetic_db, _OPEN)
+    assert "n-ws-open-uncat" not in a.visible_notes
+    assert "n-uncat" in a.visible_notes  # NULL default-space control stays visible
+
+
+def test_empty_string_notebook_and_list_row_space_hide_members(synthetic_db: Path) -> None:
+    _mutate(
+        synthetic_db,
+        ("UPDATE workspaces SET id = '' WHERE id = 'ws-open'", ()),
+        ("UPDATE notebooks SET space = '' WHERE id = 'nb-ws-open'", ()),
+        ("UPDATE notes SET space = '' WHERE id = 'n-ws-open'", ()),
+        ("UPDATE lists SET space = '' WHERE id = 'notebooks_nb-ws-open'", ()),
+    )
+    a = _access(synthetic_db, _OPEN)
+    assert "n-ws-open" not in a.visible_notes and "nb-ws-open" not in a.notebooks
+    _mutate(synthetic_db, ("UPDATE lists SET space = '' WHERE id = 'notebooks_nb-open-b'", ()))
+    a = _access(synthetic_db, _OPEN)
+    assert "n-lst-only-open" not in a.visible_notes  # row space '' != notebook NULL
+
+
+def test_notebook_in_other_space_than_its_parent_is_hidden_with_descendants(
+    synthetic_db: Path,
+) -> None:
+    # review #2: allowed non-default notebook whose parent is a default-space public notebook
+    _mutate(synthetic_db, ("UPDATE notebooks SET parent = 'nb-open-a' WHERE id = 'nb-ws-open'", ()))
+    _mutate(
+        synthetic_db,
+        (
+            "UPDATE notebooks SET parent = 'nb-ws-open', space = 'ws-open' "
+            "WHERE id = 'nb-open-deep'",
+            (),
+        ),
+    )
+    a = _access(synthetic_db, _OPEN)
+    assert "nb-ws-open" not in a.notebooks and "nb-open-deep" not in a.notebooks
+    assert "n-ws-open" not in a.visible_notes  # results
+    assert "n-in-open-deep" not in a.visible_notes  # descendants
+    assert all(i.parent_id != "nb-ws-open" for i in a.notebooks.values())  # hierarchy
+    assert "nb-open-a" in a.notebooks and "n-both-open" in a.visible_notes  # control
+    assert a.notebook_notes["nb-open-a"] == a.notebook_notes["nb-open-a"] - {"n-ws-open"}
+
+
+def test_matching_space_hierarchy_stays_visible(synthetic_db: Path) -> None:
+    _mutate(
+        synthetic_db,
+        (
+            "INSERT INTO notebooks SELECT 'nb-ws-child', 'c', 0, 0, 1, 0, 0, '', '[]', NULL, "
+            "'nb-ws-open', 1, NULL, 0, 0, 0, 0, 'ws-open'",
+            (),
+        ),
+    )
+    assert "nb-ws-child" in _access(synthetic_db, _OPEN).notebooks
+
+
+def test_deleted_lists_row_with_mismatched_space_is_a_protection_signal(
+    synthetic_db: Path,
+) -> None:
+    # review #2: a note with an active public link also sits in a space-mismatched DELETED row
+    _mutate(
+        synthetic_db,
+        ("UPDATE lists SET space = 'ws-open' WHERE id = 'notebooks_nb-lst-gone'", ()),
+    )
+    a = _access(synthetic_db, _OPEN)
+    assert "n-lst-deleted-plus-open" not in a.visible_notes
+    assert "n-both-open" in a.visible_notes  # matching control
+
+
+@pytest.mark.parametrize("column", ["deleted", "inactive"])
+def test_tag_with_unknown_state_is_hidden_everywhere_but_the_note_stays(
+    synthetic_db: Path, column: str
+) -> None:
+    # review #4: shared public tag with NULL state
+    _mutate(synthetic_db, (f"UPDATE tags SET {column} = NULL WHERE id = 'tag-shared'", ()))  # noqa: S608
+    a = _access(synthetic_db, ())
+    n = "n-tag-shared-open"
+    assert n in a.visible_notes and a.note_tags[n] == ()
+    assert "공유" not in a.tag_counts
+    assert a.tag_counts["공개전용"] == 2  # other tags unaffected
+
+
+def test_tag_with_out_of_domain_state_is_hidden(synthetic_db: Path) -> None:
+    _mutate(synthetic_db, ("UPDATE tags SET inactive = 2 WHERE id = 'tag-shared'", ()))
+    assert "공유" not in _access(synthetic_db, ()).tag_counts

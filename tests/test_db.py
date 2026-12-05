@@ -158,3 +158,70 @@ def test_concurrent_reader_threads(synthetic_db: Path) -> None:
     for t in threads:
         t.join()
     assert len(set(results)) == 1 and len(results) == 4
+
+
+def _rebuild_without_pk(path: Path, table: str) -> None:
+    con = sqlite3.connect(path)
+    cols = [r[1] for r in con.execute(f"PRAGMA table_info({table})")]  # noqa: S608
+    decl = ", ".join(
+        f'"{r[1]}" {r[2]}'
+        for r in con.execute(f"PRAGMA table_info({table})")  # noqa: S608
+    )
+    con.execute(f"ALTER TABLE {table} RENAME TO old_t")  # noqa: S608
+    con.execute(f"CREATE TABLE {table} ({decl})")  # no PRIMARY KEY, rowid table
+    con.execute(f"INSERT INTO {table} SELECT {','.join(cols)} FROM old_t")  # noqa: S608
+    con.execute("DROP TABLE old_t")
+    con.commit()
+    con.close()
+
+
+@pytest.mark.parametrize(
+    "table", ["notes", "notebooks", "tags", "workspaces", "lists", "organizers"]
+)
+def test_missing_primary_key_is_schema_unsupported_before_any_read(
+    tmp_path: Path, table: str
+) -> None:
+    path = build_synthetic_db(tmp_path / "pk.sqlite3")
+    _rebuild_without_pk(path, table)
+    with pytest.raises(SourceError) as err, read_snapshot(path):
+        pass
+    assert err.value.code == "schema_unsupported"
+
+
+def test_wrong_declared_type_is_schema_unsupported(tmp_path: Path) -> None:
+    path = build_synthetic_db(tmp_path / "t.sqlite3")
+    con = sqlite3.connect(path)
+    con.execute("ALTER TABLE notes RENAME TO n_old")
+    decl = ", ".join(
+        f'"{r[1]}" {"TEXT" if r[1] == "deleted" else r[2]}'
+        + (" PRIMARY KEY" if r[1] == "id" else "")
+        for r in con.execute("PRAGMA table_info(n_old)")
+    )
+    con.execute(f"CREATE TABLE notes ({decl}) WITHOUT ROWID")  # noqa: S608
+    con.execute("DROP TABLE n_old")
+    con.commit()
+    con.close()
+    with pytest.raises(SourceError) as err, read_snapshot(path):
+        pass
+    assert err.value.code == "schema_unsupported"
+
+
+def test_circular_symlink_is_a_sanitized_source_error(tmp_path: Path) -> None:
+    a, b = tmp_path / "loop-a-name", tmp_path / "loop-b-name"
+    a.symlink_to(b)
+    b.symlink_to(a)
+    with pytest.raises(SourceError) as err, read_snapshot(a):
+        pass
+    assert err.value.code in {"source_missing", "permission_denied"}
+    text = f"{err.value!s} {err.value!r}"
+    assert "loop-" not in text and str(tmp_path) not in text
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["loop-a-name", "loop-b-name"]
+
+
+def test_overlong_path_and_nul_byte_are_sanitized(tmp_path: Path) -> None:
+    for bad in (tmp_path / ("x" * 5000), Path(str(tmp_path / "a") + "\x00b")):
+        with pytest.raises(SourceError) as err, read_snapshot(bad):
+            pass
+        assert err.value.code in {"source_missing", "permission_denied"}
+        assert str(tmp_path) not in str(err.value)
+    assert list(tmp_path.iterdir()) == []

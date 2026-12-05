@@ -7,6 +7,7 @@ never touch WAL/SHM files ourselves. Errors are sanitized: no path, id or conten
 
 from __future__ import annotations
 
+import errno
 import os
 import sqlite3
 import time
@@ -20,58 +21,75 @@ DEFAULT_BUSY_TIMEOUT_MS = 1000
 DEFAULT_RETRIES = 2  # extra attempts after the first one, busy errors only
 _RETRY_SLEEP_S = 0.05
 
-# Columns the policy and repository read. Missing table/column -> schema_unsupported.
-REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
-    "notes": (
-        "id",
-        "title",
-        "text",
-        "summary",
-        "deleted",
-        "trashed",
-        "space",
-        "updatedAt",
-        "createdAt",
-        "revision",
-        "tagLinks",
-    ),
-    "notebooks": (
-        "id",
-        "title",
-        "deleted",
-        "inactive",
-        "locked",
-        "notes",
-        "childNotebooks",
-        "parent",
-        "space",
-    ),
-    "organizers": ("noteId", "notebookId", "deleted"),
-    "lists": ("id", "deleted", "content", "space"),
-    "workspaces": ("id", "name", "deleted", "locked"),
-    "tags": ("id", "title", "deleted", "inactive", "space"),
+# Columns the policy and repository read, with the declared types of the real UpNote DDL.
+# Every table's ``id`` must be the PRIMARY KEY: the policy keys decisions by id and the detail
+# queries assume one row per id. Anything else -> schema_unsupported before any read.
+REQUIRED_COLUMNS: dict[str, dict[str, str]] = {
+    "notes": {
+        "id": "TEXT",
+        "title": "TEXT",
+        "text": "TEXT",
+        "summary": "TEXT",
+        "deleted": "INTEGER",
+        "trashed": "INTEGER",
+        "space": "TEXT",
+        "updatedAt": "DOUBLE",
+        "createdAt": "DOUBLE",
+        "revision": "INTEGER",
+        "tagLinks": "TEXT",
+    },
+    "notebooks": {
+        "id": "TEXT",
+        "title": "TEXT",
+        "deleted": "INTEGER",
+        "inactive": "INTEGER",
+        "locked": "INTEGER",
+        "notes": "TEXT",
+        "childNotebooks": "TEXT",
+        "parent": "TEXT",
+        "space": "TEXT",
+    },
+    "organizers": {"id": "TEXT", "noteId": "TEXT", "notebookId": "TEXT", "deleted": "INTEGER"},
+    "lists": {"id": "TEXT", "deleted": "INTEGER", "content": "TEXT", "space": "TEXT"},
+    "workspaces": {"id": "TEXT", "name": "TEXT", "deleted": "INTEGER", "locked": "INTEGER"},
+    "tags": {
+        "id": "TEXT",
+        "title": "TEXT",
+        "deleted": "INTEGER",
+        "inactive": "INTEGER",
+        "space": "TEXT",
+    },
 }
+
+
+_MISSING = SourceError("source_missing", "UpNote database not found")
+_DENIED = SourceError("permission_denied", "Permission denied reading UpNote data")
+
+
+def _from_os_error(exc: BaseException) -> SourceError:
+    """Classify a path-level failure without exposing the OS message or the path."""
+    if isinstance(exc, PermissionError) or getattr(exc, "errno", None) in (
+        errno.EACCES,
+        errno.EPERM,
+    ):
+        return SourceError(_DENIED.code, str(_DENIED))
+    return SourceError(_MISSING.code, str(_MISSING))  # ENOENT/ENOTDIR/ELOOP/ENAMETOOLONG/...
 
 
 def _readonly_uri(path: Path) -> str:
     # as_uri() percent-encodes '?', '#', '%' and non-ASCII, so a path can't inject URI options
-    return f"{path.resolve().as_uri()}?mode=ro"
+    return f"{path.resolve(strict=True).as_uri()}?mode=ro"
 
 
 def _check_file(path: Path) -> None:
     try:
-        st = os.stat(path)  # noqa: PTH116 - need the raw errno mapping
-    except FileNotFoundError:
-        raise SourceError("source_missing", "UpNote database not found") from None
-    except NotADirectoryError:
-        raise SourceError("source_missing", "UpNote database not found") from None
-    except PermissionError:
-        raise SourceError("permission_denied", "Permission denied reading UpNote data") from None
-    if not path.is_file():
-        raise SourceError("source_missing", "UpNote database not found")
-    del st
-    if not os.access(path, os.R_OK):
-        raise SourceError("permission_denied", "Permission denied reading UpNote data")
+        os.stat(path)  # noqa: PTH116 - need the raw errno mapping
+        if not path.is_file():
+            raise SourceError(_MISSING.code, str(_MISSING))
+        if not os.access(path, os.R_OK):
+            raise SourceError(_DENIED.code, str(_DENIED))
+    except (OSError, ValueError, RuntimeError) as exc:  # ELOOP, ENAMETOOLONG, NUL byte, ...
+        raise _from_os_error(exc) from None
 
 
 def _map_error(exc: sqlite3.Error, path: Path) -> SourceError:
@@ -91,15 +109,23 @@ def _map_error(exc: sqlite3.Error, path: Path) -> SourceError:
 
 def _check_schema(con: sqlite3.Connection) -> None:
     for table, columns in REQUIRED_COLUMNS.items():
-        present = {row[1] for row in con.execute(f"PRAGMA table_info({table})")}  # noqa: S608
-        if not present or not set(columns) <= present:
+        info = {  # name -> (declared type, primary-key position)
+            row[1]: (str(row[2]).strip().upper(), row[5])
+            for row in con.execute(f"PRAGMA table_info({table})")  # noqa: S608 - fixed names
+        }
+        ok = all(name in info and info[name][0] == typ for name, typ in columns.items())
+        if not ok or not info["id"][1]:  # id must be (part of) the primary key
             raise SourceError("schema_unsupported", "UpNote database schema is not supported")
 
 
 def _open_once(path: Path, busy_timeout_ms: int) -> sqlite3.Connection:
     _check_file(path)
+    try:
+        uri = _readonly_uri(path)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise _from_os_error(exc) from None
     con = sqlite3.connect(
-        _readonly_uri(path),
+        uri,
         uri=True,
         timeout=busy_timeout_ms / 1000,
         isolation_level=None,  # we issue BEGIN/ROLLBACK ourselves

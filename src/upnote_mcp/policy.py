@@ -51,6 +51,10 @@ def valid_id(value: str) -> bool:
     )
 
 
+def _is_zero(value: Any) -> bool:
+    return type(value) is int and value == 0
+
+
 def _opt_str(value: Any) -> str | None:
     if value is not None and not isinstance(value, str):
         raise _corrupt()
@@ -162,6 +166,8 @@ def compute_access(con: sqlite3.Connection, allowed_spaces: frozenset[str]) -> A
     def space_ok(space: str | None) -> bool:
         if space is None:
             return True  # default space
+        if space == "":
+            return False  # never the default space and never a workspace id
         ws = workspaces.get(space)
         if ws is None:
             return False  # '' or unknown id is never the default space
@@ -195,10 +201,16 @@ def compute_access(con: sqlite3.Connection, allowed_spaces: frozenset[str]) -> A
 
     hard: dict[str, bool] = {}  # protective / unprovable: hide the notebook and its notes
     soft: dict[str, bool] = {}  # deleted/inactive here or above: not a usable membership
+
+    def space_conflict(x: str) -> bool:  # a notebook and its parent live in different spaces
+        parent = nbs[x].parent
+        return parent in nbs and nbs[parent].space != nbs[x].space
+
     for nb_id in nbs:
         members, broken = chains[nb_id]
         hard[nb_id] = broken or any(
-            nbs[x].locked or x in claimed_bad or not space_ok(nbs[x].space) for x in members
+            nbs[x].locked or x in claimed_bad or not space_ok(nbs[x].space) or space_conflict(x)
+            for x in members
         )
         soft[nb_id] = any(nbs[x].deleted or nbs[x].inactive or not valid_id(x) for x in members)
 
@@ -225,7 +237,9 @@ def compute_access(con: sqlite3.Connection, allowed_spaces: frozenset[str]) -> A
         members = _id_list(content)
         for note in members:
             add(removed if is_deleted else active, note, nb_id)
-            if not is_deleted and nb_id in nbs and nbs[nb_id].space != row_space:
+            # a row whose space differs from its notebook's (or is '') is a protection signal,
+            # deleted rows included
+            if row_space == "" or (nb_id in nbs and nbs[nb_id].space != row_space):
                 add(lists_space_bad, note, nb_id)
 
     # ---- tags -----------------------------------------------------------------------
@@ -233,7 +247,8 @@ def compute_access(con: sqlite3.Connection, allowed_spaces: frozenset[str]) -> A
     for title, deleted, inactive, space in con.execute(_SQL_TAGS):
         if not isinstance(title, str):
             continue
-        live = deleted == 0 and inactive in (0, None) and space_ok(_opt_str(space))
+        # state must be exactly integer 0: NULL/other means unknown -> hide the tag only
+        live = _is_zero(deleted) and _is_zero(inactive) and space_ok(_opt_str(space))
         tags_by_key.setdefault(_tag_key(title), []).append(_Tag(title.removeprefix("#"), live))
 
     def visible_tag(link: str) -> str | None:

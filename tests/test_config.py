@@ -45,3 +45,11 @@ def test_settings_is_immutable() -> None:
     except AttributeError:
         return
     raise AssertionError("Settings must be frozen")
+
+
+def test_documented_env_name_selects_the_path() -> None:
+    # review #6: the name in PLAN/README and in code must agree
+    assert ENV_DB_PATH == "UPNOTE_MCP_DB_PATH"
+    assert load_settings({"UPNOTE_MCP_DB_PATH": "/synthetic/doc/x.sqlite3"}).db_path == Path(
+        "/synthetic/doc/x.sqlite3"
+    )
