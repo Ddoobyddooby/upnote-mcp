@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from upnote_mcp.config import ENV_DB_PATH, ENV_SPACES, default_db_path, load_settings, parse_spaces
+
+
+def test_defaults_without_env() -> None:
+    s = load_settings({})
+    assert s.db_path == default_db_path()
+    assert s.db_path.is_absolute()
+    assert s.db_path.name == "upnote.sqlite3"
+    assert s.allowed_spaces == frozenset()
+
+
+def test_default_path_has_no_hardcoded_user() -> None:
+    assert default_db_path() == Path.home() / (
+        "Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/"
+        "upnote.sqlite3"
+    )
+
+
+def test_db_path_from_env_and_blank_means_default() -> None:
+    assert load_settings({ENV_DB_PATH: "/x/y.sqlite3"}).db_path == Path("/x/y.sqlite3")
+    assert load_settings({ENV_DB_PATH: "   "}).db_path == default_db_path()
+    assert load_settings({ENV_DB_PATH: "~/n.db"}).db_path == Path.home() / "n.db"
+
+
+def test_spaces_are_trimmed_exact_and_blank_entries_dropped() -> None:
+    raw = " Work , ,Reading list,,work,Work "
+    assert parse_spaces(raw) == frozenset({"Work", "Reading list", "work"})  # case-sensitive
+    assert load_settings({ENV_SPACES: raw}).allowed_spaces == parse_spaces(raw)
+
+
+def test_spaces_unset_or_empty() -> None:
+    assert parse_spaces(None) == frozenset()
+    assert parse_spaces("") == frozenset()
+    assert parse_spaces(" , ,") == frozenset()
+
+
+def test_settings_is_immutable() -> None:
+    s = load_settings({})
+    try:
+        s.db_path = Path("/other")  # type: ignore[misc]
+    except AttributeError:
+        return
+    raise AssertionError("Settings must be frozen")

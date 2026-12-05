@@ -1,0 +1,156 @@
+"""``UpNoteSource``: the ``records.NoteSource`` implementation over the read-only DB.
+
+Every snapshot computes the access decision first (policy.py) and then reads inside the SAME
+read transaction. Visibility filtering happens before paging and aggregation. SQL is fixed;
+values are always bound parameters.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+
+from upnote_mcp.config import Settings
+from upnote_mcp.db import DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_RETRIES, read_snapshot
+from upnote_mcp.policy import Access, compute_access
+from upnote_mcp.records import (
+    NotebookRecord,
+    NoteRecord,
+    Page,
+    Snapshot,
+    SourceStatus,
+    TagRecord,
+)
+
+_SQL_ORDER = "ORDER BY updatedAt DESC, id ASC"
+_SQL_ALL_IDS = f"SELECT id FROM notes WHERE deleted = 0 AND trashed = 0 {_SQL_ORDER}"  # noqa: S608
+_SQL_SEARCH_IDS = (
+    "SELECT id FROM notes WHERE deleted = 0 AND trashed = 0 AND ("  # noqa: S608
+    "title LIKE ?1 ESCAPE '\\' OR text LIKE ?1 ESCAPE '\\' OR summary LIKE ?1 ESCAPE '\\') "
+    f"{_SQL_ORDER}"
+)
+_SQL_NOTE = (
+    "SELECT id, title, text, createdAt, updatedAt, revision FROM notes "
+    "WHERE id = ? AND deleted = 0 AND trashed = 0"
+)
+
+
+def _like_literal(query: str) -> str:
+    escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _num(value: object) -> float | None:
+    return float(value) if isinstance(value, int | float) else None
+
+
+class _UpNoteSnapshot:
+    def __init__(self, con: sqlite3.Connection, access: Access, settings: Settings) -> None:
+        self._con = con
+        self._access = access
+        self._settings = settings
+
+    # -- helpers ---------------------------------------------------------------------
+    def _record(self, row: sqlite3.Row | tuple) -> NoteRecord:
+        note_id, title, text, created, updated, revision = row
+        return NoteRecord(
+            id=note_id,
+            title=title if isinstance(title, str) else "",
+            text=text if isinstance(text, str) else "",
+            created_at_ms=_num(created),
+            updated_at_ms=_num(updated),
+            revision=revision if isinstance(revision, int) else None,
+            notebook_ids=self._access.note_notebooks[note_id],
+            tag_titles=self._access.note_tags[note_id],
+        )
+
+    def _page(
+        self,
+        sql: str,
+        params: tuple[str, ...],
+        notebook_id: str | None,
+        limit: int,
+        offset: int,
+    ) -> Page[NoteRecord]:
+        allowed = self._access.visible_notes
+        if notebook_id is not None:
+            if notebook_id not in self._access.notebooks:
+                return Page(items=(), total=0, has_more=False)  # hidden == missing
+            allowed = self._access.notebook_notes[notebook_id]
+        # visibility first, then count and cut the page
+        ids = [r[0] for r in self._con.execute(sql, params) if r[0] in allowed]
+        window = ids[offset : offset + limit]
+        items = tuple(self._fetch(note_id) for note_id in window)
+        return Page(
+            items=tuple(i for i in items if i is not None),
+            total=len(ids),
+            has_more=offset + limit < len(ids),
+        )
+
+    def _fetch(self, note_id: str) -> NoteRecord | None:
+        row = self._con.execute(_SQL_NOTE, (note_id,)).fetchone()
+        return self._record(row) if row is not None else None
+
+    # -- Snapshot --------------------------------------------------------------------
+    def search_notes(
+        self, query: str, *, notebook_id: str | None, limit: int, offset: int
+    ) -> Page[NoteRecord]:
+        return self._page(_SQL_SEARCH_IDS, (_like_literal(query),), notebook_id, limit, offset)
+
+    def list_notes(self, *, notebook_id: str | None, limit: int, offset: int) -> Page[NoteRecord]:
+        return self._page(_SQL_ALL_IDS, (), notebook_id, limit, offset)
+
+    def get_note(self, note_id: str) -> NoteRecord | None:
+        if note_id not in self._access.visible_notes:
+            return None  # protected == missing
+        return self._fetch(note_id)
+
+    def list_notebooks(self) -> Sequence[NotebookRecord]:
+        a = self._access
+        return [
+            NotebookRecord(
+                id=nb_id,
+                title=info.title,
+                parent_id=info.parent_id,
+                note_count=len(a.notebook_notes[nb_id]),
+            )
+            for nb_id, info in sorted(a.notebooks.items(), key=lambda kv: (kv[1].title, kv[0]))
+        ]
+
+    def list_tags(self) -> Sequence[TagRecord]:
+        counts = self._access.tag_counts
+        return [TagRecord(title=t, note_count=counts[t]) for t in sorted(counts)]
+
+    def source_status(self) -> SourceStatus:
+        return SourceStatus(
+            schema_ok=True,  # an unsupported schema raises before a snapshot exists
+            visible_note_count=len(self._access.visible_notes),
+            visible_notebook_count=len(self._access.notebooks),
+            allowed_space_names=tuple(sorted(self._settings.allowed_spaces)),
+            checked_at_ms=time.time() * 1000,
+        )
+
+
+class UpNoteSource:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        busy_timeout_ms: int = DEFAULT_BUSY_TIMEOUT_MS,
+        retries: int = DEFAULT_RETRIES,
+    ) -> None:
+        self._settings = settings
+        self._busy_timeout_ms = busy_timeout_ms
+        self._retries = retries
+
+    @contextmanager
+    def snapshot(self) -> Iterator[Snapshot]:
+        with read_snapshot(
+            self._settings.db_path,
+            busy_timeout_ms=self._busy_timeout_ms,
+            retries=self._retries,
+        ) as con:
+            access = compute_access(con, self._settings.allowed_spaces)
+            yield _UpNoteSnapshot(con, access, self._settings)
