@@ -38,6 +38,7 @@ Every protected note/notebook/tag (deleted tags included) carries a unique synth
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -388,6 +389,22 @@ class _Db:
         )
 
     def write(self, path: Path) -> Path:
+        """Create ``path`` as a NEW database. Never touches an existing file or symlink: the
+        DB is built under a temporary name and linked into place atomically."""
+        if os.path.lexists(path):  # also true for a dangling or valid symlink
+            raise FileExistsError("refusing to overwrite an existing path")
+        if not path.parent.is_dir():
+            raise FileNotFoundError("parent directory does not exist")
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.building")
+        try:
+            self._write_file(tmp)
+            os.link(tmp, path)  # fails with FileExistsError if someone created it meanwhile
+        finally:
+            for suffix in ("", "-wal", "-shm", "-journal"):
+                Path(f"{tmp}{suffix}").unlink(missing_ok=True)
+        return path
+
+    def _write_file(self, path: Path) -> None:
         for row in self.notebooks:
             nid = row["id"]
             if nid not in self._raw_nb_notes and nid in self._nb_notes:
@@ -421,7 +438,6 @@ class _Db:
             con.commit()
         finally:
             con.close()
-        return path
 
 
 # =========================================================================================

@@ -52,34 +52,41 @@ Codex asks for approval of MCP tool calls. In non-interactive `codex exec` the c
 
 ### One-off connection test without touching your CLI settings **[ran]**
 Everything a tool returns is sent to the model, so test against a **synthetic** database, never your real one.
-Create one from this repository (it contains invented notes only), then run each CLI once:
+Create one from this repository (invented notes only) in a **fresh temporary directory**, and continue only if
+that succeeds. Run all blocks in the same shell session, from the repository root:
 ```sh
-cd /absolute/path/to/upnote-mcp
-mkdir -p /tmp/upnote-demo
-uv run python -c "from pathlib import Path; from tests.fixtures.synthetic_db import build_synthetic_db; build_synthetic_db(Path('/tmp/upnote-demo/upnote.sqlite3'))"
+REPO="$PWD"
+DEMO="$(mktemp -d)" && uv run python -c "import sys; from pathlib import Path; from tests.fixtures.synthetic_db import build_synthetic_db; build_synthetic_db(Path(sys.argv[1]) / 'upnote.sqlite3')" "$DEMO" \
+  && uv run python -c "import sqlite3, sys; con = sqlite3.connect('file:' + sys.argv[1] + '/upnote.sqlite3?mode=ro', uri=True); print('synthetic notes:', con.execute('select count(*) from notes').fetchone()[0])" "$DEMO" \
+  || { echo "demo database was not created; stop here"; unset DEMO; }
 ```
-Claude Code (temporary config file, only that server, only three tools allowed):
+Claude Code (temporary config file, only that server, only one tool allowed):
 ```sh
-cat > /tmp/upnote-demo/mcp.json <<'JSON'
-{"mcpServers":{"upnote":{"command":"uv","args":["run","--directory","/absolute/path/to/upnote-mcp","upnote-mcp"],
-"env":{"UPNOTE_MCP_DB_PATH":"/tmp/upnote-demo/upnote.sqlite3"}}}}
+[ -n "$DEMO" ] && [ -s "$DEMO/upnote.sqlite3" ] && {
+cat > "$DEMO/mcp.json" <<JSON
+{"mcpServers":{"upnote":{"command":"uv","args":["run","--directory","$REPO","upnote-mcp"],
+"env":{"UPNOTE_MCP_DB_PATH":"$DEMO/upnote.sqlite3"}}}}
 JSON
 claude -p "Call list_notes with limit 2 and report only whether it succeeded." \
-  --mcp-config /tmp/upnote-demo/mcp.json --strict-mcp-config --allowedTools "mcp__upnote__list_notes" < /dev/null
+  --mcp-config "$DEMO/mcp.json" --strict-mcp-config --allowedTools "mcp__upnote__list_notes" < /dev/null
+}
 ```
-Codex CLI (read-only sandbox, `-c` overrides apply to this run only; `~/.codex/config.toml` is untouched):
+Codex CLI (read-only sandbox; `-c` overrides apply to this run only, `~/.codex/config.toml` is untouched):
 ```sh
-codex exec -C /tmp/upnote-demo --skip-git-repo-check -s read-only \
+[ -n "$DEMO" ] && [ -s "$DEMO/upnote.sqlite3" ] && codex exec -C "$DEMO" --skip-git-repo-check -s read-only \
   -c 'mcp_servers.upnote.command="uv"' \
-  -c 'mcp_servers.upnote.args=["run","--directory","/absolute/path/to/upnote-mcp","upnote-mcp"]' \
-  -c 'mcp_servers.upnote.env={UPNOTE_MCP_DB_PATH="/tmp/upnote-demo/upnote.sqlite3"}' \
+  -c "mcp_servers.upnote.args=[\"run\",\"--directory\",\"$REPO\",\"upnote-mcp\"]" \
+  -c "mcp_servers.upnote.env={UPNOTE_MCP_DB_PATH=\"$DEMO/upnote.sqlite3\"}" \
   -c 'mcp_servers.upnote.default_tools_approval_mode="approve"' \
   "Call list_notes with limit 2 and report only whether it succeeded." < /dev/null
 ```
+Clean up: `rm -rf "$DEMO"`.
+
 `args` must be a TOML array of separate strings, as above. `default_tools_approval_mode="approve"` makes Codex run
 **every** tool of this server without asking, i.e. it may read and send every visible note; use it only with a
 synthetic database or when you accept that. Without it, `codex exec` reports "approval unavailable". Codex also
-loads MCP servers already in your `~/.codex/config.toml` during this run. Remove `/tmp/upnote-demo` afterwards.
+loads MCP servers already in your `~/.codex/config.toml` during this run. The blocks do nothing if `$DEMO` is unset
+or the database file is missing, so a failed creation never falls through to another path.
 
 ## 4. Configuration (environment variables)
 | Variable | Meaning |
