@@ -39,7 +39,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -395,13 +397,13 @@ class _Db:
             raise FileExistsError("refusing to overwrite an existing path")
         if not path.parent.is_dir():
             raise FileNotFoundError("parent directory does not exist")
-        tmp = path.with_name(f".{path.name}.{os.getpid()}.building")
+        work = Path(tempfile.mkdtemp(prefix=".synthetic-db-", dir=path.parent))  # ours alone
         try:
-            self._write_file(tmp)
-            os.link(tmp, path)  # fails with FileExistsError if someone created it meanwhile
+            built = work / "db.sqlite3"
+            self._write_file(built)
+            os.link(built, path)  # fails with FileExistsError if someone created it meanwhile
         finally:
-            for suffix in ("", "-wal", "-shm", "-journal"):
-                Path(f"{tmp}{suffix}").unlink(missing_ok=True)
+            shutil.rmtree(work, ignore_errors=True)  # only the directory created above
         return path
 
     def _write_file(self, path: Path) -> None:
