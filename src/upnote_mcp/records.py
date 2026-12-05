@@ -11,6 +11,10 @@ Contract rules (see docs/PLAN.md section 3):
 - ``text`` is ``notes.text`` as stored (plain text, first line normally equals the title).
   HTML is never exposed through this interface.
 - Corrupt or unsupported sources raise ``SourceError``; nothing is partially returned.
+- Ids (notes, notebooks) are 1-128 characters with no control characters (C0/C1, DEL).
+  The data layer hides records whose id violates this, so every returned id is accepted
+  unchanged as input by the service layer (list -> get round trip). Real UpNote ids
+  observed in T-03 are 36-character UUIDs.
 """
 
 from __future__ import annotations
