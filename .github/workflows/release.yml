@@ -19,6 +19,9 @@ jobs:
     name: Verify and build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read  # only to read the CI run of the tagged commit (release gate below)
     env:
       # Defence in depth: tests must never see a real UpNote DB.
       UPNOTE_MCP_DB_PATH: /nonexistent/upnote-mcp-release/upnote.sqlite3
@@ -28,11 +31,39 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0  # full history: the release commit must be proven to be on main
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.7"
           python-version: "3.14"
           enable-cache: false
+      # Release gate (tag pushes only). GITHUB_SHA is the commit the tag points to, whether the
+      # tag is annotated or lightweight. Values reach the shell through env only.
+      - name: Tagged commit must be on origin/main
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$RELEASE_SHA" origin/main; then
+            echo "tagged commit is not part of origin/main history" >&2
+            exit 1
+          fi
+      - name: CI must have passed for the tagged commit
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          # (query in the URL: with -f, gh api would switch to POST)
+          passed=$(gh api \
+            "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA&event=push&branch=main&status=success" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success" and .head_sha == env.RELEASE_SHA)] | length')
+          if [ "${passed:-0}" -lt 1 ]; then
+            echo "no successful CI push run on main for the tagged commit" >&2
+            exit 1
+          fi
       - name: Tag must match the pyproject version
         if: github.ref_type == 'tag'
         env:
@@ -52,24 +83,59 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest
       - run: uv build
-      - name: Inspect the distributions
+      - name: Inspect the distributions (exact allow-list)
         run: |
           uv run --no-project python - <<'PY'
-          import pathlib, re, sys, tarfile, zipfile
+          import pathlib, re, sys, tarfile, tomllib, zipfile
+          with open("pyproject.toml", "rb") as f:
+              version = tomllib.load(f)["project"]["version"]
           dist = pathlib.Path("dist")
           wheels, sdists = sorted(dist.glob("*.whl")), sorted(dist.glob("*.tar.gz"))
           visible = [p for p in dist.iterdir() if not p.name.startswith(".")]  # uv adds .gitignore
           if len(wheels) != 1 or len(sdists) != 1 or len(visible) != 2:
               sys.exit("dist/ must hold exactly one wheel and one sdist")
-          names = zipfile.ZipFile(wheels[0]).namelist() + tarfile.open(sdists[0]).getnames()
-          bad = re.compile(
-              r"(^|/)(tests|\.codex-out|\.omc|\.github|\.git|docs)(/|$)"
-              r"|\.(sqlite3?|db|upn|upnx|bak|log)(-wal|-shm|-journal)?$|(^|/)\.env"
-          )
-          leaked = [n for n in names if bad.search(n)]
-          if leaked:
-              sys.exit(f"unexpected files in distributions: {len(leaked)}")
-          print("distributions contain no tests, local data or tooling files")
+          v = re.escape(version)
+          WHEEL_ALLOWED = [
+              r"upnote_mcp/[A-Za-z0-9_]+\.py",
+              r"upnote_mcp/py\.typed",
+              rf"upnote_mcp-{v}\.dist-info/(METADATA|WHEEL|RECORD|entry_points\.txt|licenses/LICENSE)",
+          ]
+          SDIST_ALLOWED = [
+              r"PKG-INFO",
+              r"pyproject\.toml(\.orig)?",
+              r"LICENSE",
+              r"README\.md",
+              r"CHANGELOG\.md",
+              r"src/upnote_mcp/[A-Za-z0-9_]+\.py",
+              r"src/upnote_mcp/py\.typed",
+          ]
+          SDIST_DIRS = {"", "src", "src/upnote_mcp"}
+          def unexpected(names, allowed):
+              return [n for n in names if not any(re.fullmatch(p, n) for p in allowed)]
+          WHEEL_DIRS = {
+              "upnote_mcp/",
+              f"upnote_mcp-{version}.dist-info/",
+              f"upnote_mcp-{version}.dist-info/licenses/",
+          }
+          with zipfile.ZipFile(wheels[0]) as zf:
+              files = [n for n in zf.namelist() if n not in WHEEL_DIRS]
+              bad = unexpected(files, WHEEL_ALLOWED)
+          if bad:
+              sys.exit(f"wheel holds {len(bad)} file(s) outside the allow-list")
+          prefix = f"upnote_mcp-{version}"
+          bad = []
+          with tarfile.open(sdists[0]) as tf:
+              for m in tf.getmembers():
+                  rel = m.name.removeprefix(prefix).removeprefix("/")
+                  if not m.name.startswith(prefix):
+                      bad.append(m.name)
+                  elif m.isdir():
+                      bad += [] if rel in SDIST_DIRS else [m.name]
+                  elif not m.isfile() or unexpected([rel], SDIST_ALLOWED):
+                      bad.append(m.name)
+          if bad:
+              sys.exit(f"sdist holds {len(bad)} file(s) outside the allow-list")
+          print("distributions match the exact allow-list")
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

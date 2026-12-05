@@ -81,9 +81,6 @@ def test_build_excludes_local_data(tmp_path: Path) -> None:
 # --- release metadata and distribution contents (D-01) ---------------------------------------
 
 PROJECT_URL_LABELS = {"Homepage", "Repository", "Issues", "Changelog"}  # claude-2's contract
-SDIST_TOP_LEVEL = {"PKG-INFO", "pyproject.toml", "pyproject.toml.orig", "LICENSE", "README.md"}
-SDIST_TOP_LEVEL_DIRS = {"src"}
-SDIST_OPTIONAL = {"CHANGELOG.md"}
 LEAK = re.compile(
     r"(^|/)(tests|\.codex-out|\.omc|\.github|\.git|docs|dist)(/|$)"
     r"|\.(sqlite3?|db|upn|upnx|bak|log)(-wal|-shm|-journal)?$|(^|/)\.env"
@@ -167,17 +164,99 @@ def test_entry_point_and_license_are_shipped(built: dict[str, object]) -> None:
     assert built["sdist_name"].startswith("upnote_mcp-")
 
 
-def test_distributions_hold_only_package_files(built: dict[str, object]) -> None:
-    wheel = built["wheel_names"]
-    ver = built["wheel_meta"]["Version"]
-    assert all(n.startswith(("upnote_mcp/", f"upnote_mcp-{ver}.dist-info/")) for n in wheel)
-    sdist_prefix = f"upnote_mcp-{ver}"
-    top = {
-        n.removeprefix(f"{sdist_prefix}/").split("/")[0]
-        for n in built["sdist_names"]
-        if n != sdist_prefix
+# Exact allow-lists. The SAME patterns are embedded in .github/workflows/release.yml (the
+# release gate runs them on the real dist/); test_workflow_embeds_the_same_allow_lists keeps the
+# two copies from drifting apart.
+WHEEL_ALLOWED = [
+    r"upnote_mcp/[A-Za-z0-9_]+\.py",
+    r"upnote_mcp/py\.typed",
+    r"upnote_mcp-{v}\.dist-info/(METADATA|WHEEL|RECORD|entry_points\.txt|licenses/LICENSE)",
+]
+SDIST_ALLOWED = [
+    r"PKG-INFO",
+    r"pyproject\.toml(\.orig)?",
+    r"LICENSE",
+    r"README\.md",
+    r"CHANGELOG\.md",
+    r"src/upnote_mcp/[A-Za-z0-9_]+\.py",
+    r"src/upnote_mcp/py\.typed",
+]
+
+
+def _wheel_unexpected(names: list[str], version: str) -> list[str]:
+    dirs = {
+        "upnote_mcp/",
+        f"upnote_mcp-{version}.dist-info/",
+        f"upnote_mcp-{version}.dist-info/licenses/",
     }
-    assert top <= SDIST_TOP_LEVEL | SDIST_TOP_LEVEL_DIRS | SDIST_OPTIONAL, sorted(top)
-    for names in (wheel, built["sdist_names"]):
+    allowed = [p.replace("{v}", re.escape(version)) for p in WHEEL_ALLOWED]
+    return [n for n in names if n not in dirs and not any(re.fullmatch(p, n) for p in allowed)]
+
+
+def _sdist_unexpected(names: list[str], version: str) -> list[str]:
+    prefix = f"upnote_mcp-{version}"
+    dirs = {"", "src", "src/upnote_mcp"}
+    out = []
+    for n in names:
+        rel = n.removeprefix(prefix).removeprefix("/")
+        if not n.startswith(prefix):
+            out.append(n)
+        elif rel in dirs:
+            continue
+        elif not any(re.fullmatch(p, rel) for p in SDIST_ALLOWED):
+            out.append(n)
+    return out
+
+
+def test_distributions_match_the_exact_allow_list(built: dict[str, object]) -> None:
+    ver = built["wheel_meta"]["Version"]
+    assert _wheel_unexpected(built["wheel_names"], ver) == []
+    assert _sdist_unexpected(built["sdist_names"], ver) == []
+    for names in (built["wheel_names"], built["sdist_names"]):
         assert [n for n in names if LEAK.search(n)] == []
         assert any(n.endswith("upnote_mcp/server.py") for n in names)
+
+
+def test_workflow_embeds_the_same_allow_lists() -> None:
+    text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    for pattern in (*WHEEL_ALLOWED, *SDIST_ALLOWED):
+        assert pattern in text, pattern
+
+
+@pytest.mark.skipif(UV is None, reason="uv not installed")
+@pytest.mark.parametrize("name", ["NOTE.md", "notes.txt", "data.json", "sub/inner.md"])
+def test_stray_file_in_the_package_folder_fails_the_allow_list(tmp_path: Path, name: str) -> None:
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    for f in ("pyproject.toml", "README.md", "LICENSE", "CHANGELOG.md"):
+        shutil.copy(ROOT / f, proj / f)
+    shutil.copytree(ROOT / "src", proj / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    stray = proj / "src" / "upnote_mcp" / name
+    stray.parent.mkdir(parents=True, exist_ok=True)
+    stray.write_text("synthetic internal document", encoding="utf-8")
+    out = tmp_path / "dist"
+    subprocess.run(  # noqa: S603
+        [UV, "build", "--quiet", "--out-dir", str(out), str(proj)], check=True, capture_output=True
+    )
+    [wheel] = out.glob("*.whl")
+    [sdist] = out.glob("*.tar.gz")
+    version = _pyproject()["version"]
+    leaf = name.rsplit("/", maxsplit=1)[-1]
+    with zipfile.ZipFile(wheel) as zf:
+        bad_wheel = _wheel_unexpected(zf.namelist(), version)
+    with tarfile.open(sdist) as tf:
+        bad_sdist = _sdist_unexpected(tf.getnames(), version)
+    # the stray file really shipped (negative control) and the allow-list catches it
+    assert any(n.endswith(leaf) for n in bad_wheel), bad_wheel
+    assert any(n.endswith(leaf) for n in bad_sdist), bad_sdist
+
+
+def test_repo_package_folder_has_only_python_sources() -> None:
+    """The review's synthetic .md was a reviewer-side addition: our tree has none."""
+    pkg = ROOT / "src" / "upnote_mcp"
+    stray = [
+        p.name
+        for p in pkg.rglob("*")
+        if p.is_file() and p.suffix not in {".py", ".pyc"} and p.name != "py.typed"
+    ]
+    assert stray == []
