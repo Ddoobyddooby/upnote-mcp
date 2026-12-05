@@ -798,3 +798,59 @@ def test_builder_output_is_wal_and_leaves_no_temp_files(tmp_path: Path) -> None:
     out = build_synthetic_db(tmp_path / "ok.sqlite3")
     assert sorted(p.name for p in tmp_path.iterdir()) == ["ok.sqlite3"]
     assert _snapshot(out)[1] == "wal"
+
+
+def test_builder_never_deletes_files_at_predictable_staging_names(tmp_path: Path) -> None:
+    import os
+
+    from tests.fixtures.synthetic_db import build_synthetic_db
+
+    guards = {
+        f".ok.sqlite3.{os.getpid()}.building": b"old pattern",
+        ".ok.sqlite3.building": b"other pattern",
+        ".ok.sqlite3.building-wal": b"sidecar",
+        "db.sqlite3": b"generic name",
+    }
+    for name, data in guards.items():
+        (tmp_path / name).write_bytes(data)
+    build_synthetic_db(tmp_path / "ok.sqlite3")
+    for name, data in guards.items():
+        assert (tmp_path / name).read_bytes() == data, name
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*guards, "ok.sqlite3"])
+
+
+def test_failed_build_removes_only_its_own_staging_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.fixtures import synthetic_db as mod
+
+    keep = tmp_path / "keep.txt"
+    keep.write_bytes(b"protected")
+
+    def boom(self: object, path: Path) -> None:
+        raise RuntimeError("build failed")
+
+    monkeypatch.setattr(mod._Db, "_write_file", boom)
+    with pytest.raises(RuntimeError):
+        mod.build_synthetic_db(tmp_path / "x.sqlite3")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["keep.txt"]
+    assert keep.read_bytes() == b"protected"
+
+
+def test_final_path_created_meanwhile_is_not_overwritten(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.fixtures import synthetic_db as mod
+
+    target = tmp_path / "race.sqlite3"
+    real = mod._Db._write_file
+
+    def write_then_race(self: object, path: Path) -> None:
+        real(self, path)  # type: ignore[arg-type]
+        target.write_bytes(b"someone else")  # appears after the existence check
+
+    monkeypatch.setattr(mod._Db, "_write_file", write_then_race)
+    with pytest.raises(FileExistsError):
+        mod.build_synthetic_db(target)
+    assert target.read_bytes() == b"someone else"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["race.sqlite3"]
