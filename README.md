@@ -1,6 +1,6 @@
 # upnote-mcp
 
-> **Status: pre-alpha (v0.1, not published).** Not affiliated with or endorsed by UpNote.
+> **Status: v0.1.0 (alpha, macOS only).** Not affiliated with or endorsed by UpNote.
 > Unofficial: it only reads the local data of the UpNote desktop app.
 
 A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CLIs
@@ -9,7 +9,7 @@ A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CL
 ## Read this first
 - **Your notes are sent to an AI model.** Everything a tool returns (titles, previews, note text,
   tag and notebook names) goes to the model provider behind your CLI. Note text is returned as written,
-  so URLs, paths and personal data typed into a visible note are sent too. Details: [docs/SECURITY.md](docs/SECURITY.md).
+  so URLs, paths and personal data typed into a visible note are sent too. Details: [SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md).
 - **Read-only.** The UpNote SQLite database is opened with `mode=ro` and `query_only=ON`.
   There is no tool that creates, edits or deletes anything.
 - **Fail-closed.** Notes in locked notebooks (or under a locked parent), in locked or
@@ -22,16 +22,24 @@ A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CL
 - Python 3.12+ and [uv](https://docs.astral.sh/uv/)
 
 ## Quick start
+Once v0.1.0 is published on PyPI (until then use the source install below):
+```sh
+# Claude Code
+claude mcp add upnote -- uvx upnote-mcp
+# Codex CLI
+codex mcp add upnote -- uvx upnote-mcp
+```
+(`pip install upnote-mcp` also works; register the `upnote-mcp` command.)
+
+From source (works today):
 ```sh
 git clone https://github.com/Ddoobyddooby/upnote-mcp.git upnote-mcp && cd upnote-mcp
 uv sync --locked
-# Claude Code (project-local, only this directory tree):
 claude mcp add upnote -- uv run --directory "$PWD" upnote-mcp
-# Codex CLI:
 codex mcp add upnote -- uv run --directory "$PWD" upnote-mcp
 ```
 Full instructions (scopes, configuration, removal, macOS permissions, troubleshooting):
-**[docs/INSTALL.md](docs/INSTALL.md)**.
+**[INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md)**.
 
 ## Tools
 | Tool | Purpose |
@@ -66,8 +74,8 @@ Tests use synthetic fixtures only (`tests/fixtures/`) and never open the real Up
 Never commit real notes, databases, backups or logs.
 
 ## Documents
-[SPEC](SPEC.md) · [PLAN](docs/PLAN.md) · [TASKS](docs/TASKS.md) · [WORKFLOW](docs/WORKFLOW.md) ·
-[INSTALL](docs/INSTALL.md) · [SECURITY](docs/SECURITY.md)
+[SPEC](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/SPEC.md) · [PLAN](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/PLAN.md) · [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md) ·
+[SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md) · [CHANGELOG](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/CHANGELOG.md)
 
 ## License
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/LICENSE).
