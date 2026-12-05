@@ -263,3 +263,24 @@ def test_open_default_source_reads_env_lazily(
     with open_default_source().snapshot() as snap:
         assert snap.get_note("n-both-open") is not None
         assert snap.get_note("n-ws-open") is None  # no UPNOTE_MCP_SPACES
+
+
+def test_default_home_based_path_is_never_opened_in_tests(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from upnote_mcp.repository import open_default_source
+
+    monkeypatch.delenv("UPNOTE_MCP_DB_PATH", raising=False)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    with pytest.raises(SourceError) as err, open_default_source().snapshot():
+        pass
+    assert err.value.code == "source_missing"
+    assert not any(tmp_path.iterdir())  # nothing was created under the fake home
+
+
+def test_autouse_fixture_points_the_env_at_a_missing_path(tmp_path: Path) -> None:
+    import os
+
+    path = Path(os.environ["UPNOTE_MCP_DB_PATH"])
+    assert path.is_relative_to(tmp_path) and not path.exists()
+    assert "UPNOTE_MCP_SPACES" not in os.environ

@@ -16,3 +16,11 @@ def anyio_backend() -> str:
 def synthetic_db(tmp_path: Path) -> Path:
     """Path to a fresh synthetic UpNote-like SQLite DB (WAL mode). Never a real DB."""
     return build_synthetic_db(tmp_path / "upnote.sqlite3")
+
+
+@pytest.fixture(autouse=True)
+def _never_touch_the_real_upnote_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Default every test to a non-existent DB path and no allowed spaces, so no test can
+    open the real UpNote database by accident. Tests that need data override these."""
+    monkeypatch.setenv("UPNOTE_MCP_DB_PATH", str(tmp_path / "no-such-dir" / "upnote.sqlite3"))
+    monkeypatch.delenv("UPNOTE_MCP_SPACES", raising=False)
