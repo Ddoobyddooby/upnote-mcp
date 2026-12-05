@@ -11,16 +11,23 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.synthetic_db import (
+    ALLOWED_ALL_NAMES,
+    ALLOWED_CONDITIONS,
+    ALLOWED_NONE,
+    ALLOWED_OPEN,
     BASELINE_VISIBLE,
     CASES,
-    DEFAULT_EXPECTED_HIDDEN,
-    DEFAULT_EXPECTED_HIDDEN_NOTEBOOKS,
+    DEFAULT_EXPECTED_HIDDEN_BY_ALLOWED,
+    DEFAULT_EXPECTED_HIDDEN_NOTEBOOKS_BY_ALLOWED,
     DEFAULT_EXPECTED_HIDDEN_TAGS,
-    DEFAULT_EXPECTED_NOTEBOOK_NOTES,
+    DEFAULT_EXPECTED_NOTEBOOK_NOTES_BY_ALLOWED,
     DEFAULT_EXPECTED_TAG_COUNTS,
-    DEFAULT_EXPECTED_VISIBLE,
+    DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED,
+    DUP_SPACE_NAME,
     ERROR_CASES,
     INVALID_JSON,
+    OPEN_SPACE_NAME,
+    SOURCE_ERROR,
     build_error_db,
     default_protected_markers,
 )
@@ -125,6 +132,13 @@ REAL_COLUMNS: dict[str, list[tuple[str, str]]] = {
 }
 
 
+# widest visibility (every space-gated note visible): used wherever the allow-list is irrelevant
+HIDDEN_NOTEBOOKS_ALL = DEFAULT_EXPECTED_HIDDEN_NOTEBOOKS_BY_ALLOWED[ALLOWED_OPEN]
+VISIBLE = DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[ALLOWED_OPEN]
+HIDDEN = DEFAULT_EXPECTED_HIDDEN_BY_ALLOWED[ALLOWED_NONE]  # superset: every hidden reason
+NOTEBOOKS_WIDEST = DEFAULT_EXPECTED_NOTEBOOK_NOTES_BY_ALLOWED[ALLOWED_OPEN]
+
+
 def _open(path: Path) -> sqlite3.Connection:
     c = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)
     c.row_factory = sqlite3.Row
@@ -220,10 +234,26 @@ def test_error_dbs_share_the_same_ddl(error_con: Callable[[str], sqlite3.Connect
 # --- default fixture: expectations ---------------------------------------------------------
 
 
-def test_every_note_has_exactly_one_expectation(con: sqlite3.Connection) -> None:
+@pytest.mark.parametrize("allowed", ALLOWED_CONDITIONS)
+def test_every_note_has_exactly_one_expectation(
+    con: sqlite3.Connection, allowed: tuple[str, ...]
+) -> None:
     notes = _ids(con, "notes")
-    assert DEFAULT_EXPECTED_VISIBLE.isdisjoint(DEFAULT_EXPECTED_HIDDEN)
-    assert DEFAULT_EXPECTED_VISIBLE | set(DEFAULT_EXPECTED_HIDDEN) == notes
+    visible = DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[allowed]
+    hidden = DEFAULT_EXPECTED_HIDDEN_BY_ALLOWED[allowed]
+    assert visible.isdisjoint(hidden)
+    assert visible | set(hidden) == notes
+
+
+def test_allow_list_only_changes_open_space_notes() -> None:
+    none = DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[ALLOWED_NONE]
+    openv = DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[ALLOWED_OPEN]
+    assert openv - none == {"n-ws-open", "n-ws-open-uncat"}
+    assert none <= openv
+    # allow-listing locked/deleted/duplicate-named spaces adds nothing
+    assert DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[ALLOWED_ALL_NAMES] == openv
+    for n in ("n-ws-locked", "n-ws-locked-uncat", "n-ws-deleted", "n-ws-dup"):
+        assert all(n in DEFAULT_EXPECTED_HIDDEN_BY_ALLOWED[a] for a in ALLOWED_CONDITIONS)
 
 
 def test_case_keys_point_to_real_notes(con: sqlite3.Connection) -> None:
@@ -232,30 +262,38 @@ def test_case_keys_point_to_real_notes(con: sqlite3.Connection) -> None:
     assert len(set(CASES.values())) == len(CASES)
 
 
-def test_expected_notebooks_tags_reference_real_rows(con: sqlite3.Connection) -> None:
-    nbs = _ids(con, "notebooks")
-    assert set(DEFAULT_EXPECTED_NOTEBOOK_NOTES).isdisjoint(DEFAULT_EXPECTED_HIDDEN_NOTEBOOKS)
-    assert nbs == set(DEFAULT_EXPECTED_NOTEBOOK_NOTES) | DEFAULT_EXPECTED_HIDDEN_NOTEBOOKS
-    for visible in DEFAULT_EXPECTED_NOTEBOOK_NOTES.values():
-        assert visible <= DEFAULT_EXPECTED_VISIBLE
+@pytest.mark.parametrize("allowed", ALLOWED_CONDITIONS)
+def test_expected_notebooks_tags_reference_real_rows(
+    con: sqlite3.Connection, allowed: tuple[str, ...]
+) -> None:
+    visible_nbs = DEFAULT_EXPECTED_NOTEBOOK_NOTES_BY_ALLOWED[allowed]
+    hidden_nbs = DEFAULT_EXPECTED_HIDDEN_NOTEBOOKS_BY_ALLOWED[allowed]
+    assert set(visible_nbs).isdisjoint(hidden_nbs)
+    assert _ids(con, "notebooks") == set(visible_nbs) | hidden_nbs
+    for notes in visible_nbs.values():
+        assert notes <= DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[allowed]
     tag_titles = {r["title"] for r in con.execute("SELECT title FROM tags")}
     assert set(DEFAULT_EXPECTED_TAG_COUNTS) <= tag_titles
     assert _ids(con, "tags") >= DEFAULT_EXPECTED_HIDDEN_TAGS
 
 
-def test_expected_notebook_membership_matches_visible_union(con: sqlite3.Connection) -> None:
-    # Cross-check the hand-written per-notebook sets against the raw sources (union, visible
-    # notes only). Hidden-by-ambiguity notes are excluded by DEFAULT_EXPECTED_VISIBLE itself.
+@pytest.mark.parametrize("allowed", ALLOWED_CONDITIONS)
+def test_expected_notebook_membership_matches_visible_union(
+    con: sqlite3.Connection, allowed: tuple[str, ...]
+) -> None:
+    # Cross-check the hand-written per-notebook sets against the raw sources (union of the
+    # three; deleted relations are not membership), restricted to visible notes.
     union = _org(con) | _nb(con) | _lst(con)
-    for nb, expected in DEFAULT_EXPECTED_NOTEBOOK_NOTES.items():
-        raw = {n for n, b in union if b == nb} & DEFAULT_EXPECTED_VISIBLE
+    visible = DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[allowed]
+    for nb, expected in DEFAULT_EXPECTED_NOTEBOOK_NOTES_BY_ALLOWED[allowed].items():
+        raw = {n for n, b in union if b == nb} & visible
         assert raw == expected, nb
 
 
 def test_expected_tag_counts_match_tag_links(con: sqlite3.Connection) -> None:
     counts: dict[str, int] = {}
     for r in con.execute("SELECT id, tagLinks FROM notes"):
-        if r["id"] in DEFAULT_EXPECTED_VISIBLE:
+        if r["id"] in VISIBLE:
             for t in _list(r["tagLinks"]) or []:
                 counts[f"#{t}"] = counts.get(f"#{t}", 0) + 1
     live = {r["title"] for r in con.execute("SELECT title FROM tags WHERE deleted = 0")}
@@ -268,9 +306,11 @@ def test_expected_tag_counts_match_tag_links(con: sqlite3.Connection) -> None:
 def test_protected_markers_cover_hidden_and_never_visible(con: sqlite3.Connection) -> None:
     markers = default_protected_markers()
     assert len(set(markers.values())) == len(markers)  # unique
-    for nid in DEFAULT_EXPECTED_HIDDEN:
+    # notes hidden under every allow-list carry a marker; the two allow-list-gated notes cannot
+    # (they are visible when allowed) and T-04 asserts them by id instead
+    for nid in DEFAULT_EXPECTED_HIDDEN_BY_ALLOWED[ALLOWED_OPEN]:
         assert nid in markers, nid
-    for nid in DEFAULT_EXPECTED_VISIBLE:
+    for nid in VISIBLE:
         assert nid not in markers, nid
     for nid, marker in markers.items():
         if nid.startswith("n-"):
@@ -278,19 +318,25 @@ def test_protected_markers_cover_hidden_and_never_visible(con: sqlite3.Connectio
             title, text, summary, html = r.fetchone()
             assert marker in title and marker in text and marker in html
             assert summary is None or marker in summary or len(text) > 60
-    # no marker leaks into any visible note field
+    # no marker leaks into any visible note field. The one allowed raw occurrence is a deleted
+    # tag's marked title inside tagLinks (the response must hide it, the DB necessarily holds it).
     for row in con.execute("SELECT * FROM notes"):
-        if row["id"] in DEFAULT_EXPECTED_VISIBLE:
-            blob = " ".join(str(v) for v in dict(row).values())
+        if row["id"] in VISIBLE:
+            blob = " ".join(str(v) for k, v in dict(row).items() if k != "tagLinks")
             assert not any(m in blob for m in markers.values()), row["id"]
-    for nb in DEFAULT_EXPECTED_HIDDEN_NOTEBOOKS:
+            for m in markers.values():
+                if m in row["tagLinks"]:
+                    assert m.startswith("TAGMARK-"), row["id"]
+    for nb in HIDDEN_NOTEBOOKS_ALL:
         assert nb in markers
         assert (
             markers[nb]
             in con.execute("SELECT title FROM notebooks WHERE id=?", (nb,)).fetchone()[0]
         )
-    for tag in DEFAULT_EXPECTED_HIDDEN_TAGS - {"tag-deleted"}:
+    for tag in DEFAULT_EXPECTED_HIDDEN_TAGS:  # deleted tags carry a marker too
         assert tag in markers
+        title = con.execute("SELECT title FROM tags WHERE id=?", (tag,)).fetchone()[0]
+        assert markers[tag] in title
 
 
 # --- independence of the membership sources ------------------------------------------------
@@ -366,24 +412,35 @@ def test_lists_non_notebook_rows_are_not_membership(con: sqlite3.Connection) -> 
     assert {"activeNotebooks", "bookmarkedNotes", "templates"} <= nonprefix
     n = CASES["lists_nonprefix_row_only"]
     assert n in rows["bookmarkedNotes"] and n in rows["templates"]
-    assert n in DEFAULT_EXPECTED_VISIBLE  # still truly uncategorized
+    assert n in VISIBLE  # still truly uncategorized
     assert not any(a == n for a, _ in _org(con) | _nb(con) | _lst(con))
 
 
 def test_lists_deleted_row(con: sqlite3.Connection) -> None:
     row = con.execute("SELECT * FROM lists WHERE id = 'notebooks_nb-lst-gone'").fetchone()
     assert row["deleted"] == 1
-    assert json.loads(row["content"]) == [CASES["lists_row_deleted"]]
-    assert "nb-lst-gone" in DEFAULT_EXPECTED_NOTEBOOK_NOTES  # notebook itself stays visible
+    assert json.loads(row["content"]) == [
+        CASES["lists_row_deleted"],
+        CASES["lists_row_deleted_plus_open"],
+    ]
+    assert "nb-lst-gone" in NOTEBOOKS_WIDEST  # notebook itself stays visible
 
 
-def test_lists_row_space_mirrors_notebook_space(con: sqlite3.Connection) -> None:
-    # ASSUMED from real data (all 78 notebooks_ rows matched their notebook's space)
+def test_lists_row_space_mirrors_notebook_space_except_the_conflict_case(
+    con: sqlite3.Connection,
+) -> None:
+    # ASSUMED from real data (all 78 notebooks_ rows matched their notebook's space); the one
+    # deliberate exception is the space-conflict case (contract: mismatch hides its members)
+    mismatched = set()
     for r in con.execute("SELECT id, space FROM lists WHERE id LIKE 'notebooks_%'"):
         nb = con.execute(
             "SELECT space FROM notebooks WHERE id = ?", (r["id"].removeprefix("notebooks_"),)
         ).fetchone()
-        assert nb is not None and nb["space"] == r["space"]
+        assert nb is not None
+        if nb["space"] != r["space"]:
+            mismatched.add(r["id"])
+    assert mismatched == {"notebooks_nb-lst-spacemis"}
+    assert _by(_lst(con), CASES["lists_space_mismatch"]) == {"nb-lst-spacemis"}
 
 
 def test_deleted_organizer_cases(con: sqlite3.Connection) -> None:
@@ -393,6 +450,14 @@ def test_deleted_organizer_cases(con: sqlite3.Connection) -> None:
     mixed = CASES["organizer_deleted_locked_plus_open"]
     assert _by(_org(con, deleted=1), mixed) == {"nb-locked"}
     assert _by(_org(con), mixed) == {"nb-open-a"} == _by(_nb(con), mixed)
+    # deleted relation to a PUBLIC notebook + active public link: active decides (visible)
+    open_mix = CASES["organizer_deleted_open_plus_open"]
+    assert _by(_org(con, deleted=1), open_mix) == {"nb-open-b"}
+    assert _by(_org(con), open_mix) == {"nb-open-a"} == _by(_nb(con), open_mix)
+    # same for a deleted lists row: only the deleted row names the note there
+    plus = CASES["lists_row_deleted_plus_open"]
+    assert not _by(_lst(con), plus)  # live rows: none; the deleted row is not membership
+    assert _by(_org(con), plus) == {"nb-open-b"}
 
 
 def test_default_json_columns_are_all_valid_arrays_of_strings(con: sqlite3.Connection) -> None:
@@ -432,11 +497,29 @@ def test_hierarchy_shapes(con: sqlite3.Connection) -> None:
     assert _nbrow(con, "nb-open-deep")["parent"] == "nb-open-child"
     assert _nbrow(con, "nb-open-child")["childNotebooks"] is None  # NULL list is not a conflict
     assert _list(_nbrow(con, "nb-open-a")["childNotebooks"]) == ["nb-open-child"]
+    # (d) a child missing from its parent's non-NULL list, parent edge intact
+    assert _nbrow(con, "nb-open-child2")["parent"] == "nb-open-a"
+    assert "nb-open-child2" not in _list(_nbrow(con, "nb-open-a")["childNotebooks"])
+
+
+def space_of(con: sqlite3.Connection, case: str) -> str | None:
+    return con.execute("SELECT space FROM notes WHERE id=?", (CASES[case],)).fetchone()[0]
 
 
 def test_space_shapes(con: sqlite3.Connection) -> None:
     ws = {r["id"]: (r["locked"], r["deleted"]) for r in con.execute("SELECT * FROM workspaces")}
-    assert ws == {"ws-open": (0, 0), "ws-locked": (1, 0), "ws-deleted": (0, 1)}
+    assert ws == {
+        "ws-open": (0, 0),
+        "ws-locked": (1, 0),
+        "ws-deleted": (0, 1),
+        "ws-dup-1": (0, 0),
+        "ws-dup-2": (0, 0),
+    }
+    names = [r["name"] for r in con.execute("SELECT name FROM workspaces WHERE id LIKE 'ws-dup-%'")]
+    assert names == [DUP_SPACE_NAME] * 2  # same name, both unlocked: ambiguous
+    open_name = con.execute("SELECT name FROM workspaces WHERE id='ws-open'").fetchone()[0]
+    assert open_name == OPEN_SPACE_NAME
+    assert space_of(con, "space_duplicate_name") == "ws-dup-1"
 
     def space(case: str) -> str | None:
         return con.execute("SELECT space FROM notes WHERE id=?", (CASES[case],)).fetchone()[0]
@@ -480,19 +563,19 @@ def test_tag_shapes(con: sqlite3.Connection) -> None:
 
     assert links("tag_shared_visible") == ["공유"]
     assert links("tag_shared_locked") == ["공유", "보호전용"]
-    assert links("tag_deleted_link_visible") == ["삭제됨"]
+    assert links("tag_deleted_link_visible") == ["삭제됨TAGMARK-tag-deleted"]
     assert con.execute("SELECT deleted FROM tags WHERE id='tag-deleted'").fetchone()[0] == 1
     # protected-only tag is used by protected notes and by no visible note
     for r in con.execute("SELECT id, tagLinks FROM notes"):
         if "보호전용" in r["tagLinks"]:
-            assert r["id"] in DEFAULT_EXPECTED_HIDDEN
+            assert r["id"] in HIDDEN
 
 
 def test_tie_group_shares_updated_at_with_a_protected_note(con: sqlite3.Connection) -> None:
     ids = (CASES["tie_visible_a"], CASES["tie_protected"], CASES["tie_visible_c"])
     ts = {r[0] for r in con.execute("SELECT updatedAt FROM notes WHERE id IN (?, ?, ?)", ids)}
     assert len(ts) == 1
-    assert CASES["tie_protected"] in DEFAULT_EXPECTED_HIDDEN
+    assert CASES["tie_protected"] in HIDDEN
 
 
 # --- error fixtures --------------------------------------------------------------------------
@@ -549,9 +632,21 @@ ERROR_CHECKS: dict[str, Callable[[sqlite3.Connection], bool]] = {
         _nbrow(c, "nb-cyc-a")["parent"] == "nb-cyc-b"
         and _nbrow(c, "nb-cyc-b")["parent"] == "nb-cyc-a"
     ),
+    "hierarchy_root_control": lambda c: (
+        _nbrow(c, "nb-root-null")["parent"] is None
+        and _nbrow(c, "nb-root-empty")["parent"] == ""
+        and _nbrow(c, "nb-root-null")["childNotebooks"] is None
+        and _nbrow(c, "nb-root-empty")["childNotebooks"] is None
+    ),
     "hierarchy_children_conflict": lambda c: (
         "nb-claimed" in _list(_nbrow(c, "nb-claimer")["childNotebooks"])
-        and _nbrow(c, "nb-claimed")["parent"] == "nb-ok"
+        and _nbrow(c, "nb-claimer")["locked"] == 0
+        and _nbrow(c, "nb-claimed")["parent"] == "nb-ok"  # a different PUBLIC notebook
+        and _nbrow(c, "nb-ok")["locked"] == 0
+    ),
+    "hierarchy_child_missing_from_list": lambda c: (
+        _list(_nbrow(c, "nb-parent")["childNotebooks"]) == ["nb-listed"]
+        and _nbrow(c, "nb-unlisted")["parent"] == "nb-parent"
     ),
     "hierarchy_locked_parent_claims_child": lambda c: (
         _nbrow(c, "nb-lock-parent")["locked"] == 1
@@ -572,6 +667,13 @@ ERROR_CHECKS: dict[str, Callable[[sqlite3.Connection], bool]] = {
     "lists_content_mixed_elements": lambda c: (
         {type(x).__name__ for x in json.loads(_lrow(c)["content"])}
         >= {"str", "int", "NoneType", "dict"}
+    ),
+    "lists_content_invalid_json_nondefault_space": lambda c: (
+        c.execute("SELECT space FROM lists WHERE id='notebooks_nb-bad'").fetchone()[0] == "ws-open"
+        and _lrow(c)["content"] == INVALID_JSON
+    ),
+    "lists_row_space_mismatch": lambda c: (
+        _lrow(c)["space"] == "ws-open" and _nbrow(c, "nb-bad")["space"] is None
     ),
     "lists_row_deleted_null": lambda c: _lrow(c)["deleted"] is None,
     "lists_row_deleted_out_of_domain": lambda c: _lrow(c)["deleted"] == 3,
@@ -598,8 +700,18 @@ def test_error_db_contains_exactly_its_corruption_and_controls(
     assert set(spec.hidden) <= notes
     assert spec.visible.isdisjoint(spec.hidden)
     assert spec.scope
+    assert spec.outcome in {"ok", SOURCE_ERROR}
+    if spec.outcome == SOURCE_ERROR:
+        assert not spec.visible and spec.scope == "source" and spec.hidden
+        assert all(spec.expected_visible(a) == frozenset() for a in ALLOWED_CONDITIONS)
+    else:  # the open-space control needs the allow-list, the default-space one never does
+        assert "n-ok" in spec.expected_visible(ALLOWED_NONE)
+        assert "n-ok-space" not in spec.expected_visible(ALLOWED_NONE)
+        assert "n-ok-space" in spec.expected_visible(ALLOWED_OPEN)
     # baseline stays healthy: each control is backed by all three sources in a valid notebook
     assert _by(_org(c), "n-ok") == {"nb-ok"}
+    for hidden_id in spec.hidden:  # protected notes carry a marker, never a visible control
+        assert hidden_id not in BASELINE_VISIBLE
     assert "nb-ok" in _by(_lst(c), "n-ok")  # mixed-elements case adds a stray extra entry
     assert "nb-ok" in _by(_nb(c), "n-ok")  # mixed-elements case adds a stray extra source
     assert _by(_org(c), "n-ok-space") == {"nb-ok-space"} == _by(_nb(c), "n-ok-space")
