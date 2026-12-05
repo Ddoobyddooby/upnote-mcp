@@ -133,7 +133,10 @@ async def test_unexpected_exception_is_internal_and_sanitized():
     assert "SYNTH-LEAK-2" not in r.content[0].text
 
 
-async def test_default_source_without_backend_reports_source_missing():
+async def test_default_source_with_missing_db_reports_source_missing(tmp_path, monkeypatch):
+    missing = tmp_path / "missing.sqlite3"
+    monkeypatch.setenv("UPNOTE_MCP_DB_PATH", str(missing))  # never touch the real UpNote DB
     async with Client(create_server()) as c:
         r = await c.call_tool("list_notes", {})
-    assert _err(r)["code"] in {"source_missing", "permission_denied", "schema_unsupported"}
+    assert _err(r)["code"] == "source_missing"
+    assert not missing.exists()
