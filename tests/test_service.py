@@ -45,7 +45,7 @@ def test_search_rejects_bad_paging(kw):
     assert code(s.list_notes, **kw) == "invalid_argument"
 
 
-@pytest.mark.parametrize("bad", ["", "a b", "a/b", "x" * 129, "'; DROP", "../x", 7])
+@pytest.mark.parametrize("bad", ["", "x" * 129, "a\x00b", "a\nb", "a\x7f", "a\x85b", 7])
 def test_bad_ids_rejected(bad):
     s, _ = make()
     assert code(s.get_note, bad) == "invalid_argument"
@@ -135,8 +135,9 @@ def test_version_detects_text_change_even_without_time_and_revision():
 
 def test_offset_beyond_end_invalid_and_at_end_empty():
     s, _ = make([note("n1", text="abc")])
-    assert code(s.get_note, "n1", offset=4) == "invalid_argument"
-    assert s.get_note("n1", offset=3).content == ""
+    v = s.get_note("n1").version
+    assert code(s.get_note, "n1", offset=4, version=v) == "invalid_argument"
+    assert s.get_note("n1", offset=3, version=v).content == ""
 
 
 def test_not_found_identical_for_protected_and_missing():
@@ -302,3 +303,88 @@ def test_unexpected_exception_becomes_internal_without_leak(caplog):
         svc.safe_call(s.list_notes)
     assert ei.value.code == "internal" and "SYNTH-LEAK-1" not in ei.value.message
     assert "SYNTH-LEAK-1" not in caplog.text and "/Users" not in caplog.text
+
+
+# ------------------------------------------------- review #2-#6 (T-04 rework)
+
+
+def test_offset_positive_requires_version():
+    s, _ = make([note("n1", text="x" * 50)])
+    assert code(s.get_note, "n1", offset=5) == "invalid_argument"
+    v = s.get_note("n1", limit=10).version
+    assert s.get_note("n1", offset=10, limit=10, version=v).offset == 10
+    assert s.get_note("n1", offset=0, version=None).offset == 0  # offset 0: version optional
+
+
+def test_id_roundtrip_non_ascii_and_spaces():
+    ids = ["한글 메모-1", "a b", "x" * 128, "id:with/odd'chars"]
+    s, _ = make([note(i, notebooks=["노트북 1"]) for i in ids])
+    listed = [it.id for it in s.list_notes(limit=100).items]
+    assert sorted(listed) == sorted(ids)
+    for i in listed:
+        assert s.get_note(i).id == i
+    assert len(s.list_notes(notebook_id="노트북 1", limit=100).items) == len(ids)
+
+
+def test_preview_title_tags_hard_caps_with_huge_graphemes():
+    huge = "e" + "\ufe0f" * 2000  # one grapheme far above every cap
+    s, _ = make([note("n1", huge, text="Other\n" + huge, tags=[huge])])
+    it = s.list_notes().items[0]
+    assert len(it.preview) <= PREVIEW_LIMIT
+    assert len(it.title) <= svc.MAX_TITLE_LEN and len(it.tags[0]) <= svc.MAX_TAG_LEN
+
+
+def test_list_dto_never_exceeds_cap_even_for_one_pathological_item():
+    ctl = "\x01"  # 6 bytes each once JSON-escaped
+    rec = note(
+        "i" * 128, ctl * 500, text=ctl * 2000,
+        notebooks=["n" * 128 + str(k) for k in range(60)], tags=[ctl * 100] * 60,
+    )  # fmt: skip
+    s, _ = make([rec])
+    p = s.list_notes()
+    assert len(p.items) == 1 and len(p.model_dump_json().encode()) <= svc.MAX_RESPONSE_BYTES
+
+
+def test_detail_dto_never_exceeds_cap_with_max_metadata():
+    ctl = "\x01"
+    rec = note(
+        "i" * 128, ctl * 500, text="a" * 10_000,
+        notebooks=["n" * 128] * 60, tags=[ctl * 100] * 60,
+    )  # fmt: skip
+    s, _ = make([rec])
+    d = s.get_note("i" * 128)
+    assert len(d.model_dump_json().encode()) <= svc.MAX_RESPONSE_BYTES and d.length > 0
+
+
+def test_response_too_large_when_nothing_can_fit(monkeypatch):
+    monkeypatch.setattr(svc, "MAX_RESPONSE_BYTES", 50)
+    s, _ = make([note("n1")])
+    assert code(s.list_notes) == "response_too_large"
+    assert code(s.get_note, "n1") == "response_too_large"
+
+
+def test_crlf_is_one_boundary():
+    text = "ab\r\ncd"
+    assert safe_cut(text, 0, 3) == 2
+    s, _ = make([note("n1", text=text)])
+    d = s.get_note("n1", limit=3)
+    assert d.content == "ab" and not d.content.endswith("\r")
+
+
+def test_oversized_grapheme_returned_whole_when_it_fits():
+    text = "e" + "\u0301" * 400 + "z"
+    s, _ = make([note("n1", text=text)])
+    d = s.get_note("n1", limit=1)
+    assert d.length == 401 and not d.forcedSplit and d.nextOffset == 401
+    d2 = s.get_note("n1", offset=401, limit=1, version=d.version)
+    assert d2.content == "z"
+
+
+def test_oversized_grapheme_forced_split_when_cap_exceeded(monkeypatch):
+    monkeypatch.setattr(svc, "MAX_RESPONSE_BYTES", 2_000)
+    monkeypatch.setattr(svc, "MAX_CLUSTER_SCAN", 10_000)
+    text = "e" + "\u0301" * 5000
+    s, _ = make([note("n1", text=text)])
+    d = s.get_note("n1", limit=100)
+    assert d.forcedSplit and 0 < d.length <= 100 and d.hasMore
+    assert len(d.model_dump_json().encode()) <= 2_000

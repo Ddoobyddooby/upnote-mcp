@@ -97,7 +97,8 @@ async def test_no_protected_marker_in_any_tool_output():
         ("search_notes", {"query": "  "}),
         ("search_notes", {"query": "x", "limit": 101}),
         ("list_notes", {"offset": -1}),
-        ("get_note", {"note_id": "bad id!"}),
+        ("get_note", {"note_id": "bad\x00id"}),
+        ("get_note", {"note_id": "n1", "offset": 5}),  # offset > 0 needs version
         ("get_note", {"note_id": "n1", "limit": 10_001}),
     ],
 )
@@ -140,3 +141,30 @@ async def test_default_source_with_missing_db_reports_source_missing(tmp_path, m
         r = await c.call_tool("list_notes", {})
     assert _err(r)["code"] == "source_missing"
     assert not missing.exists()
+
+
+INPUT_MARK = "SYNTH-INPUT-ECHO-7777"
+
+
+@pytest.mark.parametrize(
+    "tool,args",
+    [
+        ("search_notes", {"query": "x", "limit": "2"}),
+        ("search_notes", {"query": "x", "limit": 1.0}),
+        ("search_notes", {"query": "x", "limit": True}),
+        ("list_notes", {"offset": False}),
+        ("list_notes", {"limit": INPUT_MARK}),
+        ("search_notes", {"query": {"k": INPUT_MARK}}),
+        ("search_notes", {"limit": 5}),  # missing query
+        ("get_note", {"note_id": ["x", INPUT_MARK]}),
+        ("get_note", {"note_id": "n1", "version": 3}),
+    ],
+)
+async def test_no_coercion_no_echo_and_no_source_call(tool, args):
+    src = _src()
+    async with Client(create_server(src)) as c:
+        r = await c.call_tool(tool, args)
+    e = _err(r)
+    assert e["code"] == "invalid_argument"
+    assert INPUT_MARK not in r.content[0].text and "input_value" not in r.content[0].text
+    assert src.calls == []  # rejected before any source access
