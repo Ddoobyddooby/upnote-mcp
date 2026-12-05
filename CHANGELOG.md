@@ -27,7 +27,9 @@ First release. Unofficial; not affiliated with UpNote.
 - Behaviour verified against synthetic fixtures and one maintainer-observed UpNote version; other UpNote versions
   may be reported as `schema_unsupported`.
 - macOS permission prompts (TCC) for the real UpNote container were not verified; see the install guide.
-- Collapsed sections, checkbox state, highlights and table merges are not preserved in plain text (UpNote's `text`).
+- Plain text (UpNote's `text`) loses formatting: checkbox state, highlights, table cell merges and whether a section
+  is collapsed or expanded. Whether the body inside a collapsed section is included in `text` at all is unverified,
+  so such content may be missing from `get_note` and search results.
 - Tool calls are synchronous; load and cancellation behaviour were not measured.
 - Results reflect the local database at read time; cloud sync completion is not guaranteed.
 
