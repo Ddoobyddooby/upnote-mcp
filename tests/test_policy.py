@@ -133,3 +133,65 @@ def test_state_changes_are_reflected_on_the_next_computation(
         assert hidden not in a.visible_notes
     if visible:
         assert visible in a.visible_notes
+
+
+@pytest.mark.parametrize(
+    ("value", "ok"),
+    [
+        ("a", True),
+        ("x" * 128, True),
+        ("x" * 129, False),
+        ("", False),
+        ("a\x00b", False),
+        ("a\nb", False),
+        ("a\x7fb", False),
+        ("a\x85b", False),
+        ("a\x9fb", False),
+        ("a\xa0b", True),  # NBSP is not a control character
+        ("한글-id", True),
+    ],
+)
+def test_valid_id_contract(value: str, ok: bool) -> None:
+    from upnote_mcp.policy import valid_id
+
+    assert valid_id(value) is ok
+
+
+def _mutate(path: Path, *statements: tuple[str, tuple[str, ...]]) -> None:
+    import sqlite3
+
+    con = sqlite3.connect(path)
+    for sql, params in statements:
+        con.execute(sql, params)
+    con.commit()
+    con.close()
+
+
+def test_note_with_invalid_id_is_hidden(synthetic_db: Path) -> None:
+    bad = "n-uncat\n"  # control character
+    _mutate(synthetic_db, ("UPDATE notes SET id = ? WHERE id = 'n-uncat'", (bad,)))
+    a = _access(synthetic_db, ())
+    assert bad not in a.visible_notes and "n-uncat" not in a.visible_notes
+    assert "n-both-open" in a.visible_notes
+
+
+def test_note_with_overlong_id_is_hidden(synthetic_db: Path) -> None:
+    _mutate(synthetic_db, ("UPDATE notes SET id = ? WHERE id = 'n-uncat'", ("n" * 129,)))
+    assert "n" * 129 not in _access(synthetic_db, ()).visible_notes
+
+
+def test_invalid_notebook_id_hides_only_its_exclusive_members(synthetic_db: Path) -> None:
+    bad = "nb-open-b\x01"
+    _mutate(
+        synthetic_db,
+        ("UPDATE notebooks SET id = ? WHERE id = 'nb-open-b'", (bad,)),
+        ("UPDATE organizers SET notebookId = ? WHERE notebookId = 'nb-open-b'", (bad,)),
+        ("UPDATE lists SET id = ? WHERE id = 'notebooks_nb-open-b'", (f"notebooks_{bad}",)),
+        ("UPDATE notebooks SET notes = replace(notes, 'nb-open-b', ?)", (bad,)),
+    )
+    a = _access(synthetic_db, ())
+    assert bad not in a.notebooks
+    assert "n-org-only-open" not in a.visible_notes  # exclusive member: membership unknown
+    assert "n-lst-only-open" not in a.visible_notes
+    assert "n-dup-open" in a.visible_notes  # also in a valid public notebook
+    assert a.note_notebooks["n-dup-open"] == ("nb-open-a",)

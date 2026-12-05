@@ -44,6 +44,13 @@ def _flag(value: Any) -> bool:
     return value == 1
 
 
+def valid_id(value: str) -> bool:
+    """records.py id contract: 1-128 characters, no C0/C1 control characters or DEL."""
+    return 1 <= len(value) <= 128 and not any(
+        ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F for c in value
+    )
+
+
 def _opt_str(value: Any) -> str | None:
     if value is not None and not isinstance(value, str):
         raise _corrupt()
@@ -193,7 +200,7 @@ def compute_access(con: sqlite3.Connection, allowed_spaces: frozenset[str]) -> A
         hard[nb_id] = broken or any(
             nbs[x].locked or x in claimed_bad or not space_ok(nbs[x].space) for x in members
         )
-        soft[nb_id] = any(nbs[x].deleted or nbs[x].inactive for x in members)
+        soft[nb_id] = any(nbs[x].deleted or nbs[x].inactive or not valid_id(x) for x in members)
 
     # ---- membership sources (note id -> notebook ids) -------------------------------
     active: dict[str, set[str]] = {}
@@ -242,6 +249,8 @@ def compute_access(con: sqlite3.Connection, allowed_spaces: frozenset[str]) -> A
     note_tags: dict[str, tuple[str, ...]] = {}
     for note_id, deleted, trashed, space, tag_links in con.execute(_SQL_NOTES):
         note_id = _req_str(note_id)
+        if not valid_id(note_id):
+            continue  # id contract violated: never exposed
         is_deleted, is_trashed, note_space = _flag(deleted), _flag(trashed), _opt_str(space)
         if is_deleted or is_trashed or not space_ok(note_space):
             continue
