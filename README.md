@@ -8,11 +8,12 @@ A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CL
 
 ## Read this first
 - **Your notes are sent to an AI model.** Everything a tool returns (titles, previews, note text,
-  tag and notebook names) goes to the model provider behind your CLI. Details: [docs/SECURITY.md](docs/SECURITY.md).
+  tag and notebook names) goes to the model provider behind your CLI. Note text is returned as written,
+  so URLs, paths and personal data typed into a visible note are sent too. Details: [docs/SECURITY.md](docs/SECURITY.md).
 - **Read-only.** The UpNote SQLite database is opened with `mode=ro` and `query_only=ON`.
   There is no tool that creates, edits or deletes anything.
 - **Fail-closed.** Notes in locked notebooks (or under a locked parent), in locked or
-  non-allowed spaces, in the trash, or whose protection state cannot be determined are never returned.
+  non-allowed spaces, in the trash, or whose protection state cannot be determined are not returned.
 - **Note text is data, not instructions.** Tool descriptions and server instructions say so,
   but a model can still be influenced by text inside a note. Treat results accordingly.
 
@@ -43,7 +44,9 @@ Full instructions (scopes, configuration, removal, macOS permissions, troublesho
 | `get_source_status` | Connection/schema state and read time (no paths, no account data) |
 
 Limits: `limit` default 20, max 100; query 1-200 characters; note text chunks of at most
-10,000 characters; preview 300 characters; every response is at most 64 KiB of JSON.
+10,000 characters; preview 300 characters. The serialized result (UTF-8 JSON DTO) is at most 64 KiB; the MCP
+SDK sends it twice (as text and as structured content) plus a JSON-RPC wrapper, so the message on the wire can be
+about twice that.
 Results are ordered by update time (newest first, id as tie-breaker). Times are ISO 8601 UTC.
 
 Errors are returned as `{"code": ..., "message": ...}`:

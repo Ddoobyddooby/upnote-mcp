@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -14,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from tests.fixtures.html_samples import FORBIDDEN_IN_OUTPUT
 from tests.fixtures.synthetic_db import build_synthetic_db
 
 TIMEOUT_S = 30
@@ -25,9 +27,11 @@ class StdioSession:
     Keeps every raw stdout line and the complete stderr so tests can assert on the whole wire.
     """
 
-    def __init__(self, env: dict[str, str]) -> None:
+    def __init__(
+        self, env: dict[str, str], command: list[str] | None = None, *, handshake: bool = True
+    ) -> None:
         self.proc = subprocess.Popen(  # noqa: S603
-            [sys.executable, "-m", "upnote_mcp.server"],
+            command or [sys.executable, "-m", "upnote_mcp.server"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -37,20 +41,22 @@ class StdioSession:
         )
         self.stdout_lines: list[str] = []
         self.stderr = ""
+        self._closed = False
         self._out: queue.Queue[str | None] = queue.Queue()
         self._next_id = 0
         threading.Thread(target=self._pump_out, daemon=True).start()
         self._err_thread = threading.Thread(target=self._pump_err, daemon=True)
         self._err_thread.start()
-        self.rpc(
-            "initialize",
-            {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": {"name": "synthetic-e2e", "version": "0"},
-            },
-        )
-        self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        if handshake:
+            self.rpc(
+                "initialize",
+                {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "synthetic-e2e", "version": "0"},
+                },
+            )
+            self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
     def _pump_out(self) -> None:
         assert self.proc.stdout is not None
@@ -90,6 +96,9 @@ class StdioSession:
         return is_error, json.loads(body), text
 
     def close(self) -> str:
+        if self._closed:
+            return self.stderr
+        self._closed = True
         if self.proc.stdin:
             self.proc.stdin.close()
         try:
@@ -98,7 +107,19 @@ class StdioSession:
             self.proc.kill()
             self.proc.wait()
         self._err_thread.join(timeout=TIMEOUT_S)
+        # drain everything the server printed after the last response, up to EOF
+        while True:
+            line = self._out.get(timeout=TIMEOUT_S)
+            if line is None:
+                break
+            self.stdout_lines.append(line)
         return self.stderr
+
+    def assert_wire_is_json_rpc(self) -> None:
+        """Every stdout line (including those after the last response) must be JSON-RPC."""
+        for line in self.stdout_lines:
+            msg = json.loads(line)
+            assert isinstance(msg, dict) and msg.get("jsonrpc") == "2.0", "non JSON-RPC stdout"
 
     @property
     def wire(self) -> str:
@@ -113,9 +134,26 @@ def _env(db: Path, spaces: str | None) -> dict[str, str]:
     return env
 
 
+HTML_ONLY_MARKED_NOTE = "n-both-open"  # visible; plain text has no marker
+HTML_FALLBACK_NOTES = ("n-uncat", "n-empty-text")  # visible; NULL / empty text, html has markers
+
+
+def _inject_html_markers(path: Path) -> None:
+    """Put every HTML-only forbidden marker into the html column of visible notes only."""
+    blob = "".join(f"<a data-x='{m}'>{m}</a>" for m in FORBIDDEN_IN_OUTPUT)
+    con = sqlite3.connect(path)
+    con.execute("UPDATE notes SET html = html || ? WHERE id = ?", (blob, HTML_ONLY_MARKED_NOTE))
+    con.execute("UPDATE notes SET html = ?, text = NULL WHERE id = 'n-uncat'", (blob,))
+    con.execute("UPDATE notes SET html = ?, text = '' WHERE id = 'n-empty-text'", (blob,))
+    con.commit()
+    con.close()
+
+
 @pytest.fixture
 def e2e_db(tmp_path: Path) -> Path:
-    return build_synthetic_db(tmp_path / "e2e.sqlite3")
+    path = build_synthetic_db(tmp_path / "e2e.sqlite3")
+    _inject_html_markers(path)
+    return path
 
 
 @pytest.fixture

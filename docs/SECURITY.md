@@ -6,12 +6,22 @@ model provider** (Anthropic for Claude Code, OpenAI for Codex CLI, or whatever y
 note titles, previews, text, tag and notebook names, and counts returned by any tool. Only register this server if
 you accept that for the notes it can expose. Check your provider's data-retention terms.
 
-## What is never returned
-- Notes in locked notebooks, or under a locked parent notebook; notes in locked, deleted or non-allowed spaces.
-- Deleted and trashed notes; tags/notebooks reachable only through protected notes.
-- Anything whose protection state cannot be determined (fail-closed). Corrupt membership data blocks the
-  whole source with a sanitized error rather than guessing.
-- HTML source, attachment files and download URLs, file paths, account identifiers.
+## What is returned: the note text, as written
+For every visible note the server returns the **plain text of the note as stored**, unchanged. Anything the
+note's author typed is therefore sent on to the model: URLs, file paths, e-mail addresses, names, phone
+numbers, passwords or tokens pasted into a note, and instructions. The server does not redact, filter or
+interpret note text. If a note contains sensitive data, protect it with an UpNote lock (or keep it in a
+non-allowed space) before registering this server.
+
+## What the server does not expose by design
+- Notes in locked notebooks, or under a locked parent notebook; notes in locked, deleted or non-allowed spaces;
+  deleted and trashed notes; tags/notebooks reachable only through protected notes.
+- Notes whose protection state cannot be determined (fail-closed). Corrupt membership data blocks the whole
+  source with a sanitized error rather than guessing.
+- Data the server reads from other columns but never adds to a response: the database file path, attachment
+  download URLs and file names, HTML attribute values (link `href`, image `src`, internal ids embedded in markup),
+  and account identifiers. (A URL that the user typed into the note text is part of the text and is returned.)
+- Error messages and logs do not include file paths, note ids or note content.
 A protected note id and a missing id give the same `not_found` response.
 
 ## Read-only
@@ -25,8 +35,8 @@ hidden in a note. Keep tool approvals on for other tools (shell, file edits) whe
 (for example web clippings).
 
 ## Logs
-stdout carries only the MCP protocol. stderr logs contain no note content, ids or paths. Errors are fixed,
-sanitized messages.
+stdout carries only the MCP protocol. The server writes no note content, ids or paths to stderr, and error
+messages are fixed, sanitized strings. (Your CLI may keep its own transcript of tool results.)
 
 ## Not verified
 Real-database behaviour of macOS permission prompts; Windows/Linux; behaviour with space or lock semantics beyond
