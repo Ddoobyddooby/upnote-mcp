@@ -22,13 +22,14 @@
   - codex-main: 보안·fixture·의존성 위험 확인.
   - 진행(2026-12-04, feat/T-01-bootstrap): 위 확인 명령 전부 통과(3.12/3.13/3.14 pytest), server.py는 Tool 없는 스켈레톤(T-04에서 claude-2 소유로 이관), 합성 fixture 스키마는 잠정이며 T-02에서 실제 스키마(DDL만)와 정렬. codex-main 독립 리뷰(재리뷰 2) 통과로 완료(.codex-out/T-01-review.md).
 
-- [ ] **T-02** claude-main 조정, claude-1/2 POC, codex-main 테스트 전략 — 데이터 구조와 접근 정책 검증.
+- [x] **T-02** claude-main 조정, claude-1/2 POC, codex-main 테스트 전략 — 데이터 구조와 접근 정책 검증.
   - 선행: T-01. 산출물: PLAN 검증 메모, 합성 fixture 및 테스트 설계, .codex-out/T-02-test-plan.md.
   - 사용자 준비: 앱에서 테스트용 잠금 노트북(하위 노트북 포함)·스페이스·다중 노트북 메모를 생성(T-02 착수 시 요청).
   - 확인: notes.html 구조(제목·목록·체크박스·표·이미지·내부 링크)와 notes.text의 줄바꿈/목록 보존 여부(Markdown 변환 가능성), JSON 요소 타입/매핑, organizers·notebookLinks·parent 관계, 미분류·다중 연결·고아 레코드, 잠금 노트북 및 상위 계층, 스페이스/locked·혼합 소속, NULL 상태, SQLite mode=ro/WAL/TCC, UI 대조 및 최신성.
   - 완료: 확인된 관계와 미확인 범위 명시, fail-closed 정책 및 쿼리 계약 확정. 보호 데이터에 대한 실제 의미가 불확실하면 실제 DB 콘텐츠 출시 보류. 사용자 실제 DB는 승인된 로컬 조회만, 합성 fixture로 자동 테스트.
   - QA 이유: 접근 정책 오류가 모든 Tool에서 정보 유출이나 누락을 일으킬 수 있음.
   - 진행(2026-12-05): 사용자 T02 더미 데이터로 앱 대조 완료. 현행 소속 근거 lists('notebooks_' 행) 발견, 소속 = lists ∪ organizers ∪ notebooks.notes(사용자 합집합 결정), 잠금 하위 전파·해제·휴지통·제거 관측을 PLAN 3절에 기록. claude-1 fixture(feat/T-02-fixture), claude-2 html/text 조사·샘플(feat/T-02-html-survey), codex-main 테스트 전략(.codex-out/T-02-test-plan.md, 갱신 1). 미확인: lists.deleted=1 의미, 접힌 섹션 text 포함, 앱 실행 중 WAL 경쟁·TCC 실측.
+  - 완료(2026-12-05): codex-main 독립 리뷰 지적 4건 수정 후 재리뷰 1 통과(.codex-out/T-02-review.md). 계약은 PLAN 3절·SPEC F-07/결정 표. T-03/T-04 이월 미확인: lists.deleted=1 실제 의미, 접힌 섹션 본문의 text 포함, 앱 실행 중 WAL 경쟁·macOS TCC 실측, 본문 분할 단위(코드포인트/grapheme), text 첫 줄 제목 중복 처리, UPNOTE_MCP_SPACES 형식.
   - fixture 보강(T-01 리뷰 #4): 실제 키·JSON 형태 확인 후 workspaces와 연결된 잠금/비잠금/미확인 스페이스, organizers↔notebookLinks 불일치·고아, 잘못된 JSON/요소 타입, NULL 보호 상태, 삭제 노트북·태그에 연결된 메모를 독립 사례로 구성. T-03에서 노출/비노출을 구분 검증 가능해야 함.
 
 ## 3. 구현
