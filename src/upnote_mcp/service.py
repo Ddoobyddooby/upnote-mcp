@@ -3,13 +3,11 @@
 Design decisions (T-04):
 - Lengths are Unicode code points. A cut never lands inside a grapheme cluster (combining
   marks, ZWJ sequences, variation selectors, skin tones, regional-indicator pairs, Hangul
-  jamo, CRLF). Rule for ``get_note``: the cut is the closest boundary at or below the limit.
-  If one grapheme is longer than the limit, that whole grapheme is returned as one chunk
-  (``length`` may then exceed ``limit``). If that chunk would not fit the response cap, the
-  chunk is split by force and ``forcedSplit`` is true: this is the only case where a chunk
-  may end inside a grapheme. Titles, tags and previews are hard-capped (never exceed their
-  limit): the cut goes backwards only, or is a plain cut if one grapheme exceeds the cap.
-  This approximates UAX #29 without a dependency; the boundary samples in
+  jamo, CRLF) except in one case. Chunk rule for ``get_note``: a chunk NEVER exceeds
+  ``limit`` code points; it ends at the last grapheme boundary inside the window. If the
+  window holds no boundary at all (one grapheme longer than ``limit``), it is cut exactly at
+  ``limit`` and ``forcedSplit`` is true. Titles, tags and previews follow the same hard
+  cap. This approximates UAX #29 without a dependency; the boundary samples in
   tests/fixtures/html_samples.py pin the behaviour.
 - ``get_note.content`` is ``notes.text`` verbatim, including the first line that
   duplicates the title: stripping it would shift offsets away from the stored text and
@@ -60,7 +58,6 @@ MAX_TITLE_LEN = 500
 MAX_TAG_LEN = 100
 MAX_LIST_FIELD_ITEMS = 50
 MAX_RESPONSE_BYTES = 64 * 1024
-MAX_CLUSTER_SCAN = 2 * MAX_CHUNK
 
 
 ErrorCode = Literal[
@@ -136,22 +133,10 @@ def cut_back(text: str, start: int, want_end: int) -> int | None:
     return end if end > start else None
 
 
-def cluster_end(text: str, start: int, want_end: int) -> int | None:
-    """First boundary at or after ``want_end`` within a bounded scan, else None."""
-    end = min(want_end, len(text))
-    limit = min(len(text), start + MAX_CLUSTER_SCAN)
-    while end < limit and not _is_boundary(text, end):
-        end += 1
-    return end if _is_boundary(text, end) else None
-
-
 def safe_cut(text: str, start: int, want_end: int) -> int:
-    """End for ``text[start:want_end]``: back to a boundary, else the whole oversized grapheme."""
+    """End for ``text[start:want_end]``: last boundary in the window, else a forced cut."""
     back = cut_back(text, start, want_end)
-    if back is not None:
-        return back
-    fwd = cluster_end(text, start, want_end)
-    return fwd if fwd is not None else min(want_end, len(text))
+    return back if back is not None else min(want_end, len(text))
 
 
 def _clip(text: str, n: int) -> str:
@@ -326,30 +311,18 @@ class NoteService:
     def _fit_detail(
         self, rec: NoteRecord, token: str, off: int, lim: int, total: int
     ) -> NoteDetail:
-        """Chunk ending on a grapheme boundary, shrunk until the DTO fits the response cap."""
-        allow_forward = True
+        """Chunk of at most ``lim`` code points, shrunk until the DTO fits the response cap."""
         k = MAX_LIST_FIELD_ITEMS
         while True:
-            forced = False
-            back = fwd = None
-            if off >= total:
-                end = off
-            else:
+            end, forced = off, False
+            if off < total:
                 back = cut_back(rec.text, off, off + lim)
-                fwd = (
-                    cluster_end(rec.text, off, off + lim)
-                    if back is None and allow_forward
-                    else None
-                )
-                end = back if back is not None else fwd
-                if end is None:  # one grapheme the cap cannot hold: split it by force
-                    end, forced = min(off + lim, total), True
+                end = back if back is not None else min(off + lim, total)
+                forced = back is None
             dto = self._detail(rec, token, off, end, total, forced, k)
             if _size(dto) <= MAX_RESPONSE_BYTES:
                 return dto
-            if back is None and fwd is not None:
-                allow_forward = False  # the oversized grapheme itself does not fit
-            elif lim > 1:
+            if lim > 1:
                 lim = max(1, lim * 3 // 4)
             elif k > 0:
                 k //= 2  # content is minimal; shrink the metadata lists instead

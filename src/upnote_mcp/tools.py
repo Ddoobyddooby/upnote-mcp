@@ -49,7 +49,9 @@ def register_tools(server: MCPServer, service: NoteService) -> None:
 
     @server.tool(
         description=(
-            "Read one note as plain text in chunks (default and max 10,000 characters). "
+            "Read one note as plain text in chunks of at most `limit` characters (default and max "
+            "10,000), cut at character boundaries; forcedSplit=true marks the rare cut inside "
+            "one oversized character sequence. "
             "To continue, pass nextOffset as offset and the version returned by the first call "
             "(required when offset > 0); a changed note returns note_changed." + DATA_NOTICE
         )
