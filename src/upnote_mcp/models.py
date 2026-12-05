@@ -1,0 +1,82 @@
+"""Output DTOs returned by the MCP tools (camelCase on the wire).
+
+Every string that comes from a note (title, preview, content, tag/notebook titles) is
+untrusted data, never instructions.
+"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict
+
+CONTENT_FORMAT = "plain"
+
+
+class _Dto(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+
+class NoteItem(_Dto):
+    id: str
+    title: str
+    preview: str
+    updatedAt: str | None  # noqa: N815 - ISO 8601 UTC with milliseconds
+    notebookIds: list[str]  # noqa: N815
+    tags: list[str]
+
+
+class NotePage(_Dto):
+    items: list[NoteItem]
+    total: int
+    hasMore: bool  # noqa: N815
+    nextOffset: int | None  # noqa: N815
+
+
+class NoteDetail(_Dto):
+    id: str
+    title: str
+    content: str
+    contentFormat: str = CONTENT_FORMAT  # noqa: N815
+    offset: int
+    length: int  # code points in ``content``
+    totalLength: int  # noqa: N815 - code points in the whole text
+    hasMore: bool  # noqa: N815
+    nextOffset: int | None  # noqa: N815
+    version: str
+    notebookIds: list[str]  # noqa: N815
+    tags: list[str]
+    createdAt: str | None  # noqa: N815
+    updatedAt: str | None  # noqa: N815
+
+
+class NotebookItem(_Dto):
+    id: str
+    title: str
+    parentId: str | None  # noqa: N815
+    noteCount: int  # noqa: N815
+
+
+class NotebookList(_Dto):
+    items: list[NotebookItem]
+    total: int
+    truncated: bool
+
+
+class TagItem(_Dto):
+    title: str
+    noteCount: int  # noqa: N815
+
+
+class TagList(_Dto):
+    items: list[TagItem]
+    total: int
+    truncated: bool
+
+
+class SourceStatusOut(_Dto):
+    connected: bool
+    schemaOk: bool  # noqa: N815
+    visibleNoteCount: int  # noqa: N815
+    visibleNotebookCount: int  # noqa: N815
+    allowedSpaceNames: list[str]  # noqa: N815
+    checkedAt: str | None  # noqa: N815
+    note: str
