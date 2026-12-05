@@ -110,6 +110,9 @@ jobs:
               r"src/upnote_mcp/py\.typed",
           ]
           SDIST_DIRS = {"", "src", "src/upnote_mcp"}
+          def unsafe(name):
+              parts = name.split("/")
+              return name.startswith("/") or ".." in parts or "\\" in name or "\x00" in name
           def unexpected(names, allowed):
               return [n for n in names if not any(re.fullmatch(p, n) for p in allowed)]
           WHEEL_DIRS = {
@@ -118,23 +121,32 @@ jobs:
               f"upnote_mcp-{version}.dist-info/licenses/",
           }
           with zipfile.ZipFile(wheels[0]) as zf:
-              files = [n for n in zf.namelist() if n not in WHEEL_DIRS]
-              bad = unexpected(files, WHEEL_ALLOWED)
-          if bad:
-              sys.exit(f"wheel holds {len(bad)} file(s) outside the allow-list")
-          prefix = f"upnote_mcp-{version}"
+              names = zf.namelist()
+          files = [n for n in names if n not in WHEEL_DIRS]
+          if any(unsafe(n) for n in names) or unexpected(files, WHEEL_ALLOWED):
+              sys.exit("wheel holds file(s) outside the allow-list")
+          # sdist: exactly one top-level directory; nothing outside it, no links, no escapes
+          root = f"upnote_mcp-{version}"
           bad = []
           with tarfile.open(sdists[0]) as tf:
               for m in tf.getmembers():
-                  rel = m.name.removeprefix(prefix).removeprefix("/")
-                  if not m.name.startswith(prefix):
-                      bad.append(m.name)
-                  elif m.isdir():
-                      bad += [] if rel in SDIST_DIRS else [m.name]
-                  elif not m.isfile() or unexpected([rel], SDIST_ALLOWED):
-                      bad.append(m.name)
+                  name = m.name
+                  if unsafe(name) or m.issym() or m.islnk() or not (m.isfile() or m.isdir()):
+                      bad.append(name)
+                  elif name.rstrip("/") == root:
+                      if not m.isdir():
+                          bad.append(name)
+                  elif not name.startswith(root + "/"):
+                      bad.append(name)  # outside the single top-level directory
+                  else:
+                      rel = name[len(root) + 1 :].rstrip("/")
+                      if m.isdir():
+                          if rel not in SDIST_DIRS:
+                              bad.append(name)
+                      elif unexpected([rel], SDIST_ALLOWED):
+                          bad.append(name)
           if bad:
-              sys.exit(f"sdist holds {len(bad)} file(s) outside the allow-list")
+              sys.exit(f"sdist holds {len(bad)} member(s) outside the allow-list")
           print("distributions match the exact allow-list")
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
