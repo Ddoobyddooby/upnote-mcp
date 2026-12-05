@@ -41,6 +41,7 @@ class NoteDetail(_Dto):
     totalLength: int  # noqa: N815 - code points in the whole text
     hasMore: bool  # noqa: N815
     nextOffset: int | None  # noqa: N815
+    forcedSplit: bool = False  # noqa: N815 - chunk ends inside an oversized grapheme
     version: str
     notebookIds: list[str]  # noqa: N815
     tags: list[str]

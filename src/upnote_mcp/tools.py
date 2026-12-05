@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import StrictInt, StrictStr
 
 from upnote_mcp.models import (
     NotebookList,
@@ -39,19 +40,25 @@ def register_tools(server: MCPServer, service: NoteService) -> None:
         )
     )
     def search_notes(
-        query: str, notebook_id: str | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0
+        query: StrictStr,
+        notebook_id: StrictStr | None = None,
+        limit: StrictInt = DEFAULT_LIMIT,
+        offset: StrictInt = 0,
     ) -> NotePage:
         return _run(lambda: service.search_notes(query, notebook_id, limit, offset))
 
     @server.tool(
         description=(
             "Read one note as plain text in chunks (default and max 10,000 characters). "
-            "Pass nextOffset and the returned version to continue; a changed note returns "
-            "note_changed." + DATA_NOTICE
+            "To continue, pass nextOffset as offset and the version returned by the first call "
+            "(required when offset > 0); a changed note returns note_changed." + DATA_NOTICE
         )
     )
     def get_note(
-        note_id: str, offset: int = 0, limit: int = DEFAULT_CHUNK, version: str | None = None
+        note_id: StrictStr,
+        offset: StrictInt = 0,
+        limit: StrictInt = DEFAULT_CHUNK,
+        version: StrictStr | None = None,
     ) -> NoteDetail:
         return _run(lambda: service.get_note(note_id, offset, limit, version))
 
@@ -62,7 +69,9 @@ def register_tools(server: MCPServer, service: NoteService) -> None:
         )
     )
     def list_notes(
-        notebook_id: str | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0
+        notebook_id: StrictStr | None = None,
+        limit: StrictInt = DEFAULT_LIMIT,
+        offset: StrictInt = 0,
     ) -> NotePage:
         return _run(lambda: service.list_notes(notebook_id, limit, offset))
 

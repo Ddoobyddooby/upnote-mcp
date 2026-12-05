@@ -1,18 +1,25 @@
 """Service layer: input validation, DTO mapping, chunking and size limits (F-01..F-06).
 
 Design decisions (T-04):
-- Lengths are Unicode code points, but a cut never lands inside a grapheme cluster
-  (combining marks, ZWJ sequences, variation selectors, skin tones, regional-indicator
-  pairs, Hangul jamo). ``safe_cut`` moves the cut backwards (forwards only if a single
-  cluster is longer than the whole window). This approximates UAX #29 without a
-  dependency; the boundary samples in tests/fixtures/html_samples.py pin the behaviour.
+- Lengths are Unicode code points. A cut never lands inside a grapheme cluster (combining
+  marks, ZWJ sequences, variation selectors, skin tones, regional-indicator pairs, Hangul
+  jamo, CRLF). Rule for ``get_note``: the cut is the closest boundary at or below the limit.
+  If one grapheme is longer than the limit, that whole grapheme is returned as one chunk
+  (``length`` may then exceed ``limit``). If that chunk would not fit the response cap, the
+  chunk is split by force and ``forcedSplit`` is true: this is the only case where a chunk
+  may end inside a grapheme. Titles, tags and previews are hard-capped (never exceed their
+  limit): the cut goes backwards only, or is a plain cut if one grapheme exceeds the cap.
+  This approximates UAX #29 without a dependency; the boundary samples in
+  tests/fixtures/html_samples.py pin the behaviour.
 - ``get_note.content`` is ``notes.text`` verbatim, including the first line that
   duplicates the title: stripping it would shift offsets away from the stored text and
   make "continue reading" depend on a heuristic. ``preview`` drops the duplicate line.
 - ``preview`` is built from ``text`` (never ``summary``: it is not a text prefix).
-- Serialized DTOs are capped at ``MAX_RESPONSE_BYTES`` (UTF-8 JSON). The MCP SDK sends the
+- Serialized DTOs never exceed ``MAX_RESPONSE_BYTES`` (UTF-8 JSON). The MCP SDK sends the
   same payload as text and as structuredContent, so the wire size is about twice that.
-  When a page is too big, items are dropped from the end and ``hasMore`` is set.
+  When a page is too big, items are dropped from the end and ``hasMore`` is set; the first
+  item shrinks its tag/notebook lists before giving up with ``response_too_large``.
+- ``get_note`` with ``offset > 0`` requires the ``version`` token of the first call.
 - Protected and missing ids give the same ``not_found`` error.
 - ``SourceError`` messages are never echoed; a fixed message per code is used instead.
 """
@@ -21,7 +28,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import re
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -51,13 +57,15 @@ PREVIEW_LEN = 300
 DEFAULT_CHUNK = 10_000
 MAX_CHUNK = 10_000
 MAX_TITLE_LEN = 500
+MAX_TAG_LEN = 100
 MAX_LIST_FIELD_ITEMS = 50
 MAX_RESPONSE_BYTES = 64 * 1024
+MAX_CLUSTER_SCAN = 2 * MAX_CHUNK
 
-_ID_RE = re.compile(rf"[A-Za-z0-9_.:\-]{{1,{MAX_ID_LEN}}}")
 
 ErrorCode = Literal[
     "invalid_argument",
+    "response_too_large",
     "not_found",
     "note_changed",
     "internal",
@@ -106,7 +114,7 @@ def _is_boundary(text: str, i: int) -> bool:
     if i <= 0 or i >= len(text):
         return True
     prev, cur = text[i - 1], text[i]
-    if _is_extender(cur) or prev == "‍":
+    if _is_extender(cur) or prev == "\u200d" or (prev == "\r" and cur == "\n"):
         return False
     if 0x1100 <= ord(prev) <= 0x115F and 0x1100 <= ord(cur) <= 0x115F:  # L + L jamo
         return False
@@ -120,23 +128,38 @@ def _is_boundary(text: str, i: int) -> bool:
     return True
 
 
-def safe_cut(text: str, start: int, want_end: int) -> int:
-    """End index for ``text[start:want_end]`` that is not inside a grapheme cluster."""
-    want_end = min(want_end, len(text))
-    end = want_end
+def cut_back(text: str, start: int, want_end: int) -> int | None:
+    """Closest grapheme boundary in ``(start, want_end]``, or None if one grapheme fills it."""
+    end = min(want_end, len(text))
     while end > start and not _is_boundary(text, end):
         end -= 1
-    if end > start:
-        return end
-    end = want_end  # one cluster wider than the window: extend, but bounded
-    limit = min(len(text), start + 2 * max(want_end - start, 1) + 64)
+    return end if end > start else None
+
+
+def cluster_end(text: str, start: int, want_end: int) -> int | None:
+    """First boundary at or after ``want_end`` within a bounded scan, else None."""
+    end = min(want_end, len(text))
+    limit = min(len(text), start + MAX_CLUSTER_SCAN)
     while end < limit and not _is_boundary(text, end):
         end += 1
-    return end
+    return end if _is_boundary(text, end) else None
+
+
+def safe_cut(text: str, start: int, want_end: int) -> int:
+    """End for ``text[start:want_end]``: back to a boundary, else the whole oversized grapheme."""
+    back = cut_back(text, start, want_end)
+    if back is not None:
+        return back
+    fwd = cluster_end(text, start, want_end)
+    return fwd if fwd is not None else min(want_end, len(text))
 
 
 def _clip(text: str, n: int) -> str:
-    return text[: safe_cut(text, 0, n)] if len(text) > n else text
+    """Hard cap: at most ``n`` code points, on a boundary when possible."""
+    if len(text) <= n:
+        return text
+    end = cut_back(text, 0, n)
+    return text[: end if end is not None else n]
 
 
 def iso_utc(ms: float | None) -> str | None:
@@ -174,10 +197,14 @@ def _int(name: str, value: object, lo: int, hi: int) -> int:
 
 
 def _check_id(name: str, value: object) -> str:
-    if not isinstance(value, str) or not _ID_RE.fullmatch(value):
+    if (
+        not isinstance(value, str)
+        or not 1 <= len(value) <= MAX_ID_LEN
+        or any(unicodedata.category(ch) == "Cc" for ch in value)
+    ):
         raise ServiceError(
             "invalid_argument",
-            f"{name} must be 1-{MAX_ID_LEN} characters of letters, digits, '_', '-', '.', ':'.",
+            f"{name} must be 1-{MAX_ID_LEN} characters without control characters.",
         )
     return value
 
@@ -253,6 +280,11 @@ class NoteService:
         lim = _int("limit", limit, 1, MAX_CHUNK)
         if version is not None and (not isinstance(version, str) or len(version) > 128):
             raise ServiceError("invalid_argument", "version must be the token from a prior call.")
+        if off > 0 and version is None:
+            raise ServiceError(
+                "invalid_argument",
+                "version is required when offset > 0: pass the version returned by the first call.",
+            )
         with self._snap() as snap:  # fresh snapshot: visibility is re-checked on every call
             rec = snap.get_note(nid)
         if rec is None:
@@ -268,49 +300,88 @@ class NoteService:
             raise ServiceError("invalid_argument", "offset is beyond the end of the note.")
         return self._fit_detail(rec, token, off, lim, total)
 
+    @staticmethod
+    def _detail(
+        rec: NoteRecord, token: str, off: int, end: int, total: int, forced: bool, k: int
+    ) -> NoteDetail:
+        content = rec.text[off:end]
+        more = end < total
+        return NoteDetail(
+            id=rec.id,
+            title=_clip(rec.title, MAX_TITLE_LEN),
+            content=content,
+            offset=off,
+            length=len(content),
+            totalLength=total,
+            hasMore=more,
+            nextOffset=end if more else None,
+            forcedSplit=forced,
+            version=token,
+            notebookIds=list(rec.notebook_ids[:k]),
+            tags=[_clip(t, MAX_TAG_LEN) for t in rec.tag_titles[:k]],
+            createdAt=iso_utc(rec.created_at_ms),
+            updatedAt=iso_utc(rec.updated_at_ms),
+        )
+
     def _fit_detail(
         self, rec: NoteRecord, token: str, off: int, lim: int, total: int
     ) -> NoteDetail:
+        """Chunk ending on a grapheme boundary, shrunk until the DTO fits the response cap."""
+        allow_forward = True
+        k = MAX_LIST_FIELD_ITEMS
         while True:
-            end = safe_cut(rec.text, off, off + lim) if off < total else off
-            content = rec.text[off:end]
-            more = end < total
-            dto = NoteDetail(
-                id=rec.id,
-                title=_clip(rec.title, MAX_TITLE_LEN),
-                content=content,
-                offset=off,
-                length=len(content),
-                totalLength=total,
-                hasMore=more,
-                nextOffset=end if more else None,
-                version=token,
-                notebookIds=list(rec.notebook_ids[:MAX_LIST_FIELD_ITEMS]),
-                tags=[_clip(t, 100) for t in rec.tag_titles[:MAX_LIST_FIELD_ITEMS]],
-                createdAt=iso_utc(rec.created_at_ms),
-                updatedAt=iso_utc(rec.updated_at_ms),
-            )
-            if _size(dto) <= MAX_RESPONSE_BYTES or lim <= 1:
+            forced = False
+            back = fwd = None
+            if off >= total:
+                end = off
+            else:
+                back = cut_back(rec.text, off, off + lim)
+                fwd = (
+                    cluster_end(rec.text, off, off + lim)
+                    if back is None and allow_forward
+                    else None
+                )
+                end = back if back is not None else fwd
+                if end is None:  # one grapheme the cap cannot hold: split it by force
+                    end, forced = min(off + lim, total), True
+            dto = self._detail(rec, token, off, end, total, forced, k)
+            if _size(dto) <= MAX_RESPONSE_BYTES:
                 return dto
-            lim = max(1, lim * 3 // 4)
+            if back is None and fwd is not None:
+                allow_forward = False  # the oversized grapheme itself does not fit
+            elif lim > 1:
+                lim = max(1, lim * 3 // 4)
+            elif k > 0:
+                k //= 2  # content is minimal; shrink the metadata lists instead
+            else:
+                raise ServiceError("response_too_large", "The response is too large to return.")
 
     def _note_page(
         self, items: tuple[NoteRecord, ...], total: int, has_more: bool, off: int
     ) -> NotePage:
-        dtos = [self._item(r) for r in items]
-        kept, trimmed = _fit_items(dtos, lambda xs: _size(_page(xs, total, True, off + len(xs))))
+        k = MAX_LIST_FIELD_ITEMS
+        while True:
+            dtos = [self._item(r, k) for r in items]
+            kept, trimmed = _fit_items(
+                dtos, lambda xs: _size(_page(xs, total, True, off + len(xs)))
+            )
+            if kept or not dtos:
+                break
+            if k == 0:
+                raise ServiceError("response_too_large", "The response is too large to return.")
+            k //= 2  # first item alone is too big: shrink its tag/notebook lists
         more = has_more or trimmed
         return _page(kept, total, more, off + len(kept) if more else None)
 
     @staticmethod
-    def _item(r: NoteRecord) -> NoteItem:
+    def _item(r: NoteRecord, k: int = MAX_LIST_FIELD_ITEMS) -> NoteItem:
         return NoteItem(
             id=r.id,
             title=_clip(r.title, MAX_TITLE_LEN),
             preview=make_preview(r.title, r.text),
             updatedAt=iso_utc(r.updated_at_ms),
-            notebookIds=list(r.notebook_ids[:MAX_LIST_FIELD_ITEMS]),
-            tags=[_clip(t, 100) for t in r.tag_titles[:MAX_LIST_FIELD_ITEMS]],
+            notebookIds=list(r.notebook_ids[:k]),
+            tags=[_clip(t, MAX_TAG_LEN) for t in r.tag_titles[:k]],
         )
 
     # -- notebooks / tags / status ------------------------------------------------
@@ -330,15 +401,17 @@ class NoteService:
         kept, trimmed = _fit_items(
             dtos, lambda xs: _size(NotebookList(items=xs, total=len(dtos), truncated=True))
         )
+        _require_some(dtos, kept)
         return NotebookList(items=kept, total=len(dtos), truncated=trimmed)
 
     def list_tags(self) -> TagList:
         with self._snap() as snap:
             recs = list(snap.list_tags())
-        dtos = [TagItem(title=_clip(r.title, 100), noteCount=r.note_count) for r in recs]
+        dtos = [TagItem(title=_clip(r.title, MAX_TAG_LEN), noteCount=r.note_count) for r in recs]
         kept, trimmed = _fit_items(
             dtos, lambda xs: _size(TagList(items=xs, total=len(dtos), truncated=True))
         )
+        _require_some(dtos, kept)
         return TagList(items=kept, total=len(dtos), truncated=trimmed)
 
     def get_source_status(self) -> SourceStatusOut:
@@ -350,7 +423,7 @@ class NoteService:
             visibleNoteCount=st.visible_note_count,
             visibleNotebookCount=st.visible_notebook_count,
             allowedSpaceNames=[
-                _clip(n, 100) for n in st.allowed_space_names[:MAX_LIST_FIELD_ITEMS]
+                _clip(n, MAX_TAG_LEN) for n in st.allowed_space_names[:MAX_LIST_FIELD_ITEMS]
             ],
             checkedAt=iso_utc(st.checked_at_ms),
             note="Reflects the local database at read time; cloud sync is not guaranteed complete.",
@@ -370,12 +443,16 @@ def _page(items: list[NoteItem], total: int, more: bool, next_offset: int | None
     )
 
 
+def _require_some(all_items: list, kept: list) -> None:
+    if all_items and not kept:
+        raise ServiceError("response_too_large", "The response is too large to return.")
+
+
 def _fit_items[T](items: list[T], size_of: Callable[[list[T]], int]) -> tuple[list[T], bool]:
-    """Longest prefix whose serialized size stays within the cap (at least one item)."""
+    """Longest prefix whose serialized size fits the cap; empty if even one item does not."""
     if size_of(items) <= MAX_RESPONSE_BYTES:
         return items, False
-    lo, hi = 1, len(items) - 1  # largest n in [1, len-1] that fits; falls back to 1
-    best = 1
+    lo, hi, best = 1, len(items) - 1, 0
     while lo <= hi:
         mid = (lo + hi) // 2
         if size_of(items[:mid]) <= MAX_RESPONSE_BYTES:
