@@ -247,3 +247,19 @@ def test_reading_does_not_change_the_database(synthetic_db: Path) -> None:
         snap.list_tags()
         snap.list_notebooks()
     assert dump() == before
+
+
+def test_open_default_source_reads_env_lazily(
+    synthetic_db: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from upnote_mcp.repository import open_default_source
+
+    monkeypatch.setenv("UPNOTE_MCP_DB_PATH", str(tmp_path / "missing.sqlite3"))
+    source = open_default_source()  # no I/O, no error yet
+    with pytest.raises(SourceError) as err, source.snapshot():
+        pass
+    assert err.value.code == "source_missing"
+    monkeypatch.setenv("UPNOTE_MCP_DB_PATH", str(synthetic_db))
+    with open_default_source().snapshot() as snap:
+        assert snap.get_note("n-both-open") is not None
+        assert snap.get_note("n-ws-open") is None  # no UPNOTE_MCP_SPACES

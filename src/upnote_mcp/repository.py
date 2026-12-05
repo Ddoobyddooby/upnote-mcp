@@ -12,12 +12,13 @@ import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 
-from upnote_mcp.config import Settings
+from upnote_mcp.config import Settings, load_settings
 from upnote_mcp.db import DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_RETRIES, read_snapshot
 from upnote_mcp.policy import Access, compute_access
 from upnote_mcp.records import (
     NotebookRecord,
     NoteRecord,
+    NoteSource,
     Page,
     Snapshot,
     SourceStatus,
@@ -154,3 +155,12 @@ class UpNoteSource:
         ) as con:
             access = compute_access(con, self._settings.allowed_spaces)
             yield _UpNoteSnapshot(con, access, self._settings)
+
+
+def open_default_source() -> NoteSource:
+    """Source from the environment (``UPNOTE_MCP_DB_PATH``/``UPNOTE_MCP_SPACES``).
+
+    Never touches the file here: missing/denied/unsupported files surface as ``SourceError``
+    from ``snapshot()``.
+    """
+    return UpNoteSource(load_settings())
