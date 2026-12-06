@@ -70,13 +70,14 @@
   - 완료(2026-12-05): 사용자 위험 수용 및 R-01 승인. main에 T-01~T-05·Q-01 반영, CI 통과. 사용자 확인 방법: docs/INSTALL.md 등록 후 검색·상세·노트북 목록 대조. 미검증 항목은 Q-01 완료 메모 참조. 공개 배포는 사용자가 다음 단계로 요청(별도 계획·승인).
 
 ## 4.1 공개 배포 (사용자 승인 2026-12-05)
-- [ ] **D-01** claude-main 조정, claude-1/2 구현, codex-main 독립 리뷰 — v0.1.0 GitHub Release + PyPI(Trusted Publishing).
+- [x] **D-01** claude-main 조정, claude-1/2 구현, codex-main 독립 리뷰 — v0.1.0 GitHub Release + PyPI(Trusted Publishing).
   - 범위: 사용자 결정 = GitHub Release + PyPI, PyPI 인증은 GitHub Actions OIDC Trusted Publishing(토큰 미보관). MCP Registry는 후속.
   - claude-1: .github/workflows/release.yml(태그 v* → 검증 → 빌드 → PyPI 게시, id-token: write는 publish job에만, environment pypi, action SHA 고정), tests/test_packaging.py 메타데이터·배포물 검사 보강.
   - claude-2: pyproject.toml 메타데이터(readme, urls, classifiers, keywords, 저자 이름만), README 설치를 uvx/pip 기준으로 갱신(게시 전에는 '게시 후' 표기), CHANGELOG.md.
   - 사용자: PyPI에서 pending publisher 등록(프로젝트 upnote-mcp, 저장소 Ddoobyddooby/upnote-mcp, workflow release.yml, environment pypi). claude-main이 안내.
   - claude-main: GitHub environment pypi 생성, 태그 v0.1.0 push·Release 생성은 직전 사용자 확인 후. 게시 후 깨끗한 환경에서 uvx 설치·stdio 동작 확인.
   - 완료: codex-main 리뷰 통과, PyPI 게시·설치 검증, Release 노트(미확인 범위·데이터 전달 고지 포함).
+  - 완료(2026-12-06): 태그 v0.1.0 → release.yml 검증·빌드 성공, 사용자 승인 후 PyPI 게시(wheel·sdist). GitHub Release v0.1.0(pre-release, CHANGELOG 기반 미확인 범위·데이터 전달 고지). PyPI에서 캐시 없이 `uvx upnote-mcp==0.1.0` 설치 후 합성 DB로 stdio 확인(Tool 6개, get_source_status·list_notes 정상). 미검증: uvx 등록 상태의 실제 CLI 호출, MCP Registry(후속).
 
 ## 5. 후속 범위(미승인)
 - v0.2 후보: URL Scheme 기반 메모 열기/생성, 노트북 열기/생성, 사용자 승인/중복 생성 방지 및 실제 결과 검증.
