@@ -1,12 +1,10 @@
 """Date-filter end-to-end over a REAL stdio subprocess and a synthetic DB (I-01, AC-09).
 
-The server runs with a fixed ``TZ`` so "local time" is deterministic. Needs the repository
-side of I-01 (``note_filter``); until that is merged the module is skipped, not failed.
+The server runs with a fixed ``TZ`` so "local time" is deterministic.
 """
 
 from __future__ import annotations
 
-import inspect
 import sqlite3
 from collections.abc import Iterator
 from datetime import datetime
@@ -23,15 +21,6 @@ from tests.fixtures.synthetic_db import (
     default_protected_markers,
 )
 from tests.integration.conftest import StdioSession, _env
-
-try:
-    from upnote_mcp import repository as _repo
-
-    _HAS_FILTER = "note_filter" in inspect.getsource(_repo)
-except Exception:  # pragma: no cover
-    _HAS_FILTER = False
-
-pytestmark = pytest.mark.skipif(not _HAS_FILTER, reason="repository note_filter not merged yet")
 
 SEOUL = ZoneInfo("Asia/Seoul")
 VISIBLE = sorted(DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[ALLOWED_NONE])
