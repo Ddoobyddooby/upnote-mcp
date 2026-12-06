@@ -33,7 +33,7 @@ import logging
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import tzinfo
+from datetime import date, tzinfo
 from typing import Literal
 
 from upnote_mcp.models import (
@@ -47,6 +47,7 @@ from upnote_mcp.models import (
     TagList,
 )
 from upnote_mcp.records import (
+    LocalDates,
     NoteFilter,
     NoteRecord,
     NoteSource,
@@ -216,14 +217,15 @@ def _query(value: object) -> str:
 
 _DATE_HELP = (
     "must be YYYY-MM-DD or an ISO 8601 time YYYY-MM-DDTHH:MM[:SS[.fff]] with an optional "
-    "Z or +HH:MM/-HH:MM suffix (years 1970-2100, at most 40 characters)."
+    "Z or ±HH:MM suffix (years 1970-2100, at most 40 characters)."
 )
 
 
-def _time_range(prefix: str, start: object, end: object, tz: tzinfo | None) -> TimeRange | None:
-    if start is None and end is None:
-        return None
-    bounds: list[int | None] = []
+def _conditions(
+    prefix: str, start: object, end: object, tz: tzinfo | None
+) -> tuple[TimeRange | None, LocalDates | None]:
+    """Split one from/to pair into an instant range and a local-date range (both AND-ed)."""
+    bounds: list[date | int | None] = []
     for name, value, is_to in ((f"{prefix}_from", start, False), (f"{prefix}_to", end, True)):
         if value is None:
             bounds.append(None)
@@ -233,9 +235,21 @@ def _time_range(prefix: str, start: object, end: object, tz: tzinfo | None) -> T
         except BadTime:
             raise ServiceError("invalid_argument", f"{name} {_DATE_HELP}") from None
     lo, hi = bounds
-    if lo is not None and hi is not None and lo >= hi:
+    first = lo if isinstance(lo, date) else None
+    last = hi if isinstance(hi, date) else None
+    t_lo = lo if isinstance(lo, int) else None
+    t_hi = hi if isinstance(hi, int) else None
+    if first is not None and last is not None and first > last:
         raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
-    return TimeRange(None if lo is None else float(lo), None if hi is None else float(hi))
+    if t_lo is not None and t_hi is not None and t_lo >= t_hi:
+        raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
+    rng = None if t_lo is None and t_hi is None else TimeRange(_f(t_lo), _f(t_hi))
+    dates = None if first is None and last is None else LocalDates(first, last, tz)
+    return rng, dates
+
+
+def _f(value: int | None) -> float | None:
+    return None if value is None else float(value)
 
 
 def _note_filter(
@@ -245,9 +259,11 @@ def _note_filter(
     updated_from: object,
     updated_to: object,
 ) -> NoteFilter | None:
-    created = _time_range("created", created_from, created_to, tz)
-    updated = _time_range("updated", updated_from, updated_to, tz)
-    return None if created is None and updated is None else NoteFilter(created, updated)
+    created, created_dates = _conditions("created", created_from, created_to, tz)
+    updated, updated_dates = _conditions("updated", updated_from, updated_to, tz)
+    if not (created or updated or created_dates or updated_dates):
+        return None
+    return NoteFilter(created, updated, created_dates, updated_dates)
 
 
 def _filter_kw(flt: NoteFilter | None) -> dict[str, NoteFilter]:

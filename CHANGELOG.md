@@ -7,15 +7,18 @@ versioning: [SemVer](https://semver.org/).
 
 ### Added
 - Date filters for `search_notes` and `list_notes`: `created_from`, `created_to`, `updated_from`, `updated_to`
-  (`YYYY-MM-DD` = whole local day, or ISO 8601 time with optional `Z`/`±HH:MM`; AND-combined with the other
-  conditions; notes without a valid time never match). Malformed input, years outside 1970-2100 and
-  `from` after `to` return `invalid_argument`.
+  (`YYYY-MM-DD` = local calendar date matched against each note's own local date, or ISO 8601 time with
+  optional `Z`/`±HH:MM`; AND-combined with the other conditions; notes without a valid time never match).
+  Malformed input, years outside 1970-2100, two dates with `from` after `to` and two times with start not
+  before end return `invalid_argument`; a date/time mix is not cross-checked and a date that never existed
+  matches nothing.
 - `createdAt` on every note item returned by `search_notes` and `list_notes`.
 
 ### Changed
 - **Response times are no longer UTC.** `createdAt`, `updatedAt` (lists and `get_note`) and `checkedAt` are
   ISO 8601 with milliseconds and the computer's local UTC offset (for example `2024-08-21T09:30:00.000+09:00`)
-  instead of a trailing `Z`. The instant is unchanged; clients that string-compare or parse a fixed `Z` suffix
+  instead of a trailing `Z` (a zone offset that is not a whole number of minutes is written as `+00:00`). The
+  instant is unchanged; clients that string-compare or parse a fixed `Z` suffix
   must handle offsets. `version` tokens are unchanged.
 
 ## [0.1.0] - 2026-12-06 (alpha, macOS only)

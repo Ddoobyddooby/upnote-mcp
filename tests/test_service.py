@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -531,14 +532,60 @@ def test_zone_decides_which_day_is_meant():
     assert _ids(ny.list_notes(created_from="2024-08-20", created_to="2024-08-20")) == ["x"]
 
 
-def test_filter_is_converted_once_to_half_open_ms():
+def test_dates_become_local_dates_and_times_become_half_open_ms():
     s, src = make(_dated())
     s.list_notes(created_from="2024-08-21", created_to="2024-08-21", updated_to="2024-08-21T01:00Z")
     flt = src.calls[-1][-1]
-    assert flt.created.start_ms == _at("2024-08-21T00:00:00+09:00")
-    assert flt.created.end_ms == _at("2024-08-22T00:00:00+09:00")
+    assert flt.created is None and flt.updated_dates is None
+    assert (flt.created_dates.first, flt.created_dates.last) == (date(2024, 8, 21),) * 2
+    assert flt.created_dates.tz is KST
     assert flt.updated.start_ms is None
     assert flt.updated.end_ms == _at("2024-08-21T01:00:00+00:00") + 1
+
+
+def test_mixed_date_and_time_sides_apply_both_and_may_be_empty():
+    s, src = make(_dated())
+    s.list_notes(created_from="2024-08-21", created_to="2024-08-21T12:00+09:00")
+    flt = src.calls[-1][-1]
+    assert flt.created_dates.first == date(2024, 8, 21) and flt.created_dates.last is None
+    assert (
+        flt.created.start_ms is None and flt.created.end_ms == _at("2024-08-21T12:00:00+09:00") + 1
+    )
+    assert _ids(s.list_notes(created_from="2024-08-21", created_to="2024-08-21T12:00+09:00")) == [
+        "c-start"
+    ]
+    # impossible combination: no validation, just nothing
+    page = s.list_notes(created_from="2024-08-25", created_to="2024-08-21T00:00+09:00")
+    assert page.items == [] and page.total == 0
+    page = s.list_notes(created_from="2024-08-21T00:00+09:00", created_to="2024-08-20")
+    assert page.total == 0
+
+
+def test_two_dates_first_after_last_is_invalid_but_unknown_dates_are_not():
+    s, _ = make(_dated())
+    assert code(s.list_notes, created_from="2024-08-22", created_to="2024-08-21") == (
+        "invalid_argument"
+    )
+    apia, _ = make(
+        [note("a", "A", created=_at("2011-12-31T12:00:00+14:00"))], tz=ZoneInfo("Pacific/Apia")
+    )
+    skipped = apia.list_notes(created_from="2011-12-30", created_to="2011-12-30")
+    assert skipped.items == [] and skipped.total == 0  # a date that never existed: empty, no error
+
+
+def test_st_johns_date_matches_both_passes_but_not_the_gap():
+    sj = ZoneInfo("America/St_Johns")
+    s, _ = make(
+        [
+            note("first", "F", created=_at("2010-11-06T23:30:00-02:30")),
+            note("mid", "M", created=_at("2010-11-07T00:00:00-02:30")),
+            note("second", "S", created=_at("2010-11-06T23:30:00-03:30")),
+        ],
+        tz=sj,
+    )
+    nov6 = s.list_notes(created_from="2010-11-06", created_to="2010-11-06")
+    assert _ids(nov6) == ["first", "second"]
+    assert _ids(s.list_notes(created_from="2010-11-07", created_to="2010-11-07")) == ["mid"]
 
 
 BAD_DATES = [

@@ -148,9 +148,18 @@ for MCP messages (stdout is reserved for the protocol, logs go to stderr).
 - "What notes did I edit between 2024-08-01 and 2024-08-07?"
 - "What did I do on 2024-08-21?" (the model may combine a created/updated filter with a text search for the date)
 
-Rules: `YYYY-MM-DD` is the whole local day; an ISO 8601 time may end with `Z` or `±HH:MM`. Without a suffix the
-**server computer's local time zone** is used (the system setting, or the `TZ` environment variable of the
-server process). Both ends are inclusive. Response times (`createdAt`, `updatedAt`, `checkedAt`) carry the same
-local UTC offset, so the model can read them as your local time. On daylight-saving days a date covers 23 or 25
-hours; a local time that does not exist is read with the offset before the jump, and one that occurs twice means
-its first occurrence (add an explicit `±HH:MM` to pick the other).
+Rules: `YYYY-MM-DD` is a local calendar date (a note matches when its own local date is on or after `*_from`,
+on or before `*_to`); an ISO 8601 time may end with `Z` or `±HH:MM`. Without a suffix the **server computer's
+local time zone** is used (the system setting, or the `TZ` environment variable of the server process). Both
+ends are inclusive. Response times (`createdAt`, `updatedAt`, `checkedAt`) carry the same local UTC offset, so
+the model can read them as your local time; if a zone's offset is not a whole number of minutes (e.g.
+Africa/Monrovia before 1972) the time is written in UTC instead, which can show a different calendar date
+than the filter used.
+
+- Date bounds follow the calendar, so days of 23, 23.5, 24.5 or 25 hours and clock changes at midnight work.
+  A date that never existed in your zone (Apia, 2011-12-30) matches nothing and is not an error.
+- The daylight-saving rule below applies **only to a local time without an offset**: a time that does not exist
+  is read with the offset before the jump, and one that occurs twice means its first occurrence (add `±HH:MM`
+  to pick the other).
+- Two dates with `from` after `to`, or two times with start not before end, are `invalid_argument`. A date on
+  one side and a time on the other are both applied without a cross check; an impossible pair returns nothing.

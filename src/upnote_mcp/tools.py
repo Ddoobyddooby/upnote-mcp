@@ -21,9 +21,10 @@ from upnote_mcp.service import DEFAULT_CHUNK, DEFAULT_LIMIT, NoteService, Servic
 DATE_HELP = (
     " Date filters created_from/created_to/updated_from/updated_to (all optional, combined "
     "with AND): YYYY-MM-DD means the whole day, or an ISO 8601 time "
-    "YYYY-MM-DDTHH:MM[:SS[.fff]] with an optional Z or +HH:MM suffix. Dates and times without "
-    "a suffix use this computer's local time zone. Both ends are inclusive (a `_to` date "
-    "includes that whole day). Response times carry the same local UTC offset. To find what "
+    "YYYY-MM-DDTHH:MM[:SS[.fff]] with an optional Z or ±HH:MM suffix. Dates and times without "
+    "a suffix use this computer's local time zone. Both ends are inclusive (a date matches "
+    "notes whose local calendar date it is, so a `_to` date includes that whole day). "
+    "Response times carry the same local UTC offset. To find what "
     "was done on a date, filter created/updated by that date and also search for the date as "
     "text in the notes."
 )

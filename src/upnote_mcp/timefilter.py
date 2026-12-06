@@ -1,30 +1,38 @@
 """Date-filter input parsing and local-offset time formatting (I-01, F-09).
 
 Accepted input (anything else is ``invalid_argument``; nothing is echoed back):
-- ``YYYY-MM-DD``: the whole local day.
+- ``YYYY-MM-DD``: a local calendar date.
 - ``YYYY-MM-DDTHH:MM[:SS[.f{1,9}]]`` with an optional ``Z`` or ``+HH:MM``/``-HH:MM`` suffix.
   A time without a suffix is interpreted in the server's local time zone. Fractions are cut
   to milliseconds. At most 40 characters, ASCII digits only, years 1970-2100.
 
-Conversion to a half-open ``TimeRange`` (``start <= t < end``):
-- ``*_from``: a date is that day's local 00:00; a time is that instant.
-- ``*_to``: a date is the NEXT day's local 00:00 (excluded); a time is that instant + 1 ms
-  (excluded), so both ends of a given instant/day are inclusive for the user.
-- start >= end is rejected by the caller.
+Meaning of a bound (``parse_bound`` returns a ``date`` or epoch milliseconds):
+- A DATE bound is matched by the note's own local calendar date, inclusive at both ends
+  (``LocalDates``): ``*_from=2024-08-21`` means local date >= 2024-08-21 and ``*_to`` means
+  local date <= that date. A day is therefore not assumed to be one UTC interval, so days
+  of 23, 23.5, 24.5 or 25 hours and midnight DST changes work. A date that never existed in
+  the zone (e.g. Apia 2011-12-30) is not an error; it simply matches nothing.
+- A TIME bound is an instant: ``*_from`` is that instant, ``*_to`` is that instant + 1 ms
+  excluded (``TimeRange``). Both times given: start >= end is ``invalid_argument``.
+- A date and a time on the two sides of one pair are both applied (AND) with no cross check;
+  an impossible combination just returns an empty result. Two dates: first > last is invalid.
 
-DST rule (PEP 495, ``fold=0``), applied to every local wall time without an offset:
+DST rule (PEP 495, ``fold=0``) applies ONLY to a local time without an offset:
 - A wall time that does not exist (spring-forward gap) is read with the offset in force
-  before the jump, i.e. it lands on the same instant as the wall time one gap-length later
-  (02:30 on a 02:00->03:00 jump is 03:30).
-- A wall time that occurs twice (fall-back overlap) means its FIRST occurrence.
-- Whole-day ranges are therefore 23, 24 or 25 hours long; a date range never skips or
-  repeats an instant.
+  before the jump (02:30 on a 02:00->03:00 jump is the instant of 03:30).
+- A wall time that occurs twice (fall-back overlap) means its FIRST occurrence; add an
+  explicit ``+HH:MM`` to pick the other.
+
+Output times: ISO 8601 with milliseconds and the local UTC offset. An offset that is not a
+whole number of minutes (e.g. Africa/Monrovia before 1972, -00:44:30) cannot be written in
+``+HH:MM`` without moving the instant, so such a time is written in UTC (``+00:00``); only
+then can the printed calendar date differ from the one the ``LocalDates`` match used.
 """
 
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime, time, timedelta, timezone, tzinfo
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 
 MIN_YEAR = 1970
 MAX_YEAR = 2100
@@ -68,6 +76,10 @@ def format_time(ms: float | None, tz: tzinfo | None) -> str | None:
         text = dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{value % 1000:03d}"
         if offset is None or dt.year < 1000:
             return None
+        if offset.total_seconds() % 60:  # not expressible as +HH:MM: keep the instant, use UTC
+            dt = datetime.fromtimestamp(value // 1000, UTC)
+            offset = dt.utcoffset()
+            text = dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{value % 1000:03d}"
     except (OverflowError, OSError, ValueError):
         return None
     total = int(offset.total_seconds()) // 60
@@ -86,17 +98,16 @@ def _wall_seconds(naive: datetime, tz: tzinfo | None) -> int:
         raise BadTime from None
 
 
-def parse_bound(value: object, *, is_to: bool, tz: tzinfo | None) -> int:
-    """One ``*_from``/``*_to`` argument to epoch milliseconds (inclusive start / exclusive end)."""
+def parse_bound(value: object, *, is_to: bool, tz: tzinfo | None) -> date | int:
+    """One ``*_from``/``*_to`` argument: a ``date`` (local calendar date, inclusive) or epoch
+    milliseconds (``from`` inclusive start / ``to`` exclusive end = instant + 1 ms)."""
     if not isinstance(value, str) or not 0 < len(value) <= MAX_INPUT_LEN:
         raise BadTime
     try:
         if _DATE.fullmatch(value):
             day = date.fromisoformat(value)
             _check_year(day.year)
-            if is_to:
-                day += timedelta(days=1)
-            return _wall_seconds(datetime.combine(day, time()), tz) * 1000
+            return day
         m = _DATETIME.fullmatch(value)
         if m is None:
             raise BadTime
