@@ -748,3 +748,76 @@ def test_size_cap_still_holds_with_created_at(monkeypatch):
     page = s.list_notes(limit=30)
     assert page.hasMore and 0 < len(page.items) < 30
     assert len(page.model_dump_json().encode()) <= 3000
+
+
+# --------------------------------------------- lenient mixed-range rejection (re-review 2)
+
+SJ = ZoneInfo("America/St_Johns")  # 2009-11-01 00:01 NDT -> 23:01 NST: local midnight happens twice
+
+
+def _sj_notes() -> list:
+    return [
+        note("sj-a", "A", created=_at("2009-11-01T02:30:30+00:00")),  # local 11-01 00:00:30-02:30
+        note("sj-b", "B", created=_at("2009-11-01T03:00:00+00:00")),  # local 10-31 23:30-03:30
+    ]
+
+
+def test_st_johns_valid_mixed_ranges_are_not_rejected():
+    s, _ = make(_sj_notes(), tz=SJ)
+    page = s.list_notes(created_from="2009-11-01", created_to="2009-11-01T03:00Z")
+    assert _ids(page) == ["sj-a"]
+    page = s.list_notes(created_from="2009-11-01T02:30Z", created_to="2009-10-31")
+    assert _ids(page) == ["sj-b"]
+    # and the same on the updated side
+    s.list_notes(updated_from="2009-11-01", updated_to="2009-11-01T03:00Z")
+
+
+def test_seoul_reversed_mixed_ranges_stay_invalid_both_ways():
+    s, _ = make()
+    assert code(
+        s.list_notes, created_from="2024-09-01", created_to="2024-08-01T23:59:59+09:00"
+    ) == ("invalid_argument")
+    assert code(s.list_notes, updated_from="2024-08-22T00:00+09:00", updated_to="2024-08-21") == (
+        "invalid_argument"
+    )
+
+
+def test_mixed_boundary_at_the_exact_midnight_instants_in_seoul():
+    s, _ = make()
+    s.list_notes(created_from="2024-08-21", created_to="2024-08-21T00:00:00.000+09:00")  # == start
+    assert code(
+        s.list_notes, created_from="2024-08-21", created_to="2024-08-20T23:59:59.999+09:00"
+    ) == ("invalid_argument")
+    s.list_notes(created_from="2024-08-21T23:59:59.999+09:00", created_to="2024-08-21")
+    assert code(
+        s.list_notes, created_from="2024-08-22T00:00:00+09:00", created_to="2024-08-21"
+    ) == ("invalid_argument")
+
+
+def test_apia_skipped_date_mixed_is_lenient_but_clear_reversal_is_invalid():
+    apia, _ = make(tz=ZoneInfo("Pacific/Apia"))
+    # 2011-12-30 never existed: valid pair that simply matches nothing
+    page = apia.list_notes(created_from="2011-12-30", created_to="2011-12-30T09:59:59Z")
+    assert page.total == 0
+    assert code(apia.list_notes, created_from="2011-12-30", created_to="2011-12-28T00:00Z") == (
+        "invalid_argument"
+    )
+
+
+def test_gap_at_midnight_uses_the_more_generous_reading():
+    sp = ZoneInfo("America/Sao_Paulo")  # 2018-11-04 00:00 does not exist (gap to 01:00)
+    s, _ = make(tz=sp)
+    s.list_notes(created_from="2018-11-04", created_to="2018-11-04T02:00:00Z")  # fold=1 reading
+    assert code(s.list_notes, created_from="2018-11-04", created_to="2018-11-04T01:59:59Z") == (
+        "invalid_argument"
+    )
+
+
+def test_new_york_overlap_hour_mixed_boundaries():
+    ny, _ = make(tz=ZoneInfo("America/New_York"))
+    ny.list_notes(created_from="2024-11-03", created_to="2024-11-03T06:30:00Z")
+    ny.list_notes(created_from="2024-11-03T03:59:59Z", created_to="2024-11-02")  # before 00:00 EDT
+    assert code(ny.list_notes, created_from="2024-11-03T05:30:00Z", created_to="2024-11-02") == (
+        "invalid_argument"
+    )
+    ny.list_notes(created_from="2024-03-10", created_to="2024-03-10T05:00:00Z")  # spring day

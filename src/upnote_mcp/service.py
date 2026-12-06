@@ -33,7 +33,7 @@ import logging
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import date, datetime, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Literal
 
 from upnote_mcp.models import (
@@ -58,6 +58,7 @@ from upnote_mcp.records import (
 from upnote_mcp.timefilter import BadTime, format_time, parse_bound, time_ms
 
 log = logging.getLogger("upnote_mcp")
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
@@ -243,25 +244,36 @@ def _conditions(
         raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
     if t_lo is not None and t_hi is not None and t_lo >= t_hi:
         raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
-    # mixed pair: a time whose local date lies on the wrong side of the date is reversed too
-    if first is not None and t_hi is not None and _local_date(t_hi - 1, tz) < first:
-        raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
-    if last is not None and t_lo is not None and _local_date(t_lo, tz) > last:
-        raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
+    # Mixed pair: reject only when no instant can satisfy both sides, judged leniently
+    # (midnight read with fold=0 and fold=1; the more generous reading wins).
+    if first is not None and t_hi is not None:
+        start = _midnight_ms(first, tz, earliest=True)
+        if start is not None and start > t_hi - 1:
+            raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
+    if last is not None and t_lo is not None:
+        end = _midnight_ms(last + timedelta(days=1), tz, earliest=False)
+        if end is not None and end <= t_lo:
+            raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
     rng = None if t_lo is None and t_hi is None else TimeRange(_f(t_lo), _f(t_hi))
     dates = None if first is None and last is None else LocalDates(first, last, tz)
     return rng, dates
 
 
-def _local_date(ms: int, tz: tzinfo | None) -> date:
-    """Local calendar date of an instant, the same conversion ``LocalDates.contains`` uses."""
-    try:
-        seconds = ms // 1000
-        return (
-            datetime.fromtimestamp(seconds) if tz is None else datetime.fromtimestamp(seconds, tz)
-        ).date()
-    except (OverflowError, OSError, ValueError):
-        raise ServiceError("invalid_argument", "A date filter is out of range.") from None
+def _midnight_ms(day: date, tz: tzinfo | None, *, earliest: bool) -> int | None:
+    """Epoch ms of local 00:00 of ``day``: the earlier/later of its fold=0 and fold=1 readings.
+
+    ``None`` when the platform cannot convert it (the caller then does not reject)."""
+    stamps = []
+    for fold in (0, 1):
+        naive = datetime.combine(day, datetime.min.time()).replace(fold=fold)
+        try:
+            if tz is None:
+                stamps.append(int(naive.timestamp()) * 1000)
+            else:
+                stamps.append(((naive.replace(tzinfo=tz) - _EPOCH) // timedelta(seconds=1)) * 1000)
+        except (OverflowError, OSError, ValueError):
+            return None
+    return min(stamps) if earliest else max(stamps)
 
 
 def _f(value: int | None) -> float | None:

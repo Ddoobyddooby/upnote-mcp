@@ -162,5 +162,6 @@ than the filter used.
   is read with the offset before the jump, and one that occurs twice means its first occurrence (add `±HH:MM`
   to pick the other).
 - `invalid_argument` for a reversed pair: two dates with `from` after `to`; two times with start not before end;
-  a date `from` with a time `to` whose local date is earlier; a time `from` whose local date is later than a date
-  `to`. Other date/time mixes are simply applied together (AND) and may return nothing.
+  a date `from` with a time `to` that is earlier than every possible local midnight of that date; a time `from`
+  later than every possible end of a date `to` (judged generously around midnight clock changes, so a range that
+  some note could satisfy is never rejected). Other date/time mixes are simply applied together (AND) and may return nothing.

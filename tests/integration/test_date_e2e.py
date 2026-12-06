@@ -219,3 +219,21 @@ def test_newest_first_order_is_by_instant_across_the_new_york_dst_end(date_db: P
         assert texts != sorted(texts, reverse=True)  # plain string order would be wrong here
     finally:
         s.close()
+
+
+def test_st_johns_mixed_ranges_across_the_midnight_rollback_are_valid(date_db: Path) -> None:
+    """2009-11-01 00:01 NDT -> 23:01 NST: a date/time pair that looks reversed is satisfiable."""
+    a, b = VISIBLE[5], VISIBLE[6]
+    _set_times(date_db, {a: "2009-11-01T02:30:30+00:00", b: "2009-11-01T03:00:00+00:00"})
+    s = _session(date_db, "America/St_Johns")
+    try:
+        err, one, _ = s.call(
+            "list_notes", {"created_from": "2009-11-01", "created_to": "2009-11-01T03:00Z"}
+        )
+        assert not err and _ids(one) == [a] and one["total"] == 1
+        err, two, _ = s.call(
+            "list_notes", {"created_from": "2009-11-01T02:30Z", "created_to": "2009-10-31"}
+        )
+        assert not err and _ids(two) == [b] and two["total"] == 1
+    finally:
+        s.close()
