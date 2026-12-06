@@ -1087,6 +1087,68 @@ def build_time_db(path: Path) -> Path:
 
 
 # =========================================================================================
+# DATES fixture (I-01 re-review 1): instants around DST transitions for LocalDates.
+# =========================================================================================
+
+DATES_PROTECTED_ID = "d-protected"
+# id -> epoch ms (createdAt == updatedAt). UTC instants noted per case.
+_DATES_NOTES: dict[str, Any] = {
+    # America/St_Johns 2009-11-01: clocks go back 00:01 NDT -> 23:31 NST (02:31Z)
+    "d-sj-0230-30z": 1_257_042_630_000.0,  # 2009-11-01T02:30:30Z = Nov 1 00:00:30 NDT
+    "d-sj-0300-00z": 1_257_044_400_000.0,  # 2009-11-01T03:00:00Z = Oct 31 23:30:00 NST
+    "d-sj-0330-30z": 1_257_046_230_000.0,  # 2009-11-01T03:30:30Z = Nov 1 00:00:30 NST
+    # Pacific/Apia: 2011-12-30 does not exist (skipped)
+    "d-apia-1229": 1_325_199_600_000.0,  # 2011-12-29T23:00:00Z = Dec 29 13:00 -10:00
+    "d-apia-1231": 1_325_241_000_000.0,  # 2011-12-30T10:30:00Z = Dec 31 00:30 +14:00
+    # Australia/Lord_Howe 2010-04-04: 02:00 +11:00 -> 01:30 +10:30 (30 minutes back; day is 24.5h)
+    "d-lh-before-day": 1_270_299_599_000.0,  # 2010-04-03T12:59:59Z = Apr 3 23:59:59 +11:00
+    "d-lh-day-start": 1_270_299_600_000.0,  # 2010-04-03T13:00:00Z = Apr 4 00:00:00 +11:00
+    "d-lh-pre-shift": 1_270_306_799_000.0,  # 2010-04-03T14:59:59Z = Apr 4 01:59:59 +11:00
+    "d-lh-post-shift": 1_270_306_800_000.0,  # 2010-04-03T15:00:00Z = Apr 4 01:30:00 +10:30
+    "d-lh-day-end": 1_270_387_799_999.0,  # 2010-04-04T13:29:59.999Z = Apr 4 23:59:59.999 +10:30
+    "d-lh-next-day": 1_270_387_800_000.0,  # 2010-04-04T13:30:00Z = Apr 5 00:00:00 +10:30
+    # not comparable: never match any date condition
+    "d-null": None,
+    "d-text": "2009-11-01",
+    "d-huge": 1e300,
+    "d-inf": float("inf"),
+}
+DATES_ALL_VISIBLE: frozenset[str] = frozenset(_DATES_NOTES)
+DATES_ST_JOHNS_NOV1: frozenset[str] = frozenset({"d-sj-0230-30z", "d-sj-0330-30z"})
+DATES_ST_JOHNS_OCT31: frozenset[str] = frozenset({"d-sj-0300-00z"})
+DATES_LORD_HOWE_OCT31: frozenset[str] = frozenset(
+    {"d-lh-day-start", "d-lh-pre-shift", "d-lh-post-shift", "d-lh-day-end"}
+)
+DATES_APIA_SKIPPED_DAY = "2011-12-30"
+
+
+def _build_dates() -> _Db:
+    d = _Db()
+    d.notebook("nb-d-locked", "날짜 잠금", protect=True, locked=1)
+    for note_id, ms in _DATES_NOTES.items():
+        d.note(note_id, f"날짜케이스 {note_id}", f"본문 {note_id}", createdAt=ms, updatedAt=ms)
+    d.note(
+        DATES_PROTECTED_ID,
+        "날짜케이스 protected",
+        "보호",
+        protect=True,
+        createdAt=1_257_042_630_000.0,
+        updatedAt=1_257_042_630_000.0,
+    )
+    d.member(DATES_PROTECTED_ID, org=["nb-d-locked"], nb=["nb-d-locked"])
+    return d
+
+
+def dates_protected_markers() -> dict[str, str]:
+    return dict(_build_dates().markers)
+
+
+def build_dates_db(path: Path) -> Path:
+    """DATES fixture (I-01 re-review 1). Expectations: ``DATES_*`` constants."""
+    return _build_dates().write(path)
+
+
+# =========================================================================================
 # ERROR fixtures: healthy baseline + exactly one corruption each.
 # =========================================================================================
 
