@@ -19,11 +19,30 @@ from tests.fixtures.synthetic_db import (
     DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED,
     ERROR_CASES,
     SOURCE_ERROR,
+    TIME_ALL_VISIBLE,
+    TIME_END_MS,
+    TIME_EXPECTED_BOTH,
+    TIME_EXPECTED_CREATED,
+    TIME_EXPECTED_UPDATED,
+    TIME_IN_NOTEBOOK,
+    TIME_KEYWORD,
+    TIME_NOTEBOOK_ID,
+    TIME_ORDER_ALL,
+    TIME_PROTECTED_ID,
+    TIME_START_MS,
     build_error_db,
     default_protected_markers,
+    time_protected_markers,
 )
 from upnote_mcp.config import Settings
-from upnote_mcp.records import NoteRecord, NoteSource, Snapshot, SourceError
+from upnote_mcp.records import (
+    NoteFilter,
+    NoteRecord,
+    NoteSource,
+    Snapshot,
+    SourceError,
+    TimeRange,
+)
 from upnote_mcp.repository import UpNoteSource
 
 ALL = 10_000
@@ -284,3 +303,157 @@ def test_autouse_fixture_points_the_env_at_a_missing_path(tmp_path: Path) -> Non
     path = Path(os.environ["UPNOTE_MCP_DB_PATH"])
     assert path.is_relative_to(tmp_path) and not path.exists()
     assert "UPNOTE_MCP_SPACES" not in os.environ
+
+
+# -- I-01: date filter ---------------------------------------------------------------------
+_RANGE = TimeRange(TIME_START_MS, TIME_END_MS)
+
+
+def _time_list(
+    path: Path, note_filter: NoteFilter | None, *, notebook_id: str | None = None, **kw: int
+):
+    with _source(path).snapshot() as snap:
+        return snap.list_notes(
+            notebook_id=notebook_id,
+            limit=kw.get("limit", ALL),
+            offset=kw.get("offset", 0),
+            note_filter=note_filter,
+        )
+
+
+def test_time_fixture_baseline_has_no_filter_effect(time_db: Path) -> None:
+    for empty in (None, NoteFilter(), NoteFilter(TimeRange(), TimeRange())):
+        page = _time_list(time_db, empty)
+        assert tuple(_ids(page.items)) == TIME_ORDER_ALL  # odd-time notes included
+        assert page.total == len(TIME_ORDER_ALL)
+    assert set(TIME_ORDER_ALL) == TIME_ALL_VISIBLE and TIME_PROTECTED_ID not in TIME_ALL_VISIBLE
+
+
+@pytest.mark.parametrize(
+    ("note_filter", "expected"),
+    [
+        (NoteFilter(created=_RANGE), TIME_EXPECTED_CREATED),
+        (NoteFilter(updated=_RANGE), TIME_EXPECTED_UPDATED),
+        (NoteFilter(created=_RANGE, updated=_RANGE), TIME_EXPECTED_BOTH),
+    ],
+    ids=["created", "updated", "both-and"],
+)
+def test_time_filter_matches_expected_and_keeps_order(
+    time_db: Path, note_filter: NoteFilter, expected: frozenset[str]
+) -> None:
+    page = _time_list(time_db, note_filter)
+    assert set(_ids(page.items)) == expected and page.total == len(expected)
+    assert _ids(page.items) == [i for i in TIME_ORDER_ALL if i in expected]
+
+
+def test_time_filter_boundaries_are_start_inclusive_end_exclusive(time_db: Path) -> None:
+    ids = set(_ids(_time_list(time_db, NoteFilter(updated=_RANGE)).items))
+    assert {"t-start-edge", "t-end-minus-1ms", "t-fraction-in"} <= ids
+    assert not ids & {"t-end-edge", "t-fraction-before", "t-before", "t-after"}
+    assert TIME_END_MS - 1 > TIME_START_MS
+
+
+def test_time_filter_one_sided_ranges(time_db: Path) -> None:
+    only_start = _ids(
+        _time_list(time_db, NoteFilter(updated=TimeRange(start_ms=TIME_END_MS))).items
+    )
+    # numeric updatedAt >= end; NULL, text and +/-inf never match a set range
+    assert only_start == ["t-huge", "t-created-in-updated-after", "t-after", "t-end-edge"]
+    only_end = _ids(_time_list(time_db, NoteFilter(updated=TimeRange(end_ms=TIME_START_MS))).items)
+    assert only_end == ["t-fraction-before", "t-before"]
+
+
+def test_time_filter_non_numeric_and_non_finite_never_match(time_db: Path) -> None:
+    wide = TimeRange(-1e308, 1e308)
+    for note_filter in (NoteFilter(created=wide), NoteFilter(updated=wide)):
+        ids = set(_ids(_time_list(time_db, note_filter).items))
+        assert not ids & {"t-null", "t-text-time", "t-inf"}
+        assert "t-both-in" in ids
+    huge_only = NoteFilter(created=TimeRange(start_ms=1e299))
+    assert _ids(_time_list(time_db, huge_only).items) == ["t-huge"]
+
+
+def test_time_filter_empty_result_and_inverted_range(time_db: Path) -> None:
+    for note_filter in (
+        NoteFilter(updated=TimeRange(1.0, 2.0)),
+        NoteFilter(updated=TimeRange(TIME_END_MS, TIME_START_MS)),  # start > end: nothing
+        NoteFilter(updated=TimeRange(TIME_START_MS, TIME_START_MS)),  # empty half-open interval
+    ):
+        page = _time_list(time_db, note_filter)
+        assert (page.items, page.total, page.has_more) == ((), 0, False)
+
+
+def test_time_filter_with_keyword_search(time_db: Path) -> None:
+    with _source(time_db).snapshot() as snap:
+        page = snap.search_notes(
+            TIME_KEYWORD,
+            notebook_id=None,
+            limit=ALL,
+            offset=0,
+            note_filter=NoteFilter(created=_RANGE),
+        )
+        none = snap.search_notes(
+            "없는키워드",
+            notebook_id=None,
+            limit=ALL,
+            offset=0,
+            note_filter=NoteFilter(created=_RANGE),
+        )
+        plain = snap.search_notes(TIME_KEYWORD, notebook_id=None, limit=ALL, offset=0)
+    assert set(_ids(page.items)) == TIME_EXPECTED_CREATED and page.total == len(
+        TIME_EXPECTED_CREATED
+    )
+    assert none.total == 0
+    assert set(_ids(plain.items)) == TIME_ALL_VISIBLE  # filter=None unchanged; protected hidden
+
+
+def test_time_filter_with_notebook(time_db: Path) -> None:
+    page = _time_list(time_db, NoteFilter(updated=_RANGE), notebook_id=TIME_NOTEBOOK_ID)
+    assert set(_ids(page.items)) == TIME_IN_NOTEBOOK & TIME_EXPECTED_UPDATED == {"t-both-in"}
+    unfiltered = _time_list(time_db, None, notebook_id=TIME_NOTEBOOK_ID)
+    assert set(_ids(unfiltered.items)) == TIME_IN_NOTEBOOK
+    hidden = _time_list(time_db, NoteFilter(updated=_RANGE), notebook_id="nb-t-locked")
+    assert (hidden.items, hidden.total) == ((), 0)
+
+
+def test_time_filter_total_has_more_and_offset_are_consistent(time_db: Path) -> None:
+    note_filter = NoteFilter(updated=_RANGE)
+    expected = [i for i in TIME_ORDER_ALL if i in TIME_EXPECTED_UPDATED]
+    seen: list[str] = []
+    for offset in range(0, len(expected) + 2, 2):
+        page = _time_list(time_db, note_filter, limit=2, offset=offset)
+        assert page.total == len(expected)  # total counts filtered matches, not the page
+        assert page.has_more == (offset + 2 < len(expected))
+        seen += _ids(page.items)
+    assert seen == expected
+    beyond = _time_list(time_db, note_filter, limit=2, offset=100)
+    assert (beyond.items, beyond.total, beyond.has_more) == ((), len(expected), False)
+
+
+def test_time_filter_never_exposes_protected_notes(time_db: Path) -> None:
+    marker = time_protected_markers()[TIME_PROTECTED_ID]
+    wide = TimeRange(0.0, 1e308)
+    with _source(time_db).snapshot() as snap:
+        pages = [
+            snap.list_notes(
+                notebook_id=None, limit=ALL, offset=0, note_filter=NoteFilter(wide, wide)
+            ),
+            snap.search_notes(
+                "protected", notebook_id=None, limit=ALL, offset=0, note_filter=NoteFilter(wide)
+            ),
+            snap.search_notes(marker, notebook_id=None, limit=ALL, offset=0, note_filter=None),
+        ]
+    for page in pages:
+        assert TIME_PROTECTED_ID not in _ids(page.items)
+        assert marker not in repr(page)
+    assert pages[1].total == 0 and pages[2].total == 0
+
+
+def test_time_filter_reads_do_not_change_the_default_fixture(synthetic_db: Path) -> None:
+    with _source(synthetic_db).snapshot() as snap:
+        base = snap.list_notes(notebook_id=None, limit=ALL, offset=0)
+        same = snap.list_notes(notebook_id=None, limit=ALL, offset=0, note_filter=NoteFilter())
+        none = snap.list_notes(
+            notebook_id=None, limit=ALL, offset=0, note_filter=NoteFilter(TimeRange(1e308, None))
+        )
+    assert base == same and none.total == 0
