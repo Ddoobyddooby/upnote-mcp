@@ -79,6 +79,13 @@
   - 완료: codex-main 리뷰 통과, PyPI 게시·설치 검증, Release 노트(미확인 범위·데이터 전달 고지 포함).
   - 완료(2026-12-06): 태그 v0.1.0 → release.yml 검증·빌드 성공, 사용자 승인 후 PyPI 게시(wheel·sdist). GitHub Release v0.1.0(pre-release, CHANGELOG 기반 미확인 범위·데이터 전달 고지). PyPI에서 캐시 없이 `uvx upnote-mcp==0.1.0` 설치 후 합성 DB로 stdio 확인(Tool 6개, get_source_status·list_notes 정상). 미검증: uvx 등록 상태의 실제 CLI 호출, MCP Registry(후속).
 
+## 4.2 v0.2 개선 (사용자 승인 2026-12-06)
+- [ ] **I-01** claude-main 계약, claude-1/2 구현, codex-main 독립 리뷰 — 날짜 필터(SPEC F-09, AC-09, PLAN 3절 9).
+  - claude-main: records.py NoteFilter/TimeRange 계약, SPEC/PLAN/TASKS.
+  - claude-1: repository.py 필터 적용, tests/test_repository.py, tests/fixtures/synthetic_db.py 시각 케이스(NULL·비유한·문자열·경계값).
+  - claude-2: service/tools/models(입력 해석·검증, 로컬 시간대, createdAt 항목, 오프셋 표기, Tool 설명), tests/test_service.py·test_tools.py·test_mcp.py, tests/integration 날짜 e2e(TZ 고정), README/INSTALL/CHANGELOG(Unreleased).
+  - 완료: 검증 5종, codex-main 리뷰 통과, AC-09. 배포(0.2.0)는 별도 사용자 승인.
+
 ## 5. 후속 범위(미승인)
 - v0.2 후보: URL Scheme 기반 메모 열기/생성, 노트북 열기/생성, 사용자 승인/중복 생성 방지 및 실제 결과 검증.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.

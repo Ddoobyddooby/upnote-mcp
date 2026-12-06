@@ -68,6 +68,30 @@ class TagRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class TimeRange:
+    """Half-open interval ``start_ms <= t < end_ms`` in UpNote milliseconds (I-01).
+
+    ``None`` leaves that side unbounded. The service layer converts user dates/timezones
+    into this form; the data layer only compares numbers.
+    """
+
+    start_ms: float | None = None
+    end_ms: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NoteFilter:
+    """Optional time conditions for ``search_notes``/``list_notes`` (I-01). AND-combined.
+
+    A note whose compared time is NULL, non-numeric or non-finite never matches a set range.
+    Filtering happens after visibility and before ``total``/paging, like the other filters.
+    """
+
+    created: TimeRange | None = None
+    updated: TimeRange | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Page[T]:
     items: tuple[T, ...]
     total: int  # visible matches
@@ -87,17 +111,32 @@ class Snapshot(Protocol):
     """One consistent read snapshot. All calls on one instance see the same data."""
 
     def search_notes(
-        self, query: str, *, notebook_id: str | None, limit: int, offset: int
+        self,
+        query: str,
+        *,
+        notebook_id: str | None,
+        limit: int,
+        offset: int,
+        note_filter: NoteFilter | None = None,
     ) -> Page[NoteRecord]:
         """Literal substring match on title/text/summary (LIKE wildcards escaped).
 
         Order: updated_at_ms DESC, id ASC. ``notebook_id`` that is hidden or missing gives
-        an empty page. ``limit``/``offset`` are validated by the caller.
+        an empty page. ``limit``/``offset`` are validated by the caller. ``note_filter``
+        (``None`` = no time condition) narrows matches before ``total`` and paging.
         """
         ...
 
-    def list_notes(self, *, notebook_id: str | None, limit: int, offset: int) -> Page[NoteRecord]:
-        """All visible notes (including uncategorized) or those of one visible notebook."""
+    def list_notes(
+        self,
+        *,
+        notebook_id: str | None,
+        limit: int,
+        offset: int,
+        note_filter: NoteFilter | None = None,
+    ) -> Page[NoteRecord]:
+        """All visible notes (including uncategorized) or those of one visible notebook,
+        narrowed by ``note_filter`` like ``search_notes``."""
         ...
 
     def get_note(self, note_id: str) -> NoteRecord | None: ...
@@ -116,6 +155,7 @@ class NoteSource(Protocol):
 
 
 __all__ = [
+    "NoteFilter",
     "NoteRecord",
     "NoteSource",
     "NotebookRecord",
@@ -125,4 +165,5 @@ __all__ = [
     "SourceErrorCode",
     "SourceStatus",
     "TagRecord",
+    "TimeRange",
 ]
