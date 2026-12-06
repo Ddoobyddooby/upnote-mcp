@@ -135,6 +135,22 @@ The server keeps no state and writes nothing to the UpNote database.
 | `busy` | Database stayed locked after retries | Retry shortly. |
 | `note_changed` | The note changed between chunks | Restart from `offset` 0. |
 | `not_found` | Missing, deleted or protected note (indistinguishable by design) | Check the id from `list_notes`. |
+| `invalid_argument` | A parameter is out of range or malformed, e.g. a date | Dates: `YYYY-MM-DD` or ISO 8601 `YYYY-MM-DDTHH:MM[:SS[.fff]]` with optional `Z`/`±HH:MM`. |
 Results reflect the local database at read time; cloud sync completion is not guaranteed.
 If the server does not start, run `uv run --directory <repo> upnote-mcp` in a terminal: it should wait silently
 for MCP messages (stdout is reserved for the protocol, logs go to stderr).
+
+## 8. Date filters and time zone
+`search_notes` and `list_notes` accept `created_from`, `created_to`, `updated_from`, `updated_to`
+(all optional, AND-combined). Try in Claude Code or Codex CLI:
+
+- "List my notes created on 2024-08-21." (the model sets `created_from` and `created_to` to that date)
+- "What notes did I edit between 2024-08-01 and 2024-08-07?"
+- "What did I do on 2024-08-21?" (the model may combine a created/updated filter with a text search for the date)
+
+Rules: `YYYY-MM-DD` is the whole local day; an ISO 8601 time may end with `Z` or `±HH:MM`. Without a suffix the
+**server computer's local time zone** is used (the system setting, or the `TZ` environment variable of the
+server process). Both ends are inclusive. Response times (`createdAt`, `updatedAt`, `checkedAt`) carry the same
+local UTC offset, so the model can read them as your local time. On daylight-saving days a date covers 23 or 25
+hours; a local time that does not exist is read with the offset before the jump, and one that occurs twice means
+its first occurrence (add an explicit `±HH:MM` to pick the other).

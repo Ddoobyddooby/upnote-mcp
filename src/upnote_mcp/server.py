@@ -6,6 +6,7 @@ import json
 import logging
 import sys
 from contextlib import AbstractContextManager
+from datetime import tzinfo
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -78,9 +79,10 @@ class _DefaultSource:
         return self._source.snapshot()
 
 
-def create_server(source: NoteSource | None = None) -> MCPServer:
+def create_server(source: NoteSource | None = None, tz: tzinfo | None = None) -> MCPServer:
+    """``tz`` fixes the zone of date filters and response times (tests); None = system local."""
     server = _Server(name=SERVER_NAME, version=__version__, instructions=INSTRUCTIONS)
-    register_tools(server, NoteService(source if source is not None else _DefaultSource()))
+    register_tools(server, NoteService(source if source is not None else _DefaultSource(), tz))
     return server
 
 

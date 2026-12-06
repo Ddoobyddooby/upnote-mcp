@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from mcp.client.client import Client
@@ -158,6 +160,11 @@ INPUT_MARK = "SYNTH-INPUT-ECHO-7777"
         ("search_notes", {"limit": 5}),  # missing query
         ("get_note", {"note_id": ["x", INPUT_MARK]}),
         ("get_note", {"note_id": "n1", "version": 3}),
+        ("list_notes", {"created_from": 20240821}),
+        ("search_notes", {"query": "x", "updated_to": [INPUT_MARK]}),
+        ("list_notes", {"created_from": INPUT_MARK}),  # not a date
+        ("search_notes", {"query": "x", "updated_from": "2024.08.21"}),
+        ("list_notes", {"created_from": "2024-08-22", "created_to": "2024-08-21"}),
     ],
 )
 async def test_no_coercion_no_echo_and_no_source_call(tool, args):
@@ -168,3 +175,71 @@ async def test_no_coercion_no_echo_and_no_source_call(tool, args):
     assert e["code"] == "invalid_argument"
     assert INPUT_MARK not in r.content[0].text and "input_value" not in r.content[0].text
     assert src.calls == []  # rejected before any source access
+
+
+# ------------------------------------------------------------------ date filters (I-01)
+
+SEOUL = ZoneInfo("Asia/Seoul")
+D = datetime(2024, 8, 21, 10, 0, tzinfo=SEOUL).timestamp() * 1000
+
+
+def _dated_src() -> FakeSource:
+    return FakeSource(
+        [
+            note("on", "Meeting on day", created=D, updated=D + 5),
+            note("off", "Meeting other day", created=D + 3 * 86_400_000, updated=D),
+        ],
+        hidden=[note("prot", PROTECTED_MARK, created=D, updated=D)],
+    )
+
+
+async def test_date_arguments_are_optional_strings_in_both_tools():
+    async with Client(create_server(_src())) as c:
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+    for name in ("search_notes", "list_notes"):
+        props = tools[name].input_schema["properties"]
+        for arg in ("created_from", "created_to", "updated_from", "updated_to"):
+            assert arg in props and arg not in tools[name].input_schema.get("required", [])
+        d = tools[name].description
+        assert "YYYY-MM-DD" in d and "local time zone" in d and "inclusive" in d
+        assert "UTC offset" in d and "untrusted data" in d
+    assert "also search for the date as text" in tools["search_notes"].description
+    for name in ("get_note", "list_notebooks", "list_tags", "get_source_status"):
+        assert "created_from" not in tools[name].input_schema.get("properties", {})
+
+
+async def test_date_filter_through_the_tool_with_local_offset_output():
+    async with Client(create_server(_dated_src(), SEOUL)) as c:
+        r = await c.call_tool(
+            "list_notes", {"created_from": "2024-08-21", "created_to": "2024-08-21"}
+        )
+        assert [i["id"] for i in r.structured_content["items"]] == ["on"]
+        item = r.structured_content["items"][0]
+        assert item["createdAt"] == "2024-08-21T10:00:00.000+09:00"
+        assert item["updatedAt"] == "2024-08-21T10:00:00.005+09:00"
+        s = await c.call_tool("search_notes", {"query": "meeting", "updated_from": "2024-08-21"})
+        assert [i["id"] for i in s.structured_content["items"]] == ["on", "off"]
+        assert s.structured_content["total"] == 2
+        none = await c.call_tool("search_notes", {"query": "meeting", "created_from": "2030-01-01"})
+        assert none.structured_content["items"] == [] and none.structured_content["total"] == 0
+
+
+async def test_tool_date_filter_never_exposes_protected_notes():
+    async with Client(create_server(_dated_src(), SEOUL)) as c:
+        for tool, args in (
+            ("list_notes", {"created_from": "2024-08-21", "created_to": "2024-08-21"}),
+            ("search_notes", {"query": PROTECTED_MARK, "updated_from": "2024-08-21"}),
+        ):
+            r = await c.call_tool(tool, args)
+            assert PROTECTED_MARK not in r.content[0].text
+            assert "prot" not in {i["id"] for i in r.structured_content["items"]}
+
+
+async def test_bad_date_error_names_the_field_and_allowed_format_without_echo():
+    src = _dated_src()
+    async with Client(create_server(src, SEOUL)) as c:
+        r = await c.call_tool("list_notes", {"created_to": INPUT_MARK})
+    e = _err(r)
+    assert e["code"] == "invalid_argument"
+    assert "created_to" in e["message"] and "YYYY-MM-DD" in e["message"]
+    assert INPUT_MARK not in r.content[0].text and src.calls == []

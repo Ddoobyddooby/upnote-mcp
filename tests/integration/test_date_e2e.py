@@ -1,0 +1,172 @@
+"""Date-filter end-to-end over a REAL stdio subprocess and a synthetic DB (I-01, AC-09).
+
+The server runs with a fixed ``TZ`` so "local time" is deterministic. Needs the repository
+side of I-01 (``note_filter``); until that is merged the module is skipped, not failed.
+"""
+
+from __future__ import annotations
+
+import inspect
+import sqlite3
+from collections.abc import Iterator
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from tests.fixtures.synthetic_db import (
+    ALLOWED_NONE,
+    DEFAULT_EXPECTED_HIDDEN_BY_ALLOWED,
+    DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED,
+    build_synthetic_db,
+    default_protected_markers,
+)
+from tests.integration.conftest import StdioSession, _env
+
+try:
+    from upnote_mcp import repository as _repo
+
+    _HAS_FILTER = "note_filter" in inspect.getsource(_repo)
+except Exception:  # pragma: no cover
+    _HAS_FILTER = False
+
+pytestmark = pytest.mark.skipif(not _HAS_FILTER, reason="repository note_filter not merged yet")
+
+SEOUL = ZoneInfo("Asia/Seoul")
+VISIBLE = sorted(DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[ALLOWED_NONE])
+HIDDEN = sorted(DEFAULT_EXPECTED_HIDDEN_BY_ALLOWED[ALLOWED_NONE])
+
+
+def _ms(iso: str) -> float:
+    return datetime.fromisoformat(iso).timestamp() * 1000
+
+
+# id -> (createdAt, updatedAt) around 2024-08-21 Seoul; every other note stays in 2025
+PLAN = {
+    VISIBLE[0]: ("2024-08-21T00:00:00+09:00", "2024-08-21T00:00:00+09:00"),  # first instant
+    VISIBLE[1]: ("2024-08-21T23:59:59.999+09:00", "2024-08-21T23:59:59.999+09:00"),  # last
+    VISIBLE[2]: ("2024-08-20T23:59:59.999+09:00", "2024-08-20T23:59:59.999+09:00"),  # before
+    VISIBLE[3]: ("2024-08-22T00:00:00+09:00", "2024-08-22T00:00:00+09:00"),  # next midnight
+    VISIBLE[4]: ("2024-01-01T00:00:00+09:00", "2024-08-21T12:00:00+09:00"),  # edited that day
+}
+
+
+@pytest.fixture
+def date_db(tmp_path: Path) -> Path:
+    path = build_synthetic_db(tmp_path / "date.sqlite3")
+    con = sqlite3.connect(path)
+    for nid, (created, updated) in PLAN.items():
+        con.execute(
+            "UPDATE notes SET createdAt = ?, updatedAt = ? WHERE id = ?",
+            (_ms(created), _ms(updated), nid),
+        )
+    for nid in HIDDEN:  # protected notes on the very same day must stay invisible
+        con.execute(
+            "UPDATE notes SET createdAt = ?, updatedAt = ? WHERE id = ?",
+            (_ms("2024-08-21T10:00:00+09:00"),) * 2 + (nid,),
+        )
+    con.commit()
+    con.close()
+    return path
+
+
+def _session(db: Path, tz: str) -> StdioSession:
+    env = _env(db, None)
+    env["TZ"] = tz
+    return StdioSession(env)
+
+
+@pytest.fixture
+def seoul(date_db: Path) -> Iterator[StdioSession]:
+    s = _session(date_db, "Asia/Seoul")
+    yield s
+    s.close()
+
+
+@pytest.fixture
+def new_york(date_db: Path) -> Iterator[StdioSession]:
+    s = _session(date_db, "America/New_York")
+    yield s
+    s.close()
+
+
+def _ids(page: dict) -> list[str]:
+    return [i["id"] for i in page["items"]]
+
+
+def test_one_day_created_in_local_time_with_offset_output(seoul: StdioSession) -> None:
+    err, page, text = seoul.call(
+        "list_notes", {"created_from": "2024-08-21", "created_to": "2024-08-21"}
+    )
+    assert not err and sorted(_ids(page)) == sorted([VISIBLE[0], VISIBLE[1]])
+    assert page["total"] == 2 and not page["hasMore"]
+    by_id = {i["id"]: i for i in page["items"]}
+    assert by_id[VISIBLE[0]]["createdAt"] == "2024-08-21T00:00:00.000+09:00"
+    assert by_id[VISIBLE[1]]["updatedAt"] == "2024-08-21T23:59:59.999+09:00"
+    assert 'Z"' not in text
+    for marker in default_protected_markers().values():
+        assert marker not in text
+
+
+def test_updated_range_keyword_and_created_updated_combination(seoul: StdioSession) -> None:
+    _, edited, _ = seoul.call(
+        "list_notes", {"updated_from": "2024-08-21T12:00", "updated_to": "2024-08-21T12:00"}
+    )
+    assert _ids(edited) == [VISIBLE[4]]
+    _, both, _ = seoul.call(
+        "list_notes",
+        {"created_to": "2024-06-30", "updated_from": "2024-08-21", "updated_to": "2024-08-21"},
+    )
+    assert _ids(both) == [VISIBLE[4]]
+    _, open_end, _ = seoul.call("list_notes", {"created_to": "2024-08-21", "limit": 100})
+    assert set(_ids(open_end)) == {VISIBLE[0], VISIBLE[1], VISIBLE[2], VISIBLE[4]}
+    title = {i["id"]: i["title"] for i in open_end["items"]}[VISIBLE[0]]
+    _, hit, _ = seoul.call(
+        "search_notes", {"query": title, "created_from": "2024-08-21", "created_to": "2024-08-21"}
+    )
+    assert VISIBLE[0] in _ids(hit) and VISIBLE[2] not in _ids(hit)
+
+
+def test_same_data_other_zone_means_a_different_day(new_york: StdioSession) -> None:
+    # 2024-08-21 in New York (UTC-4) is 13:00 on the 21st to 13:00 on the 22nd in Seoul.
+    err, page, _ = new_york.call(
+        "list_notes", {"created_from": "2024-08-21", "created_to": "2024-08-21", "limit": 100}
+    )
+    assert not err and set(_ids(page)) == {VISIBLE[1], VISIBLE[3]}
+    item = {i["id"]: i for i in page["items"]}[VISIBLE[1]]
+    assert item["createdAt"] == "2024-08-21T10:59:59.999-04:00"  # same instant, local offset
+    _, explicit, _ = new_york.call(
+        "list_notes",
+        {"created_from": "2024-08-21T00:00+09:00", "created_to": "2024-08-21T23:59:59.999+09:00"},
+    )
+    assert set(_ids(explicit)) == {VISIBLE[0], VISIBLE[1]}  # offset overrides local zone
+
+
+def test_bad_dates_are_rejected_without_echo_and_paging_is_consistent(seoul: StdioSession) -> None:
+    mark = "SYNTH-DATE-ECHO-4242"
+    for args in (
+        {"created_from": mark},
+        {"updated_to": "2024.08.21"},
+        {"created_from": "2024-08-22", "created_to": "2024-08-21"},
+    ):
+        err, body, text = seoul.call("list_notes", args)
+        assert err and body["code"] == "invalid_argument" and mark not in text
+    got: list[str] = []
+    offset = 0
+    while True:
+        _, page, _ = seoul.call(
+            "list_notes",
+            {
+                "created_from": "2024-08-01",
+                "created_to": "2024-08-31",
+                "limit": 2,
+                "offset": offset,
+            },
+        )
+        got += _ids(page)
+        assert page["total"] == 4  # created in 2024-08: VISIBLE[0..3]; VISIBLE[4] is January
+        if not page["hasMore"]:
+            break
+        offset = page["nextOffset"]
+    assert sorted(got) == sorted(VISIBLE[:4])
