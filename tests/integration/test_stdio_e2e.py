@@ -22,6 +22,7 @@ Acceptance-criteria map (SPEC AC-02..AC-07, synthetic part only):
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -160,7 +161,7 @@ def test_paging_boundaries(session: StdioSession) -> None:
 
 def test_ordering_is_stable_newest_first(session: StdioSession) -> None:
     _, page, _ = session.call("list_notes", {"limit": 100})
-    stamps = [i["updatedAt"] for i in page["items"]]
+    stamps = [datetime.fromisoformat(i["updatedAt"]) for i in page["items"]]  # absolute instants
     assert stamps == sorted(stamps, reverse=True)
     ids = [i["id"] for i in page["items"]]
     assert [i for i in ids if i in DEFAULT_EXPECTED_ORDER_TIE] == list(DEFAULT_EXPECTED_ORDER_TIE)

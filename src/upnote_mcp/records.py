@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import date, datetime, tzinfo
 from typing import Literal, Protocol
 
 SourceErrorCode = Literal[
@@ -68,6 +69,64 @@ class TagRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class TimeRange:
+    """Half-open interval ``start_ms <= t < end_ms`` in UpNote milliseconds (I-01).
+
+    ``None`` leaves that side unbounded. The service layer converts user dates/timezones
+    into this form; the data layer only compares numbers.
+    """
+
+    start_ms: float | None = None
+    end_ms: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LocalDates:
+    """Inclusive local calendar dates ``first <= local_date(t) <= last`` (I-01 re-review 1).
+
+    A day is not always one contiguous UTC interval (e.g. a DST change that turns the clock
+    back across midnight, or a skipped date), so date-only conditions are matched by the
+    note's own local calendar date, the same date its local-offset timestamp shows.
+    ``tz=None`` means the system local timezone. ``None`` leaves that side unbounded.
+    """
+
+    first: date | None = None
+    last: date | None = None
+    tz: tzinfo | None = None
+
+    def contains(self, ms: float) -> bool:
+        """``ms`` must already be a finite number; out-of-range values never match."""
+        try:
+            seconds = ms / 1000
+            day = (
+                datetime.fromtimestamp(seconds)
+                if self.tz is None
+                else datetime.fromtimestamp(seconds, self.tz)
+            ).date()
+        except (OverflowError, OSError, ValueError):
+            return False
+        if self.first is not None and day < self.first:
+            return False
+        return self.last is None or day <= self.last
+
+
+@dataclass(frozen=True, slots=True)
+class NoteFilter:
+    """Optional time conditions for ``search_notes``/``list_notes`` (I-01). AND-combined.
+
+    ``created``/``updated`` are instant ranges; ``created_dates``/``updated_dates`` are
+    local calendar date ranges. A note whose compared time is NULL, non-numeric or
+    non-finite never matches a set condition. Filtering happens after visibility and before
+    ``total``/paging, like the other filters.
+    """
+
+    created: TimeRange | None = None
+    updated: TimeRange | None = None
+    created_dates: LocalDates | None = None
+    updated_dates: LocalDates | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Page[T]:
     items: tuple[T, ...]
     total: int  # visible matches
@@ -87,17 +146,32 @@ class Snapshot(Protocol):
     """One consistent read snapshot. All calls on one instance see the same data."""
 
     def search_notes(
-        self, query: str, *, notebook_id: str | None, limit: int, offset: int
+        self,
+        query: str,
+        *,
+        notebook_id: str | None,
+        limit: int,
+        offset: int,
+        note_filter: NoteFilter | None = None,
     ) -> Page[NoteRecord]:
         """Literal substring match on title/text/summary (LIKE wildcards escaped).
 
         Order: updated_at_ms DESC, id ASC. ``notebook_id`` that is hidden or missing gives
-        an empty page. ``limit``/``offset`` are validated by the caller.
+        an empty page. ``limit``/``offset`` are validated by the caller. ``note_filter``
+        (``None`` = no time condition) narrows matches before ``total`` and paging.
         """
         ...
 
-    def list_notes(self, *, notebook_id: str | None, limit: int, offset: int) -> Page[NoteRecord]:
-        """All visible notes (including uncategorized) or those of one visible notebook."""
+    def list_notes(
+        self,
+        *,
+        notebook_id: str | None,
+        limit: int,
+        offset: int,
+        note_filter: NoteFilter | None = None,
+    ) -> Page[NoteRecord]:
+        """All visible notes (including uncategorized) or those of one visible notebook,
+        narrowed by ``note_filter`` like ``search_notes``."""
         ...
 
     def get_note(self, note_id: str) -> NoteRecord | None: ...
@@ -116,6 +190,8 @@ class NoteSource(Protocol):
 
 
 __all__ = [
+    "LocalDates",
+    "NoteFilter",
     "NoteRecord",
     "NoteSource",
     "NotebookRecord",
@@ -125,4 +201,5 @@ __all__ = [
     "SourceErrorCode",
     "SourceStatus",
     "TagRecord",
+    "TimeRange",
 ]

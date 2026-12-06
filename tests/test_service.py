@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import date
+from zoneinfo import ZoneInfo
+
 import pytest
 
 from tests.fakes import FakeSource, note
@@ -18,9 +21,12 @@ from upnote_mcp.service import NoteService, ServiceError, safe_cut
 PROTECTED_MARK = "SYNTH-PROTECTED-TITLE-9999"
 
 
-def make(visible=None, hidden=None) -> tuple[NoteService, FakeSource]:
+SEOUL = ZoneInfo("Asia/Seoul")
+
+
+def make(visible=None, hidden=None, tz=SEOUL) -> tuple[NoteService, FakeSource]:
     src = FakeSource(visible or [note("n1")], hidden)
-    return NoteService(src), src
+    return NoteService(src, tz), src
 
 
 def code(fn, *a, **kw) -> str:
@@ -63,7 +69,7 @@ def test_query_is_trimmed_and_passed_literally():
 def test_defaults_limit_20():
     s, src = make()
     s.list_notes()
-    assert src.calls[-1] == ("list", None, 20, 0)
+    assert src.calls[-1] == ("list", None, 20, 0, None)
 
 
 # ------------------------------------------------------------------- DTO mapping
@@ -72,7 +78,8 @@ def test_defaults_limit_20():
 def test_item_fields_and_iso_time_and_preview_drops_title_line():
     s, _ = make([note("n1", "Title", text="Title\nfirst body line", notebooks=["nb"], tags=["t"])])
     it = s.list_notes().items[0]
-    assert it.updatedAt == "2023-11-14T22:15:23.456Z"
+    assert it.updatedAt == "2023-11-15T07:15:23.456+09:00"  # same instant as ...22:15:23.456Z
+    assert it.createdAt == "2023-11-15T07:13:20.000+09:00"
     assert it.preview == "first body line"
     assert (it.notebookIds, it.tags) == (["nb"], ["t"])
 
@@ -185,7 +192,7 @@ def test_notebooks_tags_status():
     assert s.list_notebooks().items[0].id == "nb1"
     assert s.list_tags().items[0].title == "tag"
     st = s.get_source_status()
-    assert st.connected and st.schemaOk and st.checkedAt.endswith("Z")
+    assert st.connected and st.schemaOk and st.checkedAt == "2023-11-15T07:13:20.000+09:00"
     assert "/" not in "".join(st.allowedSpaceNames)
 
 
@@ -424,3 +431,393 @@ def test_bad_time_version_still_detects_text_change():
     d = s.get_note("n1", limit=1)
     src.visible[0] = b
     assert code(s.get_note, "n1", offset=1, limit=1, version=d.version) == "note_changed"
+
+
+# ------------------------------------------------------------------ date filters (I-01)
+
+KST = ZoneInfo("Asia/Seoul")
+
+
+def _at(iso: str) -> float:
+    from datetime import datetime
+
+    return datetime.fromisoformat(iso).timestamp() * 1000
+
+
+def _dated() -> list:
+    """Notes around 2024-08-21 KST: boundary instants on both sides."""
+    return [
+        note("c-start", "Start", created=_at("2024-08-21T00:00:00+09:00"), updated=1.0),
+        note("c-end", "End", created=_at("2024-08-21T23:59:59.999+09:00"), updated=2.0),
+        note("c-before", "Before", created=_at("2024-08-20T23:59:59.999+09:00"), updated=3.0),
+        note("c-after", "After", created=_at("2024-08-22T00:00:00+09:00"), updated=4.0),
+        note("u-in", "Upd", created=_at("2020-01-01T00:00:00+09:00"),
+             updated=_at("2024-08-21T12:00:00+09:00")),
+        note("nul", "Nul", created=None, updated=None),
+        note("nan", "Nan", created=float("nan"), updated=float("inf")),
+    ]  # fmt: skip
+
+
+def _ids(page) -> list[str]:
+    return sorted(i.id for i in page.items)
+
+
+def test_no_date_args_pass_no_filter_to_the_source():
+    s, src = make(_dated())
+    assert s.list_notes().total == 7
+    assert src.calls[-1][-1] is None
+
+
+def test_created_one_day_bounds_are_inclusive_start_exclusive_next_midnight():
+    s, _ = make(_dated())
+    page = s.list_notes(created_from="2024-08-21", created_to="2024-08-21")
+    assert _ids(page) == ["c-end", "c-start"] and page.total == 2
+
+
+def test_open_ended_sides():
+    s, _ = make(_dated())
+    assert "c-before" not in _ids(s.list_notes(created_from="2024-08-21"))
+    assert "c-after" in _ids(s.list_notes(created_from="2024-08-21"))
+    assert _ids(s.list_notes(created_to="2024-08-20")) == ["c-before", "u-in"]
+
+
+def test_time_bounds_inclusive_both_ends():
+    s, _ = make(_dated())
+    page = s.list_notes(
+        created_from="2024-08-21T00:00:00.000+09:00", created_to="2024-08-21T23:59:59.999+09:00"
+    )
+    assert _ids(page) == ["c-end", "c-start"]
+    page = s.list_notes(
+        created_from="2024-08-21T00:00:00.001+09:00", created_to="2024-08-21T23:59:59.998+09:00"
+    )
+    assert _ids(page) == []
+
+
+def test_updated_range_and_created_updated_combination_is_and():
+    s, _ = make(_dated())
+    assert _ids(s.list_notes(updated_from="2024-08-21", updated_to="2024-08-21")) == ["u-in"]
+    both = s.list_notes(created_to="2021-01-01", updated_from="2024-08-21")
+    assert _ids(both) == ["u-in"]
+    assert _ids(s.list_notes(created_from="2024-08-21", updated_from="2024-08-21")) == []
+
+
+def test_null_and_non_finite_times_never_match_a_set_range():
+    s, _ = make(_dated())
+    page = s.list_notes(created_from="1970-01-01", updated_to="2100-12-31")
+    assert not {"nul", "nan"} & set(_ids(page))
+    assert {"nul", "nan"} <= set(_ids(s.list_notes()))  # without a range they still list
+
+
+def test_search_combines_keyword_notebook_and_dates():
+    s, _ = make(
+        [
+            note("a", "Meeting", created=_at("2024-08-21T10:00:00+09:00"), notebooks=["nb"]),
+            note("b", "Meeting", created=_at("2024-08-21T10:00:00+09:00"), notebooks=["other"]),
+            note("c", "Meeting", created=_at("2024-08-25T10:00:00+09:00"), notebooks=["nb"]),
+            note("d", "Lunch", created=_at("2024-08-21T10:00:00+09:00"), notebooks=["nb"]),
+        ]
+    )
+    page = s.search_notes(
+        "meeting", notebook_id="nb", created_from="2024-08-21", created_to="2024-08-21"
+    )
+    assert _ids(page) == ["a"] and page.total == 1
+
+
+def test_zone_decides_which_day_is_meant():
+    recs = [note("x", "X", created=_at("2024-08-21T00:00:00+00:00"))]  # 09:00 KST, 20:00 prev NY
+    seoul, _ = make(recs, tz=KST)
+    ny, _ = make(recs, tz=ZoneInfo("America/New_York"))
+    assert _ids(seoul.list_notes(created_from="2024-08-21", created_to="2024-08-21")) == ["x"]
+    assert _ids(ny.list_notes(created_from="2024-08-21", created_to="2024-08-21")) == []
+    assert _ids(ny.list_notes(created_from="2024-08-20", created_to="2024-08-20")) == ["x"]
+
+
+def test_dates_become_local_dates_and_times_become_half_open_ms():
+    s, src = make(_dated())
+    s.list_notes(created_from="2024-08-21", created_to="2024-08-21", updated_to="2024-08-21T01:00Z")
+    flt = src.calls[-1][-1]
+    assert flt.created is None and flt.updated_dates is None
+    assert (flt.created_dates.first, flt.created_dates.last) == (date(2024, 8, 21),) * 2
+    assert flt.created_dates.tz is KST
+    assert flt.updated.start_ms is None
+    assert flt.updated.end_ms == _at("2024-08-21T01:00:00+00:00") + 1
+
+
+def test_mixed_date_and_time_sides_apply_both_and_may_be_empty():
+    s, src = make(_dated())
+    s.list_notes(created_from="2024-08-21", created_to="2024-08-21T12:00+09:00")
+    flt = src.calls[-1][-1]
+    assert flt.created_dates.first == date(2024, 8, 21) and flt.created_dates.last is None
+    assert (
+        flt.created.start_ms is None and flt.created.end_ms == _at("2024-08-21T12:00:00+09:00") + 1
+    )
+    assert _ids(s.list_notes(created_from="2024-08-21", created_to="2024-08-21T12:00+09:00")) == [
+        "c-start"
+    ]
+    # a valid mixed pair with nothing inside still returns an empty page
+    page = s.list_notes(created_from="2024-08-21", created_to="2024-08-21T00:00+09:00")
+    assert _ids(page) == ["c-start"]
+    assert s.list_notes(created_from="2024-08-25", created_to="2024-08-25T00:00+09:00").total == 0
+
+
+@pytest.mark.parametrize("prefix", ["created", "updated"])
+@pytest.mark.parametrize(
+    ("lo", "hi"),
+    [
+        ("2024-09-01", "2024-08-01T23:59:59+09:00"),  # date from, time to on an earlier date
+        ("2024-08-22", "2024-08-21T23:59:59.999+09:00"),
+        ("2024-08-21T00:00:00+09:00", "2024-08-20"),  # time from, date to earlier
+        ("2024-08-22T00:00", "2024-08-21"),
+        ("2024-08-21T15:00Z", "2024-08-20"),  # 00:00 on the 22nd in Seoul
+    ],
+)
+def test_mixed_reversed_ranges_are_invalid(prefix, lo, hi):
+    s, src = make(_dated())
+    with pytest.raises(ServiceError) as ei:
+        s.list_notes(**{f"{prefix}_from": lo, f"{prefix}_to": hi})
+    assert ei.value.code == "invalid_argument"
+    assert f"{prefix}_from" in ei.value.message and "2024" not in ei.value.message
+    assert src.calls == []
+
+
+@pytest.mark.parametrize(
+    ("lo", "hi"),
+    [
+        ("2024-08-21", "2024-08-21T00:00+09:00"),  # same local day
+        ("2024-08-21", "2024-08-21T00:00:00.000+09:00"),
+        ("2024-08-21T23:59:59.999+09:00", "2024-08-21"),
+        ("2024-08-21", "2024-08-20T15:00Z"),  # 2024-08-21 00:00 in Seoul
+        ("2024-08-20T15:00Z", "2024-08-21"),
+        ("2024-08-20", "2024-08-25T10:00+09:00"),
+    ],
+)
+def test_mixed_same_or_forward_ranges_are_valid(lo, hi):
+    s, _ = make(_dated())
+    s.list_notes(created_from=lo, created_to=hi)
+    s.list_notes(updated_from=lo, updated_to=hi)
+
+
+def test_mixed_validity_follows_the_service_zone_across_dst_changes():
+    sj, _ = make(_dated(), tz=ZoneInfo("America/St_Johns"))
+    sj.list_notes(created_from="2010-11-06", created_to="2010-11-07T00:00:30-02:30")  # same
+    ny, _ = make(_dated(), tz=ZoneInfo("America/New_York"))
+    ny.list_notes(created_from="2024-11-03", created_to="2024-11-03T06:30:00Z")  # 01:30 EST
+    ny.list_notes(created_from="2024-11-03T05:30:00Z", created_to="2024-11-03")  # 01:30 EDT
+    with pytest.raises(
+        ServiceError
+    ):  # 04:00Z on Nov 3 is still Nov 3 in NY: from date Nov 4 is later
+        ny.list_notes(created_from="2024-11-04", created_to="2024-11-04T03:00:00Z")
+
+
+def test_two_dates_first_after_last_is_invalid_but_unknown_dates_are_not():
+    s, _ = make(_dated())
+    assert code(s.list_notes, created_from="2024-08-22", created_to="2024-08-21") == (
+        "invalid_argument"
+    )
+    apia, _ = make(
+        [note("a", "A", created=_at("2011-12-31T12:00:00+14:00"))], tz=ZoneInfo("Pacific/Apia")
+    )
+    skipped = apia.list_notes(created_from="2011-12-30", created_to="2011-12-30")
+    assert skipped.items == [] and skipped.total == 0  # a date that never existed: empty, no error
+
+
+def test_st_johns_date_matches_both_passes_but_not_the_gap():
+    sj = ZoneInfo("America/St_Johns")
+    s, _ = make(
+        [
+            note("first", "F", created=_at("2010-11-06T23:30:00-02:30")),
+            note("mid", "M", created=_at("2010-11-07T00:00:00-02:30")),
+            note("second", "S", created=_at("2010-11-06T23:30:00-03:30")),
+        ],
+        tz=sj,
+    )
+    nov6 = s.list_notes(created_from="2010-11-06", created_to="2010-11-06")
+    assert _ids(nov6) == ["first", "second"]
+    assert _ids(s.list_notes(created_from="2010-11-07", created_to="2010-11-07")) == ["mid"]
+
+
+BAD_DATES = [
+    "2024.08.21",
+    "2024-08-21 09:00",
+    "yesterday",
+    "",
+    "2024-13-01",
+    "1969-12-31",
+    "x" * 41,
+]
+
+
+@pytest.mark.parametrize("field", ["created_from", "created_to", "updated_from", "updated_to"])
+@pytest.mark.parametrize("bad", BAD_DATES)
+def test_bad_date_is_invalid_argument_without_echo_or_source_access(field, bad):
+    s, src = make()
+    for call in (s.list_notes, lambda **kw: s.search_notes("x", **kw)):
+        with pytest.raises(ServiceError) as ei:
+            call(**{field: bad})
+        assert ei.value.code == "invalid_argument"
+        assert field in ei.value.message and "YYYY-MM-DD" in ei.value.message
+        assert bad.strip() == "" or bad not in ei.value.message
+    assert src.calls == []
+
+
+@pytest.mark.parametrize("value", [20240821, True, 1.5, ["2024-08-21"]])
+def test_non_string_date_is_invalid_argument(value):
+    s, _ = make()
+    assert code(s.list_notes, created_from=value) == "invalid_argument"
+
+
+@pytest.mark.parametrize("prefix", ["created", "updated"])
+@pytest.mark.parametrize(
+    ("lo", "hi"),
+    [("2024-08-22", "2024-08-21"), ("2024-08-21T10:00", "2024-08-21T09:59")],
+)
+def test_from_after_to_is_invalid(prefix, lo, hi):
+    s, src = make()
+    assert code(s.list_notes, **{f"{prefix}_from": lo, f"{prefix}_to": hi}) == "invalid_argument"
+    assert src.calls == []
+
+
+def test_same_instant_for_from_and_to_is_valid_and_matches_that_millisecond():
+    t = "2024-08-21T10:00:00.000+09:00"
+    s, _ = make([note("hit", "T", created=_at(t)), note("miss", "T", created=_at(t) + 1)])
+    assert _ids(s.list_notes(created_from=t, created_to=t)) == ["hit"]
+
+
+def test_from_after_to_names_the_pair_not_the_input():
+    s, _ = make()
+    with pytest.raises(ServiceError) as ei:
+        s.list_notes(updated_from="2024-08-22", updated_to="2024-08-21")
+    assert "updated_from" in ei.value.message and "2024-08" not in ei.value.message
+
+
+def test_paging_and_total_stay_consistent_under_a_filter():
+    recs = [
+        note(f"n{i:02d}", "T", created=_at("2024-08-21T10:00:00+09:00"), updated=float(i))
+        for i in range(7)
+    ] + [note("out", "T", created=_at("2024-08-30T10:00:00+09:00"), updated=99.0)]
+    s, _ = make(recs)
+    got: list[str] = []
+    off = 0
+    while True:
+        page = s.list_notes(limit=3, offset=off, created_from="2024-08-21", created_to="2024-08-21")
+        got += [i.id for i in page.items]
+        assert page.total == 7
+        if not page.hasMore:
+            break
+        off = page.nextOffset
+    assert sorted(got) == [f"n{i:02d}" for i in range(7)]
+
+
+def test_protected_notes_do_not_appear_under_a_date_filter():
+    visible = [note("v", "Vis", created=_at("2024-08-21T10:00:00+09:00"))]
+    hidden = [note("h", PROTECTED_MARK, created=_at("2024-08-21T10:00:00+09:00"))]
+    s, _ = make(visible, hidden)
+    page = s.list_notes(created_from="2024-08-21", created_to="2024-08-21")
+    assert _ids(page) == ["v"] and PROTECTED_MARK not in page.model_dump_json()
+    assert s.search_notes(PROTECTED_MARK, created_from="2024-08-21").total == 0
+
+
+def test_item_has_created_at_with_local_offset_and_null_for_bad_values():
+    s, _ = make(_dated())
+    items = {i.id: i for i in s.list_notes().items}
+    assert items["c-start"].createdAt == "2024-08-21T00:00:00.000+09:00"
+    assert items["c-end"].createdAt == "2024-08-21T23:59:59.999+09:00"
+    for k in ("nul", "nan"):
+        assert items[k].createdAt is None and items[k].updatedAt is None
+
+
+def test_all_times_use_the_injected_zone_everywhere():
+    ny = ZoneInfo("America/New_York")
+    s, _ = make([note("n1", "T")], tz=ny)
+    it = s.list_notes().items[0]
+    d = s.get_note("n1")
+    assert it.updatedAt == d.updatedAt == "2023-11-14T17:15:23.456-05:00"
+    assert it.createdAt == d.createdAt == "2023-11-14T17:13:20.000-05:00"
+    assert s.get_source_status().checkedAt == "2023-11-14T17:13:20.000-05:00"
+
+
+def test_version_token_is_independent_of_the_zone():
+    a, _ = make([note("n1", "T")], tz=KST)
+    b, _ = make([note("n1", "T")], tz=ZoneInfo("America/New_York"))
+    assert a.get_note("n1").version == b.get_note("n1").version
+
+
+def test_size_cap_still_holds_with_created_at(monkeypatch):
+    monkeypatch.setattr(svc, "MAX_RESPONSE_BYTES", 3000)
+    s, _ = make([note(f"n{i}", "T" * 400, tags=["t" * 100] * 3) for i in range(30)])
+    page = s.list_notes(limit=30)
+    assert page.hasMore and 0 < len(page.items) < 30
+    assert len(page.model_dump_json().encode()) <= 3000
+
+
+# --------------------------------------------- lenient mixed-range rejection (re-review 2)
+
+SJ = ZoneInfo("America/St_Johns")  # 2009-11-01 00:01 NDT -> 23:01 NST: local midnight happens twice
+
+
+def _sj_notes() -> list:
+    return [
+        note("sj-a", "A", created=_at("2009-11-01T02:30:30+00:00")),  # local 11-01 00:00:30-02:30
+        note("sj-b", "B", created=_at("2009-11-01T03:00:00+00:00")),  # local 10-31 23:30-03:30
+    ]
+
+
+def test_st_johns_valid_mixed_ranges_are_not_rejected():
+    s, _ = make(_sj_notes(), tz=SJ)
+    page = s.list_notes(created_from="2009-11-01", created_to="2009-11-01T03:00Z")
+    assert _ids(page) == ["sj-a"]
+    page = s.list_notes(created_from="2009-11-01T02:30Z", created_to="2009-10-31")
+    assert _ids(page) == ["sj-b"]
+    # and the same on the updated side
+    s.list_notes(updated_from="2009-11-01", updated_to="2009-11-01T03:00Z")
+
+
+def test_seoul_reversed_mixed_ranges_stay_invalid_both_ways():
+    s, _ = make()
+    assert code(
+        s.list_notes, created_from="2024-09-01", created_to="2024-08-01T23:59:59+09:00"
+    ) == ("invalid_argument")
+    assert code(s.list_notes, updated_from="2024-08-22T00:00+09:00", updated_to="2024-08-21") == (
+        "invalid_argument"
+    )
+
+
+def test_mixed_boundary_at_the_exact_midnight_instants_in_seoul():
+    s, _ = make()
+    s.list_notes(created_from="2024-08-21", created_to="2024-08-21T00:00:00.000+09:00")  # == start
+    assert code(
+        s.list_notes, created_from="2024-08-21", created_to="2024-08-20T23:59:59.999+09:00"
+    ) == ("invalid_argument")
+    s.list_notes(created_from="2024-08-21T23:59:59.999+09:00", created_to="2024-08-21")
+    assert code(
+        s.list_notes, created_from="2024-08-22T00:00:00+09:00", created_to="2024-08-21"
+    ) == ("invalid_argument")
+
+
+def test_apia_skipped_date_mixed_is_lenient_but_clear_reversal_is_invalid():
+    apia, _ = make(tz=ZoneInfo("Pacific/Apia"))
+    # 2011-12-30 never existed: valid pair that simply matches nothing
+    page = apia.list_notes(created_from="2011-12-30", created_to="2011-12-30T09:59:59Z")
+    assert page.total == 0
+    assert code(apia.list_notes, created_from="2011-12-30", created_to="2011-12-28T00:00Z") == (
+        "invalid_argument"
+    )
+
+
+def test_gap_at_midnight_uses_the_more_generous_reading():
+    sp = ZoneInfo("America/Sao_Paulo")  # 2018-11-04 00:00 does not exist (gap to 01:00)
+    s, _ = make(tz=sp)
+    s.list_notes(created_from="2018-11-04", created_to="2018-11-04T02:00:00Z")  # fold=1 reading
+    assert code(s.list_notes, created_from="2018-11-04", created_to="2018-11-04T01:59:59Z") == (
+        "invalid_argument"
+    )
+
+
+def test_new_york_overlap_hour_mixed_boundaries():
+    ny, _ = make(tz=ZoneInfo("America/New_York"))
+    ny.list_notes(created_from="2024-11-03", created_to="2024-11-03T06:30:00Z")
+    ny.list_notes(created_from="2024-11-03T03:59:59Z", created_to="2024-11-02")  # before 00:00 EDT
+    assert code(ny.list_notes, created_from="2024-11-03T05:30:00Z", created_to="2024-11-02") == (
+        "invalid_argument"
+    )
+    ny.list_notes(created_from="2024-03-10", created_to="2024-03-10T05:00:00Z")  # spring day

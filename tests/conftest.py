@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.synthetic_db import build_synthetic_db
+from tests.fixtures.synthetic_db import build_dates_db, build_synthetic_db, build_time_db
 
 
 @pytest.fixture
@@ -16,6 +16,18 @@ def anyio_backend() -> str:
 def synthetic_db(tmp_path: Path) -> Path:
     """Path to a fresh synthetic UpNote-like SQLite DB (WAL mode). Never a real DB."""
     return build_synthetic_db(tmp_path / "upnote.sqlite3")
+
+
+@pytest.fixture
+def time_db(tmp_path: Path) -> Path:
+    """Synthetic DB with createdAt/updatedAt edge cases (I-01 date filter)."""
+    return build_time_db(tmp_path / "upnote-time.sqlite3")
+
+
+@pytest.fixture
+def dates_db(tmp_path: Path) -> Path:
+    """Synthetic DB with instants around DST transitions (LocalDates filter)."""
+    return build_dates_db(tmp_path / "upnote-dates.sqlite3")
 
 
 @pytest.fixture(autouse=True)

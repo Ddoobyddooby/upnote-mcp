@@ -7,6 +7,7 @@ values are always bound parameters.
 
 from __future__ import annotations
 
+import math
 import sqlite3
 import time
 from collections.abc import Iterator, Sequence
@@ -16,19 +17,24 @@ from upnote_mcp.config import Settings, load_settings
 from upnote_mcp.db import DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_RETRIES, read_snapshot
 from upnote_mcp.policy import Access, compute_access
 from upnote_mcp.records import (
+    LocalDates,
     NotebookRecord,
+    NoteFilter,
     NoteRecord,
     NoteSource,
     Page,
     Snapshot,
     SourceStatus,
     TagRecord,
+    TimeRange,
 )
 
 _SQL_ORDER = "ORDER BY updatedAt DESC, id ASC"
-_SQL_ALL_IDS = f"SELECT id FROM notes WHERE deleted = 0 AND trashed = 0 {_SQL_ORDER}"  # noqa: S608
+_SQL_ALL_IDS = (
+    f"SELECT id, createdAt, updatedAt FROM notes WHERE deleted = 0 AND trashed = 0 {_SQL_ORDER}"  # noqa: S608
+)
 _SQL_SEARCH_IDS = (
-    "SELECT id FROM notes WHERE deleted = 0 AND trashed = 0 AND ("  # noqa: S608
+    "SELECT id, createdAt, updatedAt FROM notes WHERE deleted = 0 AND trashed = 0 AND ("  # noqa: S608
     "title LIKE ?1 ESCAPE '\\' OR text LIKE ?1 ESCAPE '\\' OR summary LIKE ?1 ESCAPE '\\') "
     f"{_SQL_ORDER}"
 )
@@ -45,6 +51,36 @@ def _like_literal(query: str) -> str:
 
 def _num(value: object) -> float | None:
     return float(value) if isinstance(value, int | float) else None
+
+
+def _in_range(value: object, bounds: TimeRange) -> bool:
+    """``start <= value < end``; NULL, text and non-finite values never match a set range."""
+    if bounds.start_ms is None and bounds.end_ms is None:
+        return True
+    number = _num(value)
+    if number is None or not math.isfinite(number):
+        return False
+    if bounds.start_ms is not None and number < bounds.start_ms:
+        return False
+    return bounds.end_ms is None or number < bounds.end_ms
+
+
+def _in_dates(value: object, dates: LocalDates) -> bool:
+    """Local calendar date match; NULL, text and non-finite values never match."""
+    number = _num(value)
+    return number is not None and math.isfinite(number) and dates.contains(number)
+
+
+def _time_match(created: object, updated: object, note_filter: NoteFilter | None) -> bool:
+    if note_filter is None:
+        return True
+    f = note_filter
+    return (
+        (f.created is None or _in_range(created, f.created))
+        and (f.updated is None or _in_range(updated, f.updated))
+        and (f.created_dates is None or _in_dates(created, f.created_dates))
+        and (f.updated_dates is None or _in_dates(updated, f.updated_dates))
+    )
 
 
 class _UpNoteSnapshot:
@@ -74,14 +110,19 @@ class _UpNoteSnapshot:
         notebook_id: str | None,
         limit: int,
         offset: int,
+        note_filter: NoteFilter | None,
     ) -> Page[NoteRecord]:
         allowed = self._access.visible_notes
         if notebook_id is not None:
             if notebook_id not in self._access.notebooks:
                 return Page(items=(), total=0, has_more=False)  # hidden == missing
             allowed = self._access.notebook_notes[notebook_id]
-        # visibility first, then count and cut the page
-        ids = [r[0] for r in self._con.execute(sql, params) if r[0] in allowed]
+        # visibility and time conditions first, then count and cut the page
+        ids = [
+            note_id
+            for note_id, created, updated in self._con.execute(sql, params)
+            if note_id in allowed and _time_match(created, updated, note_filter)
+        ]
         window = ids[offset : offset + limit]
         items = tuple(self._fetch(note_id) for note_id in window)
         return Page(
@@ -96,12 +137,26 @@ class _UpNoteSnapshot:
 
     # -- Snapshot --------------------------------------------------------------------
     def search_notes(
-        self, query: str, *, notebook_id: str | None, limit: int, offset: int
+        self,
+        query: str,
+        *,
+        notebook_id: str | None,
+        limit: int,
+        offset: int,
+        note_filter: NoteFilter | None = None,
     ) -> Page[NoteRecord]:
-        return self._page(_SQL_SEARCH_IDS, (_like_literal(query),), notebook_id, limit, offset)
+        params = (_like_literal(query),)
+        return self._page(_SQL_SEARCH_IDS, params, notebook_id, limit, offset, note_filter)
 
-    def list_notes(self, *, notebook_id: str | None, limit: int, offset: int) -> Page[NoteRecord]:
-        return self._page(_SQL_ALL_IDS, (), notebook_id, limit, offset)
+    def list_notes(
+        self,
+        *,
+        notebook_id: str | None,
+        limit: int,
+        offset: int,
+        note_filter: NoteFilter | None = None,
+    ) -> Page[NoteRecord]:
+        return self._page(_SQL_ALL_IDS, (), notebook_id, limit, offset, note_filter)
 
     def get_note(self, note_id: str) -> NoteRecord | None:
         if note_id not in self._access.visible_notes:

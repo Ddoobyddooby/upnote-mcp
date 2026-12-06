@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -13,17 +15,44 @@ from tests.fixtures.synthetic_db import (
     ALLOWED_NONE,
     ALLOWED_OPEN,
     CASES,
+    DATES_ALL_VISIBLE,
+    DATES_APIA_SKIPPED_DAY,
+    DATES_LORD_HOWE_OCT31,
+    DATES_PROTECTED_ID,
+    DATES_ST_JOHNS_NOV1,
+    DATES_ST_JOHNS_OCT31,
     DEFAULT_EXPECTED_NOTEBOOK_NOTES_BY_ALLOWED,
     DEFAULT_EXPECTED_ORDER_TIE,
     DEFAULT_EXPECTED_TAG_COUNTS,
     DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED,
     ERROR_CASES,
     SOURCE_ERROR,
+    TIME_ALL_VISIBLE,
+    TIME_END_MS,
+    TIME_EXPECTED_BOTH,
+    TIME_EXPECTED_CREATED,
+    TIME_EXPECTED_UPDATED,
+    TIME_IN_NOTEBOOK,
+    TIME_KEYWORD,
+    TIME_NOTEBOOK_ID,
+    TIME_ORDER_ALL,
+    TIME_PROTECTED_ID,
+    TIME_START_MS,
     build_error_db,
+    dates_protected_markers,
     default_protected_markers,
+    time_protected_markers,
 )
 from upnote_mcp.config import Settings
-from upnote_mcp.records import NoteRecord, NoteSource, Snapshot, SourceError
+from upnote_mcp.records import (
+    LocalDates,
+    NoteFilter,
+    NoteRecord,
+    NoteSource,
+    Snapshot,
+    SourceError,
+    TimeRange,
+)
 from upnote_mcp.repository import UpNoteSource
 
 ALL = 10_000
@@ -284,3 +313,268 @@ def test_autouse_fixture_points_the_env_at_a_missing_path(tmp_path: Path) -> Non
     path = Path(os.environ["UPNOTE_MCP_DB_PATH"])
     assert path.is_relative_to(tmp_path) and not path.exists()
     assert "UPNOTE_MCP_SPACES" not in os.environ
+
+
+# -- I-01: date filter ---------------------------------------------------------------------
+_RANGE = TimeRange(TIME_START_MS, TIME_END_MS)
+
+
+def _time_list(
+    path: Path, note_filter: NoteFilter | None, *, notebook_id: str | None = None, **kw: int
+):
+    with _source(path).snapshot() as snap:
+        return snap.list_notes(
+            notebook_id=notebook_id,
+            limit=kw.get("limit", ALL),
+            offset=kw.get("offset", 0),
+            note_filter=note_filter,
+        )
+
+
+def test_time_fixture_baseline_has_no_filter_effect(time_db: Path) -> None:
+    for empty in (None, NoteFilter(), NoteFilter(TimeRange(), TimeRange())):
+        page = _time_list(time_db, empty)
+        assert tuple(_ids(page.items)) == TIME_ORDER_ALL  # odd-time notes included
+        assert page.total == len(TIME_ORDER_ALL)
+    assert set(TIME_ORDER_ALL) == TIME_ALL_VISIBLE and TIME_PROTECTED_ID not in TIME_ALL_VISIBLE
+
+
+@pytest.mark.parametrize(
+    ("note_filter", "expected"),
+    [
+        (NoteFilter(created=_RANGE), TIME_EXPECTED_CREATED),
+        (NoteFilter(updated=_RANGE), TIME_EXPECTED_UPDATED),
+        (NoteFilter(created=_RANGE, updated=_RANGE), TIME_EXPECTED_BOTH),
+    ],
+    ids=["created", "updated", "both-and"],
+)
+def test_time_filter_matches_expected_and_keeps_order(
+    time_db: Path, note_filter: NoteFilter, expected: frozenset[str]
+) -> None:
+    page = _time_list(time_db, note_filter)
+    assert set(_ids(page.items)) == expected and page.total == len(expected)
+    assert _ids(page.items) == [i for i in TIME_ORDER_ALL if i in expected]
+
+
+def test_time_filter_boundaries_are_start_inclusive_end_exclusive(time_db: Path) -> None:
+    ids = set(_ids(_time_list(time_db, NoteFilter(updated=_RANGE)).items))
+    assert {"t-start-edge", "t-end-minus-1ms", "t-fraction-in"} <= ids
+    assert not ids & {"t-end-edge", "t-fraction-before", "t-before", "t-after"}
+    assert TIME_END_MS - 1 > TIME_START_MS
+
+
+def test_time_filter_one_sided_ranges(time_db: Path) -> None:
+    only_start = _ids(
+        _time_list(time_db, NoteFilter(updated=TimeRange(start_ms=TIME_END_MS))).items
+    )
+    # numeric updatedAt >= end; NULL, text and +/-inf never match a set range
+    assert only_start == ["t-huge", "t-created-in-updated-after", "t-after", "t-end-edge"]
+    only_end = _ids(_time_list(time_db, NoteFilter(updated=TimeRange(end_ms=TIME_START_MS))).items)
+    assert only_end == ["t-fraction-before", "t-before"]
+
+
+def test_time_filter_non_numeric_and_non_finite_never_match(time_db: Path) -> None:
+    wide = TimeRange(-1e308, 1e308)
+    for note_filter in (NoteFilter(created=wide), NoteFilter(updated=wide)):
+        ids = set(_ids(_time_list(time_db, note_filter).items))
+        assert not ids & {"t-null", "t-text-time", "t-inf"}
+        assert "t-both-in" in ids
+    huge_only = NoteFilter(created=TimeRange(start_ms=1e299))
+    assert _ids(_time_list(time_db, huge_only).items) == ["t-huge"]
+
+
+def test_time_filter_empty_result_and_inverted_range(time_db: Path) -> None:
+    for note_filter in (
+        NoteFilter(updated=TimeRange(1.0, 2.0)),
+        NoteFilter(updated=TimeRange(TIME_END_MS, TIME_START_MS)),  # start > end: nothing
+        NoteFilter(updated=TimeRange(TIME_START_MS, TIME_START_MS)),  # empty half-open interval
+    ):
+        page = _time_list(time_db, note_filter)
+        assert (page.items, page.total, page.has_more) == ((), 0, False)
+
+
+def test_time_filter_with_keyword_search(time_db: Path) -> None:
+    with _source(time_db).snapshot() as snap:
+        page = snap.search_notes(
+            TIME_KEYWORD,
+            notebook_id=None,
+            limit=ALL,
+            offset=0,
+            note_filter=NoteFilter(created=_RANGE),
+        )
+        none = snap.search_notes(
+            "없는키워드",
+            notebook_id=None,
+            limit=ALL,
+            offset=0,
+            note_filter=NoteFilter(created=_RANGE),
+        )
+        plain = snap.search_notes(TIME_KEYWORD, notebook_id=None, limit=ALL, offset=0)
+    assert set(_ids(page.items)) == TIME_EXPECTED_CREATED and page.total == len(
+        TIME_EXPECTED_CREATED
+    )
+    assert none.total == 0
+    assert set(_ids(plain.items)) == TIME_ALL_VISIBLE  # filter=None unchanged; protected hidden
+
+
+def test_time_filter_with_notebook(time_db: Path) -> None:
+    page = _time_list(time_db, NoteFilter(updated=_RANGE), notebook_id=TIME_NOTEBOOK_ID)
+    assert set(_ids(page.items)) == TIME_IN_NOTEBOOK & TIME_EXPECTED_UPDATED == {"t-both-in"}
+    unfiltered = _time_list(time_db, None, notebook_id=TIME_NOTEBOOK_ID)
+    assert set(_ids(unfiltered.items)) == TIME_IN_NOTEBOOK
+    hidden = _time_list(time_db, NoteFilter(updated=_RANGE), notebook_id="nb-t-locked")
+    assert (hidden.items, hidden.total) == ((), 0)
+
+
+def test_time_filter_total_has_more_and_offset_are_consistent(time_db: Path) -> None:
+    note_filter = NoteFilter(updated=_RANGE)
+    expected = [i for i in TIME_ORDER_ALL if i in TIME_EXPECTED_UPDATED]
+    seen: list[str] = []
+    for offset in range(0, len(expected) + 2, 2):
+        page = _time_list(time_db, note_filter, limit=2, offset=offset)
+        assert page.total == len(expected)  # total counts filtered matches, not the page
+        assert page.has_more == (offset + 2 < len(expected))
+        seen += _ids(page.items)
+    assert seen == expected
+    beyond = _time_list(time_db, note_filter, limit=2, offset=100)
+    assert (beyond.items, beyond.total, beyond.has_more) == ((), len(expected), False)
+
+
+def test_time_filter_never_exposes_protected_notes(time_db: Path) -> None:
+    marker = time_protected_markers()[TIME_PROTECTED_ID]
+    wide = TimeRange(0.0, 1e308)
+    with _source(time_db).snapshot() as snap:
+        pages = [
+            snap.list_notes(
+                notebook_id=None, limit=ALL, offset=0, note_filter=NoteFilter(wide, wide)
+            ),
+            snap.search_notes(
+                "protected", notebook_id=None, limit=ALL, offset=0, note_filter=NoteFilter(wide)
+            ),
+            snap.search_notes(marker, notebook_id=None, limit=ALL, offset=0, note_filter=None),
+        ]
+    for page in pages:
+        assert TIME_PROTECTED_ID not in _ids(page.items)
+        assert marker not in repr(page)
+    assert pages[1].total == 0 and pages[2].total == 0
+
+
+def test_time_filter_reads_do_not_change_the_default_fixture(synthetic_db: Path) -> None:
+    with _source(synthetic_db).snapshot() as snap:
+        base = snap.list_notes(notebook_id=None, limit=ALL, offset=0)
+        same = snap.list_notes(notebook_id=None, limit=ALL, offset=0, note_filter=NoteFilter())
+        none = snap.list_notes(
+            notebook_id=None, limit=ALL, offset=0, note_filter=NoteFilter(TimeRange(1e308, None))
+        )
+    assert base == same and none.total == 0
+
+
+# -- I-01 re-review 1: LocalDates ---------------------------------------------------------
+def _day(tz: str, first: str | None, last: str | None = None) -> LocalDates:
+    parse = date.fromisoformat
+    return LocalDates(parse(first) if first else None, parse(last) if last else None, ZoneInfo(tz))
+
+
+def _dates_page(path: Path, note_filter: NoteFilter, **kw: int):
+    return _time_list(path, note_filter, **kw)
+
+
+@pytest.mark.parametrize("field", ["created_dates", "updated_dates"])
+def test_local_dates_st_johns_dst_fallback_across_midnight(dates_db: Path, field: str) -> None:
+    tz = "America/St_Johns"
+    nov1 = _dates_page(dates_db, NoteFilter(**{field: _day(tz, "2009-11-01", "2009-11-01")}))
+    assert set(_ids(nov1.items)) == DATES_ST_JOHNS_NOV1 and nov1.total == 2
+    oct31 = _dates_page(dates_db, NoteFilter(**{field: _day(tz, "2009-10-31", "2009-10-31")}))
+    assert set(_ids(oct31.items)) == DATES_ST_JOHNS_OCT31 and oct31.total == 1
+    both = _dates_page(dates_db, NoteFilter(**{field: _day(tz, "2009-10-31", "2009-11-01")}))
+    assert set(_ids(both.items)) == DATES_ST_JOHNS_NOV1 | DATES_ST_JOHNS_OCT31
+
+
+def test_local_dates_pages_total_and_has_more(dates_db: Path) -> None:
+    note_filter = NoteFilter(updated_dates=_day("America/St_Johns", "2009-11-01", "2009-11-01"))
+    first = _dates_page(dates_db, note_filter, limit=1, offset=0)
+    second = _dates_page(dates_db, note_filter, limit=1, offset=1)
+    assert (first.total, first.has_more, second.total, second.has_more) == (2, True, 2, False)
+    assert set(_ids(first.items)) | set(_ids(second.items)) == DATES_ST_JOHNS_NOV1
+
+
+def test_local_dates_skipped_day_is_an_empty_result_not_an_error(dates_db: Path) -> None:
+    skipped = _day("Pacific/Apia", DATES_APIA_SKIPPED_DAY, DATES_APIA_SKIPPED_DAY)
+    page = _dates_page(dates_db, NoteFilter(updated_dates=skipped))
+    assert (page.items, page.total, page.has_more) == ((), 0, False)
+    around = _dates_page(
+        dates_db, NoteFilter(updated_dates=_day("Pacific/Apia", "2011-12-29", "2011-12-31"))
+    )
+    assert set(_ids(around.items)) == {"d-apia-1229", "d-apia-1231"}
+
+
+def test_local_dates_lord_howe_half_hour_shift(dates_db: Path) -> None:
+    page = _dates_page(
+        dates_db, NoteFilter(created_dates=_day("Australia/Lord_Howe", "2010-04-04", "2010-04-04"))
+    )
+    assert set(_ids(page.items)) == DATES_LORD_HOWE_OCT31
+    nxt = _dates_page(
+        dates_db, NoteFilter(created_dates=_day("Australia/Lord_Howe", "2010-04-05", "2010-04-05"))
+    )
+    assert "d-lh-next-day" in _ids(nxt.items) and not set(_ids(nxt.items)) & DATES_LORD_HOWE_OCT31
+
+
+def test_local_dates_one_sided(dates_db: Path) -> None:
+    tz = "America/St_Johns"
+    after = _dates_page(dates_db, NoteFilter(updated_dates=_day(tz, "2009-11-01")))
+    assert set(_ids(after.items)) >= DATES_ST_JOHNS_NOV1
+    assert not set(_ids(after.items)) & DATES_ST_JOHNS_OCT31
+    before = _dates_page(dates_db, NoteFilter(updated_dates=_day(tz, None, "2009-10-31")))
+    assert set(_ids(before.items)) >= DATES_ST_JOHNS_OCT31
+    assert not set(_ids(before.items)) & DATES_ST_JOHNS_NOV1
+
+
+def test_local_dates_ands_with_time_range_and_other_field(dates_db: Path) -> None:
+    tz = "America/St_Johns"
+    day = _day(tz, "2009-11-01", "2009-11-01")
+    cut = TimeRange(start_ms=1_257_044_400_000.0)  # 2009-11-01T03:00:00Z
+    page = _dates_page(dates_db, NoteFilter(updated=cut, updated_dates=day))
+    assert _ids(page.items) == ["d-sj-0330-30z"]
+    mixed = _dates_page(
+        dates_db,
+        NoteFilter(created_dates=day, updated_dates=_day(tz, "2009-10-31", "2009-10-31")),
+    )
+    assert mixed.total == 0  # created and updated are the same instant: no note is both
+
+
+def test_local_dates_never_match_null_text_or_non_finite(dates_db: Path) -> None:
+    wide = LocalDates(date(1, 1, 2), date(9999, 12, 30), ZoneInfo("UTC"))
+    for note_filter in (NoteFilter(created_dates=wide), NoteFilter(updated_dates=wide)):
+        ids = set(_ids(_dates_page(dates_db, note_filter).items))
+        assert not ids & {"d-null", "d-text", "d-huge", "d-inf"}
+        assert ids  # numeric notes still match
+    plain = _dates_page(dates_db, NoteFilter())
+    assert set(_ids(plain.items)) == DATES_ALL_VISIBLE  # no condition: odd values included
+
+
+def test_local_dates_system_timezone_when_tz_is_none(dates_db: Path) -> None:
+    page = _dates_page(
+        dates_db, NoteFilter(updated_dates=LocalDates(date(2009, 10, 30), date(2009, 11, 2)))
+    )
+    assert {"d-sj-0230-30z", "d-sj-0300-00z", "d-sj-0330-30z"} <= set(_ids(page.items))
+
+
+def test_local_dates_never_expose_protected_notes(dates_db: Path) -> None:
+    marker = dates_protected_markers()[DATES_PROTECTED_ID]
+    day = LocalDates(date(2009, 10, 31), date(2009, 11, 2), ZoneInfo("UTC"))
+    with _source(dates_db).snapshot() as snap:
+        pages = [
+            snap.list_notes(
+                notebook_id=None, limit=ALL, offset=0, note_filter=NoteFilter(created_dates=day)
+            ),
+            snap.search_notes(
+                "protected",
+                notebook_id=None,
+                limit=ALL,
+                offset=0,
+                note_filter=NoteFilter(updated_dates=day),
+            ),
+        ]
+    for page in pages:
+        assert DATES_PROTECTED_ID not in _ids(page.items) and marker not in repr(page)
+    assert pages[1].total == 0

@@ -979,6 +979,176 @@ def build_synthetic_db(path: Path) -> Path:
 
 
 # =========================================================================================
+# TIME fixture (I-01): createdAt/updatedAt edge cases for the date filter. Separate from the
+# default fixture so the visibility expectations above stay untouched.
+# =========================================================================================
+
+TIME_START_MS = 1_736_000_000_000.0  # inclusive lower bound used by the expectations
+TIME_END_MS = 1_737_000_000_000.0  # exclusive upper bound
+TIME_KEYWORD = "시각케이스"  # in the title of every time note (visible ones and the protected one)
+TIME_NOTEBOOK_ID = "nb-t-open"  # holds the in-notebook subset (TIME_IN_NOTEBOOK)
+_DAY = 86_400_000.0
+_S, _E = TIME_START_MS, TIME_END_MS
+_INF = float("inf")
+
+# id -> (createdAt, updatedAt). Written by hand; both ranges are [TIME_START_MS, TIME_END_MS).
+_TIME_NOTES: dict[str, tuple[Any, Any]] = {
+    "t-both-in": (_S + _DAY, _S + 2 * _DAY),
+    "t-start-edge": (_S, _S),  # exactly start: included
+    "t-end-minus-1ms": (_E - 1, _E - 1),  # last included millisecond
+    "t-end-edge": (_E, _E),  # exactly end: excluded
+    "t-fraction-in": (_S + 0.5, _E - 0.5),  # fractional ms, inside
+    "t-fraction-before": (_S - 0.5, _S - 0.5),  # fractional ms, just before start
+    "t-created-in-updated-after": (_S + _DAY, _E + 5 * _DAY),
+    "t-created-before-updated-in": (_S - 5 * _DAY, _S + 3 * _DAY),
+    "t-before": (_S - _DAY, _S - _DAY),
+    "t-after": (_E + _DAY, _E + _DAY),
+    "t-null": (None, None),
+    "t-text-time": ("2025-01-10", "2025-01-10"),  # text stored in a DOUBLE column
+    "t-huge": (1e300, 1e300),  # finite but far beyond any range end
+    "t-inf": (-_INF, _INF),  # non-finite: never matches a set range
+}
+TIME_PROTECTED_ID = "t-protected-in-range"  # locked notebook, times inside both ranges
+
+TIME_ALL_VISIBLE: frozenset[str] = frozenset(_TIME_NOTES)
+# createdAt in [start, end)
+TIME_EXPECTED_CREATED: frozenset[str] = frozenset(
+    {
+        "t-both-in",
+        "t-start-edge",
+        "t-end-minus-1ms",
+        "t-fraction-in",
+        "t-created-in-updated-after",
+    }
+)
+# updatedAt in [start, end)
+TIME_EXPECTED_UPDATED: frozenset[str] = frozenset(
+    {
+        "t-both-in",
+        "t-start-edge",
+        "t-end-minus-1ms",
+        "t-fraction-in",
+        "t-created-before-updated-in",
+    }
+)
+TIME_EXPECTED_BOTH: frozenset[str] = TIME_EXPECTED_CREATED & TIME_EXPECTED_UPDATED
+# Notes placed in TIME_NOTEBOOK_ID (the rest are uncategorized); the protected note is not here.
+TIME_IN_NOTEBOOK: frozenset[str] = frozenset(
+    {"t-both-in", "t-end-edge", "t-created-in-updated-after", "t-before", "t-null"}
+)
+# Full order with no filter: updatedAt DESC (SQLite ranks text above numbers; NULL last).
+TIME_ORDER_ALL: tuple[str, ...] = (
+    "t-text-time",
+    "t-inf",
+    "t-huge",
+    "t-created-in-updated-after",
+    "t-after",
+    "t-end-edge",
+    "t-fraction-in",
+    "t-end-minus-1ms",
+    "t-created-before-updated-in",
+    "t-both-in",
+    "t-start-edge",
+    "t-fraction-before",
+    "t-before",
+    "t-null",
+)
+
+
+def _build_time() -> _Db:
+    d = _Db()
+    d.notebook(TIME_NOTEBOOK_ID, "시각 노트북")
+    d.notebook("nb-t-locked", "시각 잠금", protect=True, locked=1)
+    for note_id, (created, updated) in _TIME_NOTES.items():
+        title, text = f"{TIME_KEYWORD} {note_id}", f"본문 {note_id}"
+        d.note(note_id, title, text, createdAt=created, updatedAt=updated)
+        if note_id in TIME_IN_NOTEBOOK:
+            d.member(note_id, org=[TIME_NOTEBOOK_ID], nb=[TIME_NOTEBOOK_ID])
+    d.note(
+        TIME_PROTECTED_ID,
+        f"{TIME_KEYWORD} protected",
+        "보호된 본문",
+        protect=True,
+        createdAt=_S + _DAY,
+        updatedAt=_S + _DAY,
+    )
+    d.member(TIME_PROTECTED_ID, org=["nb-t-locked"], nb=["nb-t-locked"])
+    return d
+
+
+def time_protected_markers() -> dict[str, str]:
+    """Protected id -> marker for the TIME fixture (must never appear in any result)."""
+    return dict(_build_time().markers)
+
+
+def build_time_db(path: Path) -> Path:
+    """TIME fixture (I-01). Expectations: ``TIME_*`` constants."""
+    return _build_time().write(path)
+
+
+# =========================================================================================
+# DATES fixture (I-01 re-review 1): instants around DST transitions for LocalDates.
+# =========================================================================================
+
+DATES_PROTECTED_ID = "d-protected"
+# id -> epoch ms (createdAt == updatedAt). UTC instants noted per case.
+_DATES_NOTES: dict[str, Any] = {
+    # America/St_Johns 2009-11-01: clocks go back 00:01 NDT -> 23:31 NST (02:31Z)
+    "d-sj-0230-30z": 1_257_042_630_000.0,  # 2009-11-01T02:30:30Z = Nov 1 00:00:30 NDT
+    "d-sj-0300-00z": 1_257_044_400_000.0,  # 2009-11-01T03:00:00Z = Oct 31 23:30:00 NST
+    "d-sj-0330-30z": 1_257_046_230_000.0,  # 2009-11-01T03:30:30Z = Nov 1 00:00:30 NST
+    # Pacific/Apia: 2011-12-30 does not exist (skipped)
+    "d-apia-1229": 1_325_199_600_000.0,  # 2011-12-29T23:00:00Z = Dec 29 13:00 -10:00
+    "d-apia-1231": 1_325_241_000_000.0,  # 2011-12-30T10:30:00Z = Dec 31 00:30 +14:00
+    # Australia/Lord_Howe 2010-04-04: 02:00 +11:00 -> 01:30 +10:30 (30 minutes back; day is 24.5h)
+    "d-lh-before-day": 1_270_299_599_000.0,  # 2010-04-03T12:59:59Z = Apr 3 23:59:59 +11:00
+    "d-lh-day-start": 1_270_299_600_000.0,  # 2010-04-03T13:00:00Z = Apr 4 00:00:00 +11:00
+    "d-lh-pre-shift": 1_270_306_799_000.0,  # 2010-04-03T14:59:59Z = Apr 4 01:59:59 +11:00
+    "d-lh-post-shift": 1_270_306_800_000.0,  # 2010-04-03T15:00:00Z = Apr 4 01:30:00 +10:30
+    "d-lh-day-end": 1_270_387_799_999.0,  # 2010-04-04T13:29:59.999Z = Apr 4 23:59:59.999 +10:30
+    "d-lh-next-day": 1_270_387_800_000.0,  # 2010-04-04T13:30:00Z = Apr 5 00:00:00 +10:30
+    # not comparable: never match any date condition
+    "d-null": None,
+    "d-text": "2009-11-01",
+    "d-huge": 1e300,
+    "d-inf": float("inf"),
+}
+DATES_ALL_VISIBLE: frozenset[str] = frozenset(_DATES_NOTES)
+DATES_ST_JOHNS_NOV1: frozenset[str] = frozenset({"d-sj-0230-30z", "d-sj-0330-30z"})
+DATES_ST_JOHNS_OCT31: frozenset[str] = frozenset({"d-sj-0300-00z"})
+DATES_LORD_HOWE_OCT31: frozenset[str] = frozenset(
+    {"d-lh-day-start", "d-lh-pre-shift", "d-lh-post-shift", "d-lh-day-end"}
+)
+DATES_APIA_SKIPPED_DAY = "2011-12-30"
+
+
+def _build_dates() -> _Db:
+    d = _Db()
+    d.notebook("nb-d-locked", "날짜 잠금", protect=True, locked=1)
+    for note_id, ms in _DATES_NOTES.items():
+        d.note(note_id, f"날짜케이스 {note_id}", f"본문 {note_id}", createdAt=ms, updatedAt=ms)
+    d.note(
+        DATES_PROTECTED_ID,
+        "날짜케이스 protected",
+        "보호",
+        protect=True,
+        createdAt=1_257_042_630_000.0,
+        updatedAt=1_257_042_630_000.0,
+    )
+    d.member(DATES_PROTECTED_ID, org=["nb-d-locked"], nb=["nb-d-locked"])
+    return d
+
+
+def dates_protected_markers() -> dict[str, str]:
+    return dict(_build_dates().markers)
+
+
+def build_dates_db(path: Path) -> Path:
+    """DATES fixture (I-01 re-review 1). Expectations: ``DATES_*`` constants."""
+    return _build_dates().write(path)
+
+
+# =========================================================================================
 # ERROR fixtures: healthy baseline + exactly one corruption each.
 # =========================================================================================
 

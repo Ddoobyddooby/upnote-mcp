@@ -19,6 +19,10 @@ Design decisions (T-04):
   item shrinks its tag/notebook lists before giving up with ``response_too_large``.
 - ``get_note`` with ``offset > 0`` requires the ``version`` token of the first call.
 - Protected and missing ids give the same ``not_found`` error.
+- Date filters (I-01): input is parsed and converted to a half-open ``TimeRange`` in
+  ``upnote_mcp/timefilter.py`` (formats, 40-character cap, years 1970-2100, DST rule are
+  documented there). Response times carry the local UTC offset of the injected ``tz`` (or the
+  system zone); non-finite/out-of-range times stay null. ``version`` tokens are zone-independent.
 - ``SourceError`` messages are never echoed; a fixed message per code is used instead.
 """
 
@@ -29,7 +33,7 @@ import logging
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Literal
 
 from upnote_mcp.models import (
@@ -42,9 +46,19 @@ from upnote_mcp.models import (
     TagItem,
     TagList,
 )
-from upnote_mcp.records import NoteRecord, NoteSource, Snapshot, SourceError
+from upnote_mcp.records import (
+    LocalDates,
+    NoteFilter,
+    NoteRecord,
+    NoteSource,
+    Snapshot,
+    SourceError,
+    TimeRange,
+)
+from upnote_mcp.timefilter import BadTime, format_time, parse_bound, time_ms
 
 log = logging.getLogger("upnote_mcp")
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 DEFAULT_LIMIT = 20
 MAX_LIMIT = 100
@@ -147,26 +161,6 @@ def _clip(text: str, n: int) -> str:
     return text[: end if end is not None else n]
 
 
-def _time_ms(ms: float | None) -> int | None:
-    """Integer milliseconds, or None for None, NaN, +/-inf and out-of-range values."""
-    if ms is None:
-        return None
-    try:
-        value = int(round(ms))
-        datetime.fromtimestamp(value // 1000, tz=UTC)
-    except (OverflowError, OSError, ValueError):
-        return None
-    return value
-
-
-def iso_utc(ms: float | None) -> str | None:
-    value = _time_ms(ms)
-    if value is None:
-        return None
-    dt = datetime.fromtimestamp(value // 1000, tz=UTC)
-    return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{value % 1000:03d}Z"
-
-
 def make_preview(title: str, text: str) -> str:
     first, sep, rest = text.partition("\n")
     body = rest if sep and first.strip() == title.strip() else text
@@ -179,7 +173,7 @@ def version_token(rec: NoteRecord) -> str:
     if rec.updated_at_ms is None:
         upd = "n"
     else:  # non-finite/out-of-range times get a fixed marker; the text hash still detects edits
-        value = _time_ms(rec.updated_at_ms)
+        value = time_ms(rec.updated_at_ms)
         upd = "na" if value is None else str(value)
     rev = "n" if rec.revision is None else str(rec.revision)
     return f"v1.{upd}.{rev}.{digest}"
@@ -222,12 +216,100 @@ def _query(value: object) -> str:
     return q
 
 
+_DATE_HELP = (
+    "must be YYYY-MM-DD or an ISO 8601 time YYYY-MM-DDTHH:MM[:SS[.fff]] with an optional "
+    "Z or ±HH:MM suffix (years 1970-2100, at most 40 characters)."
+)
+
+
+def _conditions(
+    prefix: str, start: object, end: object, tz: tzinfo | None
+) -> tuple[TimeRange | None, LocalDates | None]:
+    """Split one from/to pair into an instant range and a local-date range (both AND-ed)."""
+    bounds: list[date | int | None] = []
+    for name, value, is_to in ((f"{prefix}_from", start, False), (f"{prefix}_to", end, True)):
+        if value is None:
+            bounds.append(None)
+            continue
+        try:
+            bounds.append(parse_bound(value, is_to=is_to, tz=tz))
+        except BadTime:
+            raise ServiceError("invalid_argument", f"{name} {_DATE_HELP}") from None
+    lo, hi = bounds
+    first = lo if isinstance(lo, date) else None
+    last = hi if isinstance(hi, date) else None
+    t_lo = lo if isinstance(lo, int) else None
+    t_hi = hi if isinstance(hi, int) else None
+    if first is not None and last is not None and first > last:
+        raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
+    if t_lo is not None and t_hi is not None and t_lo >= t_hi:
+        raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
+    # Mixed pair: reject only when no instant can satisfy both sides, judged leniently
+    # (midnight read with fold=0 and fold=1; the more generous reading wins).
+    if first is not None and t_hi is not None:
+        start = _midnight_ms(first, tz, earliest=True)
+        if start is not None and start > t_hi - 1:
+            raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
+    if last is not None and t_lo is not None:
+        end = _midnight_ms(last + timedelta(days=1), tz, earliest=False)
+        if end is not None and end <= t_lo:
+            raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
+    rng = None if t_lo is None and t_hi is None else TimeRange(_f(t_lo), _f(t_hi))
+    dates = None if first is None and last is None else LocalDates(first, last, tz)
+    return rng, dates
+
+
+def _midnight_ms(day: date, tz: tzinfo | None, *, earliest: bool) -> int | None:
+    """Epoch ms of local 00:00 of ``day``: the earlier/later of its fold=0 and fold=1 readings.
+
+    ``None`` when the platform cannot convert it (the caller then does not reject)."""
+    stamps = []
+    for fold in (0, 1):
+        naive = datetime.combine(day, datetime.min.time()).replace(fold=fold)
+        try:
+            if tz is None:
+                stamps.append(int(naive.timestamp()) * 1000)
+            else:
+                stamps.append(((naive.replace(tzinfo=tz) - _EPOCH) // timedelta(seconds=1)) * 1000)
+        except (OverflowError, OSError, ValueError):
+            return None
+    return min(stamps) if earliest else max(stamps)
+
+
+def _f(value: int | None) -> float | None:
+    return None if value is None else float(value)
+
+
+def _note_filter(
+    tz: tzinfo | None,
+    created_from: object,
+    created_to: object,
+    updated_from: object,
+    updated_to: object,
+) -> NoteFilter | None:
+    created, created_dates = _conditions("created", created_from, created_to, tz)
+    updated, updated_dates = _conditions("updated", updated_from, updated_to, tz)
+    if not (created or updated or created_dates or updated_dates):
+        return None
+    return NoteFilter(created, updated, created_dates, updated_dates)
+
+
+def _filter_kw(flt: NoteFilter | None) -> dict[str, NoteFilter]:
+    """Pass ``note_filter`` only when set, so a filter-less call is identical to before I-01."""
+    return {} if flt is None else {"note_filter": flt}
+
+
 # ---------------------------------------------------------------------------- service
 
 
 class NoteService:
-    def __init__(self, source: NoteSource) -> None:
+    def __init__(self, source: NoteSource, tz: tzinfo | None = None) -> None:
+        """``tz``: zone for date filters and response times; None = the computer's local zone."""
         self._source = source
+        self._tz = tz
+
+    def _t(self, ms: float | None) -> str | None:
+        return format_time(ms, self._tz)
 
     @contextmanager
     def _snap(self) -> Iterator[Snapshot]:
@@ -247,23 +329,36 @@ class NoteService:
         notebook_id: str | None = None,
         limit: int = DEFAULT_LIMIT,
         offset: int = 0,
+        created_from: str | None = None,
+        created_to: str | None = None,
+        updated_from: str | None = None,
+        updated_to: str | None = None,
     ) -> NotePage:
         q = _query(query)
         nb = _opt_id("notebook_id", notebook_id)
         lim = _int("limit", limit, 1, MAX_LIMIT)
         off = _int("offset", offset, 0, MAX_OFFSET)
+        flt = _note_filter(self._tz, created_from, created_to, updated_from, updated_to)
         with self._snap() as snap:
-            page = snap.search_notes(q, notebook_id=nb, limit=lim, offset=off)
+            page = snap.search_notes(q, notebook_id=nb, limit=lim, offset=off, **_filter_kw(flt))
         return self._note_page(page.items, page.total, page.has_more, off)
 
     def list_notes(
-        self, notebook_id: str | None = None, limit: int = DEFAULT_LIMIT, offset: int = 0
+        self,
+        notebook_id: str | None = None,
+        limit: int = DEFAULT_LIMIT,
+        offset: int = 0,
+        created_from: str | None = None,
+        created_to: str | None = None,
+        updated_from: str | None = None,
+        updated_to: str | None = None,
     ) -> NotePage:
         nb = _opt_id("notebook_id", notebook_id)
         lim = _int("limit", limit, 1, MAX_LIMIT)
         off = _int("offset", offset, 0, MAX_OFFSET)
+        flt = _note_filter(self._tz, created_from, created_to, updated_from, updated_to)
         with self._snap() as snap:
-            page = snap.list_notes(notebook_id=nb, limit=lim, offset=off)
+            page = snap.list_notes(notebook_id=nb, limit=lim, offset=off, **_filter_kw(flt))
         return self._note_page(page.items, page.total, page.has_more, off)
 
     def get_note(
@@ -298,9 +393,8 @@ class NoteService:
             raise ServiceError("invalid_argument", "offset is beyond the end of the note.")
         return self._fit_detail(rec, token, off, lim, total)
 
-    @staticmethod
     def _detail(
-        rec: NoteRecord, token: str, off: int, end: int, total: int, forced: bool, k: int
+        self, rec: NoteRecord, token: str, off: int, end: int, total: int, forced: bool, k: int
     ) -> NoteDetail:
         content = rec.text[off:end]
         more = end < total
@@ -317,8 +411,8 @@ class NoteService:
             version=token,
             notebookIds=list(rec.notebook_ids[:k]),
             tags=[_clip(t, MAX_TAG_LEN) for t in rec.tag_titles[:k]],
-            createdAt=iso_utc(rec.created_at_ms),
-            updatedAt=iso_utc(rec.updated_at_ms),
+            createdAt=self._t(rec.created_at_ms),
+            updatedAt=self._t(rec.updated_at_ms),
         )
 
     def _fit_detail(
@@ -359,13 +453,13 @@ class NoteService:
         more = has_more or trimmed
         return _page(kept, total, more, off + len(kept) if more else None)
 
-    @staticmethod
-    def _item(r: NoteRecord, k: int = MAX_LIST_FIELD_ITEMS) -> NoteItem:
+    def _item(self, r: NoteRecord, k: int = MAX_LIST_FIELD_ITEMS) -> NoteItem:
         return NoteItem(
             id=r.id,
             title=_clip(r.title, MAX_TITLE_LEN),
             preview=make_preview(r.title, r.text),
-            updatedAt=iso_utc(r.updated_at_ms),
+            createdAt=self._t(r.created_at_ms),
+            updatedAt=self._t(r.updated_at_ms),
             notebookIds=list(r.notebook_ids[:k]),
             tags=[_clip(t, MAX_TAG_LEN) for t in r.tag_titles[:k]],
         )
@@ -411,7 +505,7 @@ class NoteService:
             allowedSpaceNames=[
                 _clip(n, MAX_TAG_LEN) for n in st.allowed_space_names[:MAX_LIST_FIELD_ITEMS]
             ],
-            checkedAt=iso_utc(st.checked_at_ms),
+            checkedAt=self._t(st.checked_at_ms),
             note="Reflects the local database at read time; cloud sync is not guaranteed complete.",
         )
 
