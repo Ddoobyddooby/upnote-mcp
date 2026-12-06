@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import date, datetime, tzinfo
 from typing import Literal, Protocol
 
 SourceErrorCode = Literal[
@@ -80,15 +81,49 @@ class TimeRange:
 
 
 @dataclass(frozen=True, slots=True)
+class LocalDates:
+    """Inclusive local calendar dates ``first <= local_date(t) <= last`` (I-01 re-review 1).
+
+    A day is not always one contiguous UTC interval (e.g. a DST change that turns the clock
+    back across midnight, or a skipped date), so date-only conditions are matched by the
+    note's own local calendar date, the same date its local-offset timestamp shows.
+    ``tz=None`` means the system local timezone. ``None`` leaves that side unbounded.
+    """
+
+    first: date | None = None
+    last: date | None = None
+    tz: tzinfo | None = None
+
+    def contains(self, ms: float) -> bool:
+        """``ms`` must already be a finite number; out-of-range values never match."""
+        try:
+            seconds = ms / 1000
+            day = (
+                datetime.fromtimestamp(seconds)
+                if self.tz is None
+                else datetime.fromtimestamp(seconds, self.tz)
+            ).date()
+        except (OverflowError, OSError, ValueError):
+            return False
+        if self.first is not None and day < self.first:
+            return False
+        return self.last is None or day <= self.last
+
+
+@dataclass(frozen=True, slots=True)
 class NoteFilter:
     """Optional time conditions for ``search_notes``/``list_notes`` (I-01). AND-combined.
 
-    A note whose compared time is NULL, non-numeric or non-finite never matches a set range.
-    Filtering happens after visibility and before ``total``/paging, like the other filters.
+    ``created``/``updated`` are instant ranges; ``created_dates``/``updated_dates`` are
+    local calendar date ranges. A note whose compared time is NULL, non-numeric or
+    non-finite never matches a set condition. Filtering happens after visibility and before
+    ``total``/paging, like the other filters.
     """
 
     created: TimeRange | None = None
     updated: TimeRange | None = None
+    created_dates: LocalDates | None = None
+    updated_dates: LocalDates | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +190,7 @@ class NoteSource(Protocol):
 
 
 __all__ = [
+    "LocalDates",
     "NoteFilter",
     "NoteRecord",
     "NoteSource",
