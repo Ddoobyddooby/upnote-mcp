@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. Format: [Keep a Changelog](https://keepachangelog.com/),
 versioning: [SemVer](https://semver.org/).
 
-## [0.1.0] - Unreleased (alpha, macOS only)
+## [0.1.0] - 2026-12-06 (alpha, macOS only)
 First release. Unofficial; not affiliated with UpNote.
 
 ### Added
