@@ -5,6 +5,8 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06 (alpha, macOS only)
+
 ### Added
 - Date filters for `search_notes` and `list_notes`: `created_from`, `created_to`, `updated_from`, `updated_to`
   (`YYYY-MM-DD` = local calendar date matched against each note's own local date, or ISO 8601 time with
@@ -55,4 +57,5 @@ First release. Unofficial; not affiliated with UpNote.
 Everything a tool returns, including note text as written, is sent by your AI CLI to its model provider.
 See [SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md).
 
+[0.2.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.1.0
