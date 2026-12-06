@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 from upnote_mcp.records import (
     NotebookRecord,
+    NoteFilter,
     NoteRecord,
     Page,
     SourceError,
@@ -25,6 +27,22 @@ def note(nid: str, title: str = "T", text: str | None = None, **kw) -> NoteRecor
         revision=kw.get("revision", 1),
         notebook_ids=tuple(kw.get("notebooks", ())),
         tag_titles=tuple(kw.get("tags", ())),
+    )
+
+
+def _in_range(value: float | None, rng) -> bool:
+    if rng is None:
+        return True
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return False
+    return (rng.start_ms is None or value >= rng.start_ms) and (
+        rng.end_ms is None or value < rng.end_ms
+    )
+
+
+def _matches(n: NoteRecord, flt: NoteFilter | None) -> bool:
+    return flt is None or (
+        _in_range(n.created_at_ms, flt.created) and _in_range(n.updated_at_ms, flt.updated)
     )
 
 
@@ -53,21 +71,24 @@ class FakeSnapshot:
         chunk = notes[offset : offset + limit]
         return Page(tuple(chunk), len(notes), offset + len(chunk) < len(notes))
 
-    def search_notes(self, query, *, notebook_id, limit, offset):
-        self.src.calls.append(("search", query, notebook_id, limit, offset))
+    def search_notes(self, query, *, notebook_id, limit, offset, note_filter=None):
+        self.src.calls.append(("search", query, notebook_id, limit, offset, note_filter))
         q = query.lower()
         hits = [
             n
             for n in self.src.visible
             if q in n.title.lower() or q in n.text.lower()
             if notebook_id is None or notebook_id in n.notebook_ids
+            if _matches(n, note_filter)
         ]
         return self._page(hits, limit, offset)
 
-    def list_notes(self, *, notebook_id, limit, offset):
-        self.src.calls.append(("list", notebook_id, limit, offset))
+    def list_notes(self, *, notebook_id, limit, offset, note_filter=None):
+        self.src.calls.append(("list", notebook_id, limit, offset, note_filter))
         items = [
-            n for n in self.src.visible if notebook_id is None or notebook_id in n.notebook_ids
+            n
+            for n in self.src.visible
+            if (notebook_id is None or notebook_id in n.notebook_ids) and _matches(n, note_filter)
         ]
         return self._page(items, limit, offset)
 

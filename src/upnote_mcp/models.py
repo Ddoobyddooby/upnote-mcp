@@ -19,7 +19,8 @@ class NoteItem(_Dto):
     id: str
     title: str
     preview: str
-    updatedAt: str | None  # noqa: N815 - ISO 8601 UTC with milliseconds
+    createdAt: str | None  # noqa: N815 - ISO 8601, ms, local UTC offset
+    updatedAt: str | None  # noqa: N815
     notebookIds: list[str]  # noqa: N815
     tags: list[str]
 
