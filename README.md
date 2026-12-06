@@ -1,6 +1,6 @@
 # upnote-mcp
 
-> **Status: v0.1.0 (alpha, macOS only).** Not affiliated with or endorsed by UpNote.
+> **Status: v0.2.0 (alpha, macOS only).** Not affiliated with or endorsed by UpNote.
 > Unofficial: it only reads the local data of the UpNote desktop app.
 
 A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CLIs
@@ -22,7 +22,7 @@ A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CL
 - Python 3.12+ and [uv](https://docs.astral.sh/uv/)
 
 ## Quick start
-Once v0.1.0 is published on PyPI (until then use the source install below):
+Install from [PyPI](https://pypi.org/project/upnote-mcp/):
 ```sh
 # Claude Code
 claude mcp add upnote -- uvx upnote-mcp

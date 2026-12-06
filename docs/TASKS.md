@@ -87,6 +87,10 @@
   - 완료: 검증 5종, codex-main 리뷰 통과, AC-09. 배포(0.2.0)는 별도 사용자 승인.
   - 완료(2026-12-06): 리뷰(High 자정 DST 되돌림 날짜 판정·Medium 초 단위 오프셋·Low 정렬 단언) → 재리뷰 1(Medium 혼합 역순 오류 복원) → 재리뷰 2(Medium 혼합 역순 관대 판정) → 사용자 예외 승인 추가 확인 1회 통과, 반영 보류 해제(.codex-out/I-01-review.md). 날짜 단독 조건은 LocalDates(현지 달력 날짜)로 판정. pytest 871, TZ=America/St_Johns·New_York 통합 통과. 미확인: 실제 UpNote 데이터·CLI 실호출, Windows. 배포(0.2.0)는 별도 승인.
 
+## 4.3 v0.2.0 배포 (사용자 승인 2026-12-06)
+- [ ] **D-02** claude-main — v0.2.0(I-01 날짜 필터) GitHub Release + PyPI. D-01 release.yml 절차 재사용(태그 v0.2.0 → 검증·빌드 → 사용자 승인 후 PyPI 게시). 버전·CHANGELOG만 변경하는 좁은 변경이라 codex-main 리뷰 생략(release.yml의 main 조상·CI 성공·허용 목록 검사가 게이트).
+  - 완료: PyPI 게시, Release 노트(시각 표기 변경·미확인 범위·데이터 전달 고지), `uvx upnote-mcp==0.2.0` 합성 DB stdio 확인.
+
 ## 5. 후속 범위(미승인)
 - v0.2 후보: URL Scheme 기반 메모 열기/생성, 노트북 열기/생성, 사용자 승인/중복 생성 방지 및 실제 결과 검증.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
