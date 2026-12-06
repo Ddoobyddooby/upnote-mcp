@@ -159,3 +159,57 @@ def test_bad_dates_are_rejected_without_echo_and_paging_is_consistent(seoul: Std
             break
         offset = page["nextOffset"]
     assert sorted(got) == sorted(VISIBLE[:4])
+
+
+def _set_times(db: Path, times: dict[str, str]) -> None:
+    con = sqlite3.connect(db)
+    for nid, iso in times.items():
+        con.execute(
+            "UPDATE notes SET createdAt = ?, updatedAt = ? WHERE id = ?", (_ms(iso), _ms(iso), nid)
+        )
+    con.commit()
+    con.close()
+
+
+def test_st_johns_midnight_rollback_date_matches_both_passes(date_db: Path) -> None:
+    """2010-11-07 00:01 NDT turns back to 23:01 NST (Nov 6): Nov 6 is not one UTC interval."""
+    first, mid, second = VISIBLE[5], VISIBLE[6], VISIBLE[7]
+    _set_times(
+        date_db,
+        {
+            first: "2010-11-06T23:30:00-02:30",
+            mid: "2010-11-07T00:00:00-02:30",
+            second: "2010-11-06T23:30:00-03:30",
+        },
+    )
+    s = _session(date_db, "America/St_Johns")
+    try:
+        _, nov6, _ = s.call(
+            "list_notes", {"created_from": "2010-11-06", "created_to": "2010-11-06"}
+        )
+        _, nov7, _ = s.call(
+            "list_notes", {"created_from": "2010-11-07", "created_to": "2010-11-07"}
+        )
+        assert sorted(_ids(nov6)) == sorted([first, second]) and nov6["total"] == 2
+        assert _ids(nov7) == [mid] and nov7["total"] == 1
+        shown = {i["id"]: i["createdAt"] for i in nov6["items"]}
+        assert shown[first] == "2010-11-06T23:30:00.000-02:30"
+        assert shown[second] == "2010-11-06T23:30:00.000-03:30"
+    finally:
+        s.close()
+
+
+def test_newest_first_order_is_by_instant_across_the_new_york_dst_end(date_db: Path) -> None:
+    earlier, later = VISIBLE[8], VISIBLE[9]  # 01:30 EDT (05:30Z) then 01:10 EST (06:10Z)
+    _set_times(date_db, {earlier: "2025-11-02T01:30:00-04:00", later: "2025-11-02T01:10:00-05:00"})
+    s = _session(date_db, "America/New_York")
+    try:
+        _, page, _ = s.call(
+            "list_notes", {"updated_from": "2025-11-02", "updated_to": "2025-11-02"}
+        )
+        assert _ids(page) == [later, earlier]  # by instant, newest first
+        texts = [i["updatedAt"] for i in page["items"]]
+        assert texts == ["2025-11-02T01:10:00.000-05:00", "2025-11-02T01:30:00.000-04:00"]
+        assert texts != sorted(texts, reverse=True)  # plain string order would be wrong here
+    finally:
+        s.close()

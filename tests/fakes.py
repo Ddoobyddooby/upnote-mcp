@@ -40,9 +40,20 @@ def _in_range(value: float | None, rng) -> bool:
     )
 
 
+def _on_dates(value: float | None, dates) -> bool:
+    if dates is None:
+        return True
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return False
+    return dates.contains(value)
+
+
 def _matches(n: NoteRecord, flt: NoteFilter | None) -> bool:
     return flt is None or (
-        _in_range(n.created_at_ms, flt.created) and _in_range(n.updated_at_ms, flt.updated)
+        _in_range(n.created_at_ms, flt.created)
+        and _in_range(n.updated_at_ms, flt.updated)
+        and _on_dates(n.created_at_ms, flt.created_dates)
+        and _on_dates(n.updated_at_ms, flt.updated_dates)
     )
 
 

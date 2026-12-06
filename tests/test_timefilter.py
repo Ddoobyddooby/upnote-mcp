@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from upnote_mcp.records import LocalDates
 from upnote_mcp.timefilter import BadTime, format_time, parse_bound
 
 SEOUL = ZoneInfo("Asia/Seoul")
@@ -80,7 +81,7 @@ REJECTED = [
 @pytest.mark.parametrize("value", ACCEPTED)
 @pytest.mark.parametrize("is_to", [False, True])
 def test_accepted_forms(value, is_to):
-    assert isinstance(parse_bound(value, is_to=is_to, tz=SEOUL), int)
+    assert isinstance(parse_bound(value, is_to=is_to, tz=SEOUL), int | date)
 
 
 @pytest.mark.parametrize("value", REJECTED)
@@ -109,11 +110,10 @@ def test_bad_time_carries_no_input():
     assert "SYNTH" not in repr(ei.value) and str(ei.value) == ""
 
 
-def test_date_from_to_is_whole_local_day():
-    lo = parse_bound("2024-08-21", is_to=False, tz=SEOUL)
-    hi = parse_bound("2024-08-21", is_to=True, tz=SEOUL)
-    assert lo == ms("2024-08-21T00:00:00+09:00")
-    assert hi == ms("2024-08-22T00:00:00+09:00") and hi - lo == DAY
+def test_date_bound_is_a_calendar_date_not_an_instant():
+    for is_to in (False, True):
+        assert parse_bound("2024-08-21", is_to=is_to, tz=SEOUL) == date(2024, 8, 21)
+        assert parse_bound("2024-08-21", is_to=is_to, tz=None) == date(2024, 8, 21)
 
 
 def test_time_from_is_instant_and_to_is_instant_plus_1ms():
@@ -146,24 +146,54 @@ def test_naive_time_uses_given_zone_but_explicit_offset_does_not():
 
 
 def test_year_limits_inclusive():
-    assert parse_bound("1970-01-02", is_to=False, tz=UTC) == DAY
-    assert parse_bound("2100-12-31", is_to=True, tz=UTC) == ms("2101-01-01T00:00:00+00:00")
+    assert parse_bound("1970-01-01", is_to=False, tz=UTC) == date(1970, 1, 1)
+    assert parse_bound("2100-12-31", is_to=True, tz=UTC) == date(2100, 12, 31)
+    assert parse_bound("1970-01-01T00:00Z", is_to=False, tz=UTC) == 0
 
 
 # ------------------------------------------------------------------------------- DST
 
 
-def test_spring_forward_whole_day_is_23_hours():
-    lo = parse_bound("2024-03-10", is_to=False, tz=NY)
-    hi = parse_bound("2024-03-10", is_to=True, tz=NY)
-    assert (hi - lo) == 23 * 3_600_000
-    assert lo == ms("2024-03-10T00:00:00-05:00") and hi == ms("2024-03-11T00:00:00-04:00")
+def _day_len_hours(day: str, tz) -> float:
+    """Hours of local date ``day`` counted with LocalDates.contains, minute by minute."""
+    d = date.fromisoformat(day)
+    rng = LocalDates(d, d, tz)
+    start = ms(f"{day}T00:00:00+00:00") - 14 * 3_600_000  # earliest local-midnight instant
+    return sum(rng.contains(start + m * 60_000) for m in range(0, 52 * 60)) / 60
 
 
-def test_fall_back_whole_day_is_25_hours():
-    lo = parse_bound("2024-11-03", is_to=False, tz=NY)
-    hi = parse_bound("2024-11-03", is_to=True, tz=NY)
-    assert (hi - lo) == 25 * 3_600_000
+def test_dst_days_are_23_and_25_hours_by_local_date():
+    assert _day_len_hours("2024-03-10", NY) == 23
+    assert _day_len_hours("2024-11-03", NY) == 25
+    assert _day_len_hours("2024-08-21", NY) == 24
+
+
+def test_half_hour_dst_days_and_lord_howe():
+    lh = ZoneInfo("Australia/Lord_Howe")  # 30-minute DST step
+    assert _day_len_hours("2024-04-07", lh) == 24.5
+    assert _day_len_hours("2024-10-06", lh) == 23.5
+
+
+def test_st_johns_midnight_rollback_makes_a_non_contiguous_day():
+    sj = ZoneInfo("America/St_Johns")  # 2010-11-07 00:01 NDT -> 23:01 NST (previous date)
+    nov6 = LocalDates(date(2010, 11, 6), date(2010, 11, 6), sj)
+    nov7 = LocalDates(date(2010, 11, 7), date(2010, 11, 7), sj)
+    first_pass = ms("2010-11-06T23:30:00-02:30")  # 02:00Z, Nov 6
+    midnight = ms("2010-11-07T00:00:00-02:30")  # 02:30Z, Nov 7 in between
+    second_pass = ms("2010-11-06T23:30:00-03:30")  # 03:00Z, Nov 6 again
+    assert [nov6.contains(t) for t in (first_pass, midnight, second_pass)] == [True, False, True]
+    assert [nov7.contains(t) for t in (first_pass, midnight, second_pass)] == [False, True, False]
+
+
+def test_apia_skipped_date_matches_nothing_and_is_not_an_error():
+    apia = ZoneInfo("Pacific/Apia")  # 2011-12-30 never happened
+    skipped = LocalDates(date(2011, 12, 30), date(2011, 12, 30), apia)
+    assert not any(
+        skipped.contains(ms(f"2011-12-{d}T{h:02d}:00:00+00:00"))
+        for d in (29, 30, 31)
+        for h in range(24)
+    )
+    assert parse_bound("2011-12-30", is_to=False, tz=apia) == date(2011, 12, 30)
 
 
 def test_nonexistent_local_time_uses_offset_before_the_jump():
@@ -194,8 +224,7 @@ def test_system_local_zone_follows_the_same_rules(monkeypatch):
         assert parse_bound("2024-11-03T01:30", is_to=False, tz=None) == ms(
             "2024-11-03T01:30:00-04:00"
         )
-        lo = parse_bound("2024-11-03", is_to=False, tz=None)
-        assert parse_bound("2024-11-03", is_to=True, tz=None) - lo == 25 * 3_600_000
+        assert _day_len_hours("2024-11-03", None) == 25
         assert format_time(ms("2024-08-21T00:00:00+00:00"), None) == "2024-08-20T20:00:00.000-04:00"
     finally:
         monkeypatch.undo()
@@ -245,3 +274,21 @@ def test_format_bad_values_are_null(bad):
 def test_format_end_of_range_never_raises():
     assert format_time(253_402_300_799_999, UTC) == "9999-12-31T23:59:59.999+00:00"
     assert format_time(253_402_300_799_999, SEOUL) is None  # +09:00 would pass year 9999
+
+
+def test_second_precision_offset_keeps_the_instant_by_using_utc():
+    monrovia = ZoneInfo("Africa/Monrovia")  # -00:44:30 before 1972
+    t = 0  # 1970-01-01T00:00:00Z, local 1969-12-31T23:15:30-00:44:30
+    text = format_time(t, monrovia)
+    assert text == "1970-01-01T00:00:00.000+00:00"
+    assert ms(text) == t
+    assert format_time(ms("2024-08-21T00:00:00+00:00"), monrovia) == (
+        "2024-08-21T00:00:00.000+00:00"  # modern Monrovia is +00:00 anyway
+    )
+
+
+def test_whole_minute_offsets_are_unchanged():
+    assert format_time(0, ZoneInfo("Asia/Kolkata")) == "1970-01-01T05:30:00.000+05:30"
+    assert format_time(0, ZoneInfo("America/St_Johns")) == "1969-12-31T20:30:00.000-03:30"
+    assert format_time(0, ZoneInfo("Asia/Kathmandu")) == "1970-01-01T05:30:00.000+05:30"
+    assert format_time(0, SEOUL) == "1970-01-01T09:00:00.000+09:00"

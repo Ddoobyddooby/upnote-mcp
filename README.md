@@ -57,17 +57,23 @@ SDK sends it twice (as text and as structured content) plus a JSON-RPC wrapper, 
 about twice that.
 Results are ordered by update time (newest first, id as tie-breaker). Times in responses (`createdAt`,
 `updatedAt`, `checkedAt`) are ISO 8601 with milliseconds and **your computer's local UTC offset**
-(for example `2024-08-21T09:30:00.000+09:00`); `null` when UpNote has no valid time.
+(for example `2024-08-21T09:30:00.000+09:00`); `null` when UpNote has no valid time. In the rare case that
+the zone's offset is not a whole number of minutes (e.g. Africa/Monrovia before 1972) the time is written in
+UTC (`+00:00`) so the instant stays exact.
 
 ### Date filters
 `search_notes` and `list_notes` take optional `created_from`, `created_to`, `updated_from` and `updated_to`
 (combined with AND, and with the keyword/notebook conditions):
 
-- `YYYY-MM-DD` means the whole local day, e.g. `created_from` and `created_to` both `2024-08-21`.
+- `YYYY-MM-DD` is a local calendar date: a note matches when its own local date is on or after `*_from` / on or
+  before `*_to`, e.g. `created_from` and `created_to` both `2024-08-21`.
 - Or an ISO 8601 time `YYYY-MM-DDTHH:MM[:SS[.fff]]`, optionally followed by `Z` or `+HH:MM`/`-HH:MM`.
-- Dates and times without a suffix use the server computer's local time zone. Both ends are inclusive.
+- Dates and times without a suffix use the server computer's local time zone. Both ends are inclusive; a time
+  bound is that instant (`*_to` includes the whole millisecond).
 - Anything else (`2024.08.21`, a space instead of `T`, natural language, years outside 1970-2100) and
-  `from` later than `to` return `invalid_argument`. Notes without a valid time never match a time condition.
+  `from` later than `to` (two dates, or two times) return `invalid_argument`. A date on one side and a time on
+  the other are both applied with no cross check, so an impossible pair just returns nothing; likewise a date
+  that never existed in your zone matches nothing. Notes without a valid time never match a condition.
 
 Example questions: "What did I write on 2024-08-21?" (created that day), "Which notes did I edit last week?"
 (updated range). Because a note may also mention a date in its text, the tool descriptions suggest searching
