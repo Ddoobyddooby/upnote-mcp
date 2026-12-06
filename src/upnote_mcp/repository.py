@@ -17,6 +17,7 @@ from upnote_mcp.config import Settings, load_settings
 from upnote_mcp.db import DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_RETRIES, read_snapshot
 from upnote_mcp.policy import Access, compute_access
 from upnote_mcp.records import (
+    LocalDates,
     NotebookRecord,
     NoteFilter,
     NoteRecord,
@@ -64,12 +65,22 @@ def _in_range(value: object, bounds: TimeRange) -> bool:
     return bounds.end_ms is None or number < bounds.end_ms
 
 
+def _in_dates(value: object, dates: LocalDates) -> bool:
+    """Local calendar date match; NULL, text and non-finite values never match."""
+    number = _num(value)
+    return number is not None and math.isfinite(number) and dates.contains(number)
+
+
 def _time_match(created: object, updated: object, note_filter: NoteFilter | None) -> bool:
     if note_filter is None:
         return True
-    if note_filter.created is not None and not _in_range(created, note_filter.created):
-        return False
-    return note_filter.updated is None or _in_range(updated, note_filter.updated)
+    f = note_filter
+    return (
+        (f.created is None or _in_range(created, f.created))
+        and (f.updated is None or _in_range(updated, f.updated))
+        and (f.created_dates is None or _in_dates(created, f.created_dates))
+        and (f.updated_dates is None or _in_dates(updated, f.updated_dates))
+    )
 
 
 class _UpNoteSnapshot:
