@@ -161,5 +161,6 @@ than the filter used.
 - The daylight-saving rule below applies **only to a local time without an offset**: a time that does not exist
   is read with the offset before the jump, and one that occurs twice means its first occurrence (add `±HH:MM`
   to pick the other).
-- Two dates with `from` after `to`, or two times with start not before end, are `invalid_argument`. A date on
-  one side and a time on the other are both applied without a cross check; an impossible pair returns nothing.
+- `invalid_argument` for a reversed pair: two dates with `from` after `to`; two times with start not before end;
+  a date `from` with a time `to` whose local date is earlier; a time `from` whose local date is later than a date
+  `to`. Other date/time mixes are simply applied together (AND) and may return nothing.

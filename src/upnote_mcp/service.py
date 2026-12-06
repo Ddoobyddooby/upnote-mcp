@@ -33,7 +33,7 @@ import logging
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import date, tzinfo
+from datetime import date, datetime, tzinfo
 from typing import Literal
 
 from upnote_mcp.models import (
@@ -243,9 +243,25 @@ def _conditions(
         raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
     if t_lo is not None and t_hi is not None and t_lo >= t_hi:
         raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
+    # mixed pair: a time whose local date lies on the wrong side of the date is reversed too
+    if first is not None and t_hi is not None and _local_date(t_hi - 1, tz) < first:
+        raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
+    if last is not None and t_lo is not None and _local_date(t_lo, tz) > last:
+        raise ServiceError("invalid_argument", f"{prefix}_from must not be after {prefix}_to.")
     rng = None if t_lo is None and t_hi is None else TimeRange(_f(t_lo), _f(t_hi))
     dates = None if first is None and last is None else LocalDates(first, last, tz)
     return rng, dates
+
+
+def _local_date(ms: int, tz: tzinfo | None) -> date:
+    """Local calendar date of an instant, the same conversion ``LocalDates.contains`` uses."""
+    try:
+        seconds = ms // 1000
+        return (
+            datetime.fromtimestamp(seconds) if tz is None else datetime.fromtimestamp(seconds, tz)
+        ).date()
+    except (OverflowError, OSError, ValueError):
+        raise ServiceError("invalid_argument", "A date filter is out of range.") from None
 
 
 def _f(value: int | None) -> float | None:

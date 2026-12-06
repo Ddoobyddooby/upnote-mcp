@@ -133,6 +133,12 @@ def test_same_data_other_zone_means_a_different_day(new_york: StdioSession) -> N
 
 
 def test_bad_dates_are_rejected_without_echo_and_paging_is_consistent(seoul: StdioSession) -> None:
+    for args in (
+        {"created_from": "2024-09-01", "created_to": "2024-08-01T23:59:59+09:00"},
+        {"updated_from": "2024-08-22T00:00:00+09:00", "updated_to": "2024-08-21"},
+    ):
+        err, body, text = seoul.call("list_notes", args)
+        assert err and body["code"] == "invalid_argument" and "2024" not in body["message"]
     mark = "SYNTH-DATE-ECHO-4242"
     for args in (
         {"created_from": mark},

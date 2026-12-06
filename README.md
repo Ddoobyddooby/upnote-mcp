@@ -71,9 +71,9 @@ UTC (`+00:00`) so the instant stays exact.
 - Dates and times without a suffix use the server computer's local time zone. Both ends are inclusive; a time
   bound is that instant (`*_to` includes the whole millisecond).
 - Anything else (`2024.08.21`, a space instead of `T`, natural language, years outside 1970-2100) and
-  `from` later than `to` (two dates, or two times) return `invalid_argument`. A date on one side and a time on
-  the other are both applied with no cross check, so an impossible pair just returns nothing; likewise a date
-  that never existed in your zone matches nothing. Notes without a valid time never match a condition.
+  `from` later than `to` return `invalid_argument` (two dates, two times, or a date and a time where the time's
+  local date is on the wrong side). Other date/time mixes are applied together; a date that never existed in
+  your zone matches nothing. Notes without a valid time never match a condition.
 
 Example questions: "What did I write on 2024-08-21?" (created that day), "Which notes did I edit last week?"
 (updated range). Because a note may also mention a date in its text, the tool descriptions suggest searching

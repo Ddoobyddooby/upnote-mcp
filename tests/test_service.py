@@ -554,11 +554,59 @@ def test_mixed_date_and_time_sides_apply_both_and_may_be_empty():
     assert _ids(s.list_notes(created_from="2024-08-21", created_to="2024-08-21T12:00+09:00")) == [
         "c-start"
     ]
-    # impossible combination: no validation, just nothing
-    page = s.list_notes(created_from="2024-08-25", created_to="2024-08-21T00:00+09:00")
-    assert page.items == [] and page.total == 0
-    page = s.list_notes(created_from="2024-08-21T00:00+09:00", created_to="2024-08-20")
-    assert page.total == 0
+    # a valid mixed pair with nothing inside still returns an empty page
+    page = s.list_notes(created_from="2024-08-21", created_to="2024-08-21T00:00+09:00")
+    assert _ids(page) == ["c-start"]
+    assert s.list_notes(created_from="2024-08-25", created_to="2024-08-25T00:00+09:00").total == 0
+
+
+@pytest.mark.parametrize("prefix", ["created", "updated"])
+@pytest.mark.parametrize(
+    ("lo", "hi"),
+    [
+        ("2024-09-01", "2024-08-01T23:59:59+09:00"),  # date from, time to on an earlier date
+        ("2024-08-22", "2024-08-21T23:59:59.999+09:00"),
+        ("2024-08-21T00:00:00+09:00", "2024-08-20"),  # time from, date to earlier
+        ("2024-08-22T00:00", "2024-08-21"),
+        ("2024-08-21T15:00Z", "2024-08-20"),  # 00:00 on the 22nd in Seoul
+    ],
+)
+def test_mixed_reversed_ranges_are_invalid(prefix, lo, hi):
+    s, src = make(_dated())
+    with pytest.raises(ServiceError) as ei:
+        s.list_notes(**{f"{prefix}_from": lo, f"{prefix}_to": hi})
+    assert ei.value.code == "invalid_argument"
+    assert f"{prefix}_from" in ei.value.message and "2024" not in ei.value.message
+    assert src.calls == []
+
+
+@pytest.mark.parametrize(
+    ("lo", "hi"),
+    [
+        ("2024-08-21", "2024-08-21T00:00+09:00"),  # same local day
+        ("2024-08-21", "2024-08-21T00:00:00.000+09:00"),
+        ("2024-08-21T23:59:59.999+09:00", "2024-08-21"),
+        ("2024-08-21", "2024-08-20T15:00Z"),  # 2024-08-21 00:00 in Seoul
+        ("2024-08-20T15:00Z", "2024-08-21"),
+        ("2024-08-20", "2024-08-25T10:00+09:00"),
+    ],
+)
+def test_mixed_same_or_forward_ranges_are_valid(lo, hi):
+    s, _ = make(_dated())
+    s.list_notes(created_from=lo, created_to=hi)
+    s.list_notes(updated_from=lo, updated_to=hi)
+
+
+def test_mixed_validity_follows_the_service_zone_across_dst_changes():
+    sj, _ = make(_dated(), tz=ZoneInfo("America/St_Johns"))
+    sj.list_notes(created_from="2010-11-06", created_to="2010-11-07T00:00:30-02:30")  # same
+    ny, _ = make(_dated(), tz=ZoneInfo("America/New_York"))
+    ny.list_notes(created_from="2024-11-03", created_to="2024-11-03T06:30:00Z")  # 01:30 EST
+    ny.list_notes(created_from="2024-11-03T05:30:00Z", created_to="2024-11-03")  # 01:30 EDT
+    with pytest.raises(
+        ServiceError
+    ):  # 04:00Z on Nov 3 is still Nov 3 in NY: from date Nov 4 is later
+        ny.list_notes(created_from="2024-11-04", created_to="2024-11-04T03:00:00Z")
 
 
 def test_two_dates_first_after_last_is_invalid_but_unknown_dates_are_not():

@@ -10,8 +10,8 @@ versioning: [SemVer](https://semver.org/).
   (`YYYY-MM-DD` = local calendar date matched against each note's own local date, or ISO 8601 time with
   optional `Z`/`±HH:MM`; AND-combined with the other conditions; notes without a valid time never match).
   Malformed input, years outside 1970-2100, two dates with `from` after `to` and two times with start not
-  before end return `invalid_argument`; a date/time mix is not cross-checked and a date that never existed
-  matches nothing.
+  before end, and a date/time mix whose time falls on the wrong local date return `invalid_argument`; a date
+  that never existed matches nothing.
 - `createdAt` on every note item returned by `search_notes` and `list_notes`.
 
 ### Changed
