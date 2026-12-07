@@ -217,6 +217,14 @@ def test_explicit_offset_reaches_the_second_ambiguous_occurrence():
     assert got == ms("2024-11-03T01:30:00-05:00")
 
 
+def test_system_local_times_at_the_start_of_1970_are_accepted():
+    # W-01 review #2: on Windows naive.timestamp() fails within a day of the epoch (UTC+N).
+    epoch = datetime(1970, 1, 1)
+    for text, seconds in (("1970-01-01T00:00", 0), ("1970-01-02T00:00", 86_400)):
+        offset = (datetime.fromtimestamp(86_400) - epoch).total_seconds() - 86_400
+        assert parse_bound(text, is_to=False, tz=None) == int(seconds - offset) * 1000
+
+
 @needs_tzset
 def test_system_local_zone_follows_the_same_rules(monkeypatch):
     monkeypatch.setenv("TZ", "America/New_York")
@@ -277,7 +285,7 @@ def test_format_bad_values_are_null(bad):
 
 
 def test_format_end_of_range_never_raises():
-    if sys.platform == "win32":  # Windows epoch conversion stops at year 3000: fail closed to None
+    if sys.platform == "win32":  # beyond Windows' epoch conversion range: fail closed to None
         assert format_time(253_402_300_799_999, UTC) is None
         return
     assert format_time(253_402_300_799_999, UTC) == "9999-12-31T23:59:59.999+00:00"

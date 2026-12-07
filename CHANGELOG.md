@@ -10,7 +10,12 @@ versioning: [SemVer](https://semver.org/).
   running it (falls back to `~\AppData\Roaming` when `APPDATA` is unset). CI runs on Windows too.
 
 ### Known limits on Windows
-- Times after the year 3000 are treated as invalid (`null`, never match a filter); macOS allows up to 9999.
+- Times outside Windows' own time conversion range (around the year 3000 and later) are treated as invalid
+  (`null`, never match a filter); macOS allows up to 9999.
+
+### Fixed
+- Windows: local date/time filters at the very start of 1970 (e.g. `1970-01-02T00:00` in UTC+09:00) were
+  rejected as `invalid_argument`.
 - `TZ` with an IANA zone name does not change the server's local time zone; the Windows setting is used.
 
 ## [0.2.0] - 2026-12-06 (alpha, macOS only)

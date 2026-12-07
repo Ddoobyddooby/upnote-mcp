@@ -127,7 +127,8 @@ terminal (or IDE) that runs the CLI, because the server is its child process.
 - Register with PowerShell the same way: `claude mcp add upnote -s user -- uvx upnote-mcp`. With a custom
   location add `-e UPNOTE_MCP_DB_PATH="D:\path\upnote.sqlite3"`.
 - The local time zone is the Windows setting; `TZ` with a zone name such as `Asia/Seoul` is ignored.
-- Times after the year 3000 are shown as `null` on Windows (fail-closed); real notes never have them.
+- Times outside Windows' own time conversion range (around the year 3000 and later) are shown as `null`
+  (fail-closed); real notes never have them.
 - Behind a TLS-inspecting proxy `uv`/`uvx` may fail with `invalid peer certificate: UnknownIssuer`; set
   `UV_SYSTEM_CERTS=1` so uv uses the Windows certificate store.
 

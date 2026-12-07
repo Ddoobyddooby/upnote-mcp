@@ -44,6 +44,7 @@ _DATETIME = re.compile(
     r"(?::([0-9]{2})(?:\.([0-9]{1,9}))?)?(Z|[+-][0-9]{2}:[0-9]{2})?"
 )
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_NAIVE_EPOCH = datetime(1970, 1, 1)
 _SECOND = timedelta(seconds=1)
 
 
@@ -92,10 +93,22 @@ def _wall_seconds(naive: datetime, tz: tzinfo | None) -> int:
     """Epoch seconds of a local wall time (``fold=0`` rule, see module docstring)."""
     try:
         if tz is None:
-            return int(naive.timestamp())
+            return _system_wall_seconds(naive)
         return (naive.replace(tzinfo=tz) - _EPOCH) // _SECOND
     except (OverflowError, OSError, ValueError):
         raise BadTime from None
+
+
+def _system_wall_seconds(naive: datetime) -> int:
+    try:
+        return int(naive.timestamp())
+    except OSError:
+        # shortcut: Windows cannot convert the pre-1970 instants timestamp() probes, so near the
+        # epoch the zone's offset at that (non-negative) instant is used; no DST change is that
+        # early in practice. Upgrade if inputs before 1970 are ever accepted.
+        t = (naive - _NAIVE_EPOCH) // _SECOND
+        probe = max(t, 0)
+        return t - ((datetime.fromtimestamp(probe) - _NAIVE_EPOCH) // _SECOND - probe)
 
 
 def parse_bound(value: object, *, is_to: bool, tz: tzinfo | None) -> date | int:

@@ -127,8 +127,9 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 - [ ] **W-01** claude-main — Windows 기본 DB 경로(`%APPDATA%\UpNote\upnote.sqlite3`, 사용자명 비고정), Windows 테스트·CI, 문서. 브랜치 feat/W-01-windows-support, PR #3.
   - 완료 기준: 검증 5종 Windows 로컬 통과, CI windows-latest(3.12·3.14) 추가, 실제 Windows UpNote DB 읽기 전용 상태 확인(connected·schemaOk), codex-main 리뷰.
   - 진행(2026-12-07): 구현·로컬 검증 완료, 실DB 확인 schemaOk=True. 남은 것: CI 실행 결과, codex-main 리뷰, 사용자 테스트 후 0.2.1 배포(별도 승인).
-  - Windows 차이(테스트 반영): `TZ=<IANA>`/`time.tzset` 없음(date e2e·tzset 테스트 skip, 시간대 로직은 tz 주입 단위 테스트로 검증), chmod로 읽기 차단 불가(permission 테스트 skip), symlink 권한 없으면 skip, 파일명 `?` 불가, 3000년 이후 시각은 fail-closed(None). 테스트용 tzdata(dev, win32 한정).
-  - 미확인: Windows 권한 거부(`permission_denied`) 실제 사례, 3000년 이후 시각을 system-local로 표기하는 경로.
+  - Windows 차이(테스트 반영): `TZ=<IANA>`/`time.tzset` 없음(고정 IANA 시간대 date e2e 7건·tzset 테스트 skip, 시간대 무관 검증은 호스트 시간대 e2e로 Windows에서도 실행), chmod로 읽기 차단 불가(permission 테스트 skip), symlink 권한 없으면 skip, 파일명 `?` 불가, OS 변환 범위 밖(약 3000년 이후) 시각은 fail-closed(None). 테스트용 tzdata(dev, win32 한정).
+  - 리뷰(2026-12-07, .codex-out/W-01-review.md) 반영 보류 → 수정: 설정 테스트의 APPDATA 환경 의존 제거, Windows 1970년 초 로컬 시각 BadTime 수정(timefilter, 회귀 테스트), 시간대 무관 e2e Windows 실행, 상한 문구 정정. 재리뷰 필요.
+  - 미확인: Windows 권한 거부(`permission_denied`) 실제 사례.
 
 ## 5. 후속 범위(미승인)
 - v0.2 후보: URL Scheme 기반 메모 열기/생성, 노트북 열기/생성, 사용자 승인/중복 생성 방지 및 실제 결과 검증.
