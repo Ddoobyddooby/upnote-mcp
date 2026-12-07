@@ -36,7 +36,9 @@ def note_url(title: str, text: str, markdown: bool) -> str:
 
 
 _BLOCK_MARK = re.compile(r"^\s*(?:#+|>+|[-*+]|\d+[.)]|\[[ xX]\])(?:\s+|$)")
-_DROPPED = re.compile(r"[\s​*_`~]")  # whitespace (incl. U+00A0), ZWSP, inline markers
+_LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)]*\)")  # [text](url) keeps "text"; images are left
+_TABLE_RULE = re.compile(r"^[\s|:\-]*\|[\s|:\-]*$")  # |---|:-:| (needs a pipe: "---" is not one)
+_DROPPED = re.compile(r"[|\s​*_`~]")  # whitespace (incl. U+00A0), ZWSP, inline markers
 
 
 def body_key(text: str, markdown: bool) -> str:
@@ -49,7 +51,9 @@ def body_key(text: str, markdown: bool) -> str:
     """
     if markdown:
         lines = []
-        for line in text.splitlines():
+        for line in _LINK.sub(r"\1", text).splitlines():
+            if _TABLE_RULE.match(line):  # UpNote drops the header separator row
+                continue
             while m := _BLOCK_MARK.match(line):
                 line = line[m.end() :]
             lines.append(line)

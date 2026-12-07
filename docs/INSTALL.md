@@ -153,7 +153,8 @@ UpNote to the front). The URL is the same on both; only the command that opens i
 back, so the server then re-reads the database (read-only) for up to 10 seconds:
 - `status: "created"` with the new note `id` when exactly one new note with the same title and the same text shows
   up among the readable notes. UpNote returns no id, so the server matches by title and body (ignoring Markdown
-  markers and whitespace); notes with the same title but another body are not taken for yours.
+  markers and whitespace; links and tables are matched too); notes with the same title but another body are not
+  taken for yours. Other conversions (for example images) may not match and then end as `unconfirmed`.
 - `status: "unconfirmed"` when it does not (UpNote closed or slow, the note went to another space since the
   URL cannot choose a space, UpNote converted the text in an unexpected way so it no longer matches, or two
   identical new notes appeared). **Check UpNote before asking again**, or you may get a duplicate. Nothing is retried.

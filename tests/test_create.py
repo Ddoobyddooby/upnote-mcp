@@ -418,6 +418,27 @@ def test_body_key_matches_both_poc_results():
     assert body_key(PLAIN_REQUEST, False) == stored_body_key("첫 줄 한국어\n" + PLAIN_STORED)
 
 
+@pytest.mark.parametrize(
+    ("request_text", "stored_body"),
+    [  # measured on the real Windows app (markdown=true), stored text = title line + body
+        (
+            "[링크](https://example.com) 그리고 https://example.org",
+            "링크 그리고 https://example.org",
+        ),
+        ("| a | b |\n|---|---|\n| 1 | 2 |", "a\tb\n1\t2"),
+        ("|:-|-:|\n| a | b |", "a\tb"),  # alignment markers in the separator row
+    ],
+)
+def test_body_key_matches_link_and_table_results(request_text, stored_body):
+    assert body_key(request_text, True) == stored_body_key("Title\n" + stored_body)
+
+
+def test_body_key_leaves_images_and_plain_rules_unmatched():
+    # not converted by the key: such a body ends in "unconfirmed" (the safe side)
+    assert body_key("![alt](pic.png)", True) != stored_body_key("T\nalt")
+    assert body_key("---", True) == "---"  # no pipe: not a table separator
+
+
 def test_body_key_edge_cases():
     assert body_key("", True) == body_key("", False) == stored_body_key("Title") == ""
     assert body_key("- [ ] todo\n  > quote\n## h\n1) x", True) == "todoquotehx"
