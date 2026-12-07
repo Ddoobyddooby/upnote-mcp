@@ -6,6 +6,7 @@ The server runs with a fixed ``TZ`` so "local time" is deterministic.
 from __future__ import annotations
 
 import sqlite3
+import sys
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +22,11 @@ from tests.fixtures.synthetic_db import (
     default_protected_markers,
 )
 from tests.integration.conftest import StdioSession, _env
+
+# Only tests that pin an IANA zone through TZ; zone-free checks run everywhere (see the end).
+needs_tz_env = pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows ignores TZ=<IANA name>; zone logic is unit-tested"
+)
 
 SEOUL = ZoneInfo("Asia/Seoul")
 VISIBLE = sorted(DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[ALLOWED_NONE])
@@ -84,6 +90,7 @@ def _ids(page: dict) -> list[str]:
     return [i["id"] for i in page["items"]]
 
 
+@needs_tz_env
 def test_one_day_created_in_local_time_with_offset_output(seoul: StdioSession) -> None:
     err, page, text = seoul.call(
         "list_notes", {"created_from": "2024-08-21", "created_to": "2024-08-21"}
@@ -98,6 +105,7 @@ def test_one_day_created_in_local_time_with_offset_output(seoul: StdioSession) -
         assert marker not in text
 
 
+@needs_tz_env
 def test_updated_range_keyword_and_created_updated_combination(seoul: StdioSession) -> None:
     _, edited, _ = seoul.call(
         "list_notes", {"updated_from": "2024-08-21T12:00", "updated_to": "2024-08-21T12:00"}
@@ -117,6 +125,7 @@ def test_updated_range_keyword_and_created_updated_combination(seoul: StdioSessi
     assert VISIBLE[0] in _ids(hit) and VISIBLE[2] not in _ids(hit)
 
 
+@needs_tz_env
 def test_same_data_other_zone_means_a_different_day(new_york: StdioSession) -> None:
     # 2024-08-21 in New York (UTC-4) is 13:00 on the 21st to 13:00 on the 22nd in Seoul.
     err, page, _ = new_york.call(
@@ -132,6 +141,7 @@ def test_same_data_other_zone_means_a_different_day(new_york: StdioSession) -> N
     assert set(_ids(explicit)) == {VISIBLE[0], VISIBLE[1]}  # offset overrides local zone
 
 
+@needs_tz_env
 def test_bad_dates_are_rejected_without_echo_and_paging_is_consistent(seoul: StdioSession) -> None:
     for args in (
         {"created_from": "2024-09-01", "created_to": "2024-08-01T23:59:59+09:00"},
@@ -177,6 +187,7 @@ def _set_times(db: Path, times: dict[str, str]) -> None:
     con.close()
 
 
+@needs_tz_env
 def test_st_johns_midnight_rollback_date_matches_both_passes(date_db: Path) -> None:
     """2010-11-07 00:01 NDT turns back to 23:01 NST (Nov 6): Nov 6 is not one UTC interval."""
     first, mid, second = VISIBLE[5], VISIBLE[6], VISIBLE[7]
@@ -205,6 +216,7 @@ def test_st_johns_midnight_rollback_date_matches_both_passes(date_db: Path) -> N
         s.close()
 
 
+@needs_tz_env
 def test_newest_first_order_is_by_instant_across_the_new_york_dst_end(date_db: Path) -> None:
     earlier, later = VISIBLE[8], VISIBLE[9]  # 01:30 EDT (05:30Z) then 01:10 EST (06:10Z)
     _set_times(date_db, {earlier: "2025-11-02T01:30:00-04:00", later: "2025-11-02T01:10:00-05:00"})
@@ -221,6 +233,7 @@ def test_newest_first_order_is_by_instant_across_the_new_york_dst_end(date_db: P
         s.close()
 
 
+@needs_tz_env
 def test_st_johns_mixed_ranges_across_the_midnight_rollback_are_valid(date_db: Path) -> None:
     """2009-11-01 00:01 NDT -> 23:01 NST: a date/time pair that looks reversed is satisfiable."""
     a, b = VISIBLE[5], VISIBLE[6]
@@ -235,5 +248,70 @@ def test_st_johns_mixed_ranges_across_the_midnight_rollback_are_valid(date_db: P
             "list_notes", {"created_from": "2009-11-01T02:30Z", "created_to": "2009-10-31"}
         )
         assert not err and _ids(two) == [b] and two["total"] == 1
+    finally:
+        s.close()
+
+
+def test_host_local_zone_dates_and_rejections_on_every_os(date_db: Path) -> None:
+    """No TZ override: the server uses the host zone, so expectations come from the host."""
+    s = StdioSession(_env(date_db, None))  # inherits the test process's zone
+    try:
+        created = datetime.fromtimestamp(_ms(PLAN[VISIBLE[0]][0]) / 1000).astimezone()
+        day = created.date().isoformat()
+        err, page, text = s.call("list_notes", {"created_from": day, "created_to": day})
+        assert not err and VISIBLE[0] in _ids(page)
+        item = {i["id"]: i for i in page["items"]}[VISIBLE[0]]
+        assert item["createdAt"] == created.isoformat(timespec="milliseconds")
+        for marker in default_protected_markers().values():
+            assert marker not in text
+        mark = "SYNTH-DATE-ECHO-4242"
+        for args in (  # invalid in every zone
+            {"created_from": mark},
+            {"updated_to": "2024.08.21"},
+            {"created_from": "2024-08-22", "created_to": "2024-08-21"},
+            {"created_from": "2024-09-01", "created_to": "2024-08-01T23:59:59+09:00"},
+        ):
+            err, body, text = s.call("list_notes", args)
+            assert err and body["code"] == "invalid_argument" and mark not in text
+            assert "2024" not in body["message"]
+        # VISIBLE[0..3] fall in 2024-08 in every zone; VISIBLE[4] was created in January.
+        _, month, _ = s.call(
+            "list_notes", {"created_from": "2024-08-01", "created_to": "2024-08-31", "limit": 100}
+        )
+        assert sorted(_ids(month)) == sorted(VISIBLE[:4])
+    finally:
+        s.close()
+
+
+def test_host_zone_start_of_1970_dates_times_offsets_and_reversed_range(date_db: Path) -> None:
+    """W-01 re-review: on Windows east of UTC these went through localtime() before 1970."""
+    off = int((datetime.fromtimestamp(86_400) - datetime(1970, 1, 1)).total_seconds()) - 86_400
+    early = {VISIBLE[0]: -off, VISIBLE[1]: 39_600 - off}  # local 00:00 and 11:00, 1970-01-01
+    con = sqlite3.connect(date_db)
+    for nid, seconds in early.items():
+        con.execute(
+            "UPDATE notes SET createdAt = ?, updatedAt = ? WHERE id = ?",
+            (seconds * 1000.0, seconds * 1000.0, nid),
+        )
+    con.commit()
+    con.close()
+    s = StdioSession(_env(date_db, None))
+    try:
+        err, by_date, _ = s.call(
+            "list_notes", {"created_from": "1970-01-01", "created_to": "1970-01-01"}
+        )
+        _, by_time, _ = s.call(
+            "list_notes",
+            {"created_from": "1970-01-01T00:00:00", "created_to": "1970-01-01T23:59:59"},
+        )
+        assert not err and sorted(_ids(by_date)) == sorted(_ids(by_time)) == sorted(early)
+        hours, minutes = divmod(abs(off) // 60, 60)
+        suffix = f"{'+' if off >= 0 else '-'}{hours:02d}:{minutes:02d}"
+        item = {i["id"]: i for i in by_date["items"]}[VISIBLE[0]]
+        assert item["createdAt"] == f"1970-01-01T00:00:00.000{suffix}"
+        err, body, _ = s.call(
+            "list_notes", {"created_from": "1970-01-02", "created_to": "1970-01-01T23:59:59"}
+        )
+        assert err and body["code"] == "invalid_argument"
     finally:
         s.close()

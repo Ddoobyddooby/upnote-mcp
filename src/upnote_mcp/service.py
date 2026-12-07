@@ -55,7 +55,7 @@ from upnote_mcp.records import (
     SourceError,
     TimeRange,
 )
-from upnote_mcp.timefilter import BadTime, format_time, parse_bound, time_ms
+from upnote_mcp.timefilter import BadTime, format_time, parse_bound, system_zone, time_ms
 
 log = logging.getLogger("upnote_mcp")
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
@@ -306,7 +306,7 @@ class NoteService:
     def __init__(self, source: NoteSource, tz: tzinfo | None = None) -> None:
         """``tz``: zone for date filters and response times; None = the computer's local zone."""
         self._source = source
-        self._tz = tz
+        self._tz = tz if tz is not None else system_zone()
 
     def _t(self, ms: float | None) -> str | None:
         return format_time(ms, self._tz)

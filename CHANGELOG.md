@@ -5,6 +5,21 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Windows support. Without `UPNOTE_MCP_DB_PATH` the server reads `%APPDATA%\UpNote\upnote.sqlite3` of the user
+  running it (falls back to `~\AppData\Roaming` when `APPDATA` is unset). CI runs on Windows too.
+
+### Known limits on Windows
+- Times outside Windows' own time conversion range (around the year 3000 and later) are treated as invalid
+  (`null`, never match a filter); macOS allows up to 9999.
+
+### Fixed
+- Windows: times at the very start of 1970 in zones east of UTC (e.g. UTC+09:00) were rejected as filters,
+  missed by date filters, shown as `null`, and a reversed date/time pair was not rejected. Windows now uses
+  the system zone through a tzinfo that also handles instants before 1970-01-01T00:00Z (those use the
+  zone's offset at the epoch).
+- `TZ` with an IANA zone name does not change the server's local time zone; the Windows setting is used.
+
 ## [0.2.0] - 2026-12-06 (alpha, macOS only)
 
 ### Added

@@ -27,14 +27,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu: every supported Python (cheap). macOS is the target platform but costs more
-        # minutes: the floor (3.12) and the development version (3.14) cover both ends.
+        # ubuntu: every supported Python (cheap). macOS and Windows are the target platforms but
+        # cost more minutes: the floor (3.12) and the development version (3.14) cover both ends.
         os: [ubuntu-latest]
         python: ["3.12", "3.13", "3.14"]
         include:
           - os: macos-latest
             python: "3.12"
           - os: macos-latest
+            python: "3.14"
+          - os: windows-latest
+            python: "3.12"
+          - os: windows-latest
             python: "3.14"
     steps:
       # Third-party actions are pinned to commit SHAs (tag in the comment).

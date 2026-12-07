@@ -22,7 +22,8 @@ UpNote는 기록의 원천, upnote-mcp는 범용 데이터 접근 인터페이�
 ### 제외
 - 원본 DB 수정, 메모 생성·수정·삭제, 앱 열기 등 부작용 있는 Tool.
 - Markdown/UPN/UPNX 파서, 첨부 파일 다운로드, 외부 서버·HTTP 서비스, 벡터 DB·임베딩·자동 분류, GUI.
-- Windows 지원은 후속 별도 결정. 공개 배포는 Core 기능 범위와 분리한다. GitHub/PyPI는 D-01/D-02 완료 기록을 따르며, MCP Registry 및 Claude Code Plugin Marketplace 확장은 아래 별도 승인 범위를 따른다.
+- 공개 배포는 Core 기능 범위와 분리한다. GitHub/PyPI는 D-01/D-02 완료 기록을 따르며, MCP Registry 및 Claude Code Plugin Marketplace 확장은 아래 별도 승인 범위를 따른다.
+- 지원 OS: macOS, Windows(2026-12-07 사용자 결정, W-01). 기본 DB 경로는 실행 사용자 기준으로 계산하며 사용자명을 고정하지 않는다(macOS 앱 컨테이너, Windows `%APPDATA%\UpNote\upnote.sqlite3`). Linux는 미지원.
 - v0.2 후보: 공식 URL Scheme으로 열기·생성(명시적 승인 및 결과 확인 필요). 수정·삭제는 공식 지원과 안전성 확인 전 보류. 원본 DB 직접 쓰기는 금지한다.
 
 ### 장기 책임과 경계

@@ -1,7 +1,7 @@
 [project]
 name = "upnote-mcp"
 version = "0.2.0"
-description = "Read-only MCP server to search and read your local UpNote notes from Claude Code and Codex CLI (unofficial, macOS)."
+description = "Read-only MCP server to search and read your local UpNote notes from Claude Code and Codex CLI (unofficial, macOS and Windows)."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -16,6 +16,7 @@ classifiers = [
     "Environment :: Console",
     "Intended Audience :: End Users/Desktop",
     "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -56,6 +57,8 @@ wheel-exclude = [
 dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
+    # Windows has no system IANA zone database; tests use ZoneInfo (the server itself does not).
+    "tzdata; sys_platform == 'win32'",
 ]
 
 [tool.pytest.ini_options]

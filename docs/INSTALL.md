@@ -5,7 +5,9 @@ Verification legend: **[ran]** = executed during T-05 with a synthetic database;
 Versions used: Claude Code 2.1.337, Codex CLI 0.174.0, uv from Homebrew.
 
 ## 1. Requirements
-- macOS and the UpNote desktop app (it creates the local database). Windows/Linux: unsupported, unverified.
+- macOS or Windows and the UpNote desktop app (it creates the local database). Linux: unsupported, unverified.
+  Windows is verified with a real UpNote database read-only on Windows 11 (W-01); the release on PyPI is
+  still macOS-only until the next version.
 - Python 3.12+ (uv installs one if needed) and `uv`.
 
 ## 2. Install
@@ -102,14 +104,14 @@ or the database file is missing, so a failed creation never falls through to ano
 ## 4. Configuration (environment variables)
 | Variable | Meaning |
 |---|---|
-| `UPNOTE_MCP_DB_PATH` | Path to the UpNote SQLite file; `~` is expanded. Unset: `~/Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/upnote.sqlite3`. A missing file is never created. |
+| `UPNOTE_MCP_DB_PATH` | Path to the UpNote SQLite file; `~` is expanded. Unset: macOS `~/Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/upnote.sqlite3`; Windows `%APPDATA%\UpNote\upnote.sqlite3` (`~\AppData\Roaming\...` if `APPDATA` is unset). Always the user running the server; no user name is fixed. A missing file is never created. |
 | `UPNOTE_MCP_SPACES` | Comma-separated space names that may be exposed **in addition to the default space**, e.g. `Work,Reading list`. Exact, case-sensitive match. Unset: only the default space. |
 
 Space rules: a named space is exposed only if it exists, is not deleted and is **not locked**. If two spaces
 share the same name, that name exposes nothing. Locked, deleted, unknown or ambiguous spaces are never exposed.
 Tools cannot change either setting.
 
-## 5. macOS permissions
+## 5. macOS permissions (Windows notes at the end)
 The database lives in UpNote's app container, which macOS protects. The process that needs access is the
 terminal (or IDE) that runs the CLI, because the server is its child process.
 - Do not grant Full Disk Access just to be safe. Start the CLI, call `get_source_status`, and grant access only if
@@ -118,6 +120,17 @@ terminal (or IDE) that runs the CLI, because the server is its child process.
   To revoke: remove the terminal app there. Exact prompts and which of these panes is sufficient: **[unverified]**
   on a real UpNote container (T-05 used synthetic data only).
 - Quit/reopen the terminal after changing permissions.
+
+### Windows
+- No permission prompt: `%APPDATA%\UpNote` belongs to your Windows user, so the server (running as you) can read
+  it. Run the CLI as the same user that uses UpNote, not as another account or an elevated admin of another user.
+- Register with PowerShell the same way: `claude mcp add upnote -s user -- uvx upnote-mcp`. With a custom
+  location add `-e UPNOTE_MCP_DB_PATH="D:\path\upnote.sqlite3"`.
+- The local time zone is the Windows setting; `TZ` with a zone name such as `Asia/Seoul` is ignored.
+- Times outside Windows' own time conversion range (around the year 3000 and later) are shown as `null`
+  (fail-closed); real notes never have them.
+- Behind a TLS-inspecting proxy `uv`/`uvx` may fail with `invalid peer certificate: UnknownIssuer`; set
+  `UV_SYSTEM_CERTS=1` so uv uses the Windows certificate store.
 
 ## 6. Remove
 1. `claude mcp remove upnote` and/or `codex mcp remove upnote` (or delete the `[mcp_servers.upnote]` block).
@@ -129,7 +142,7 @@ The server keeps no state and writes nothing to the UpNote database.
 | Code | Meaning | What to do |
 |---|---|---|
 | `source_missing` | Database file not found | Start UpNote once, or set `UPNOTE_MCP_DB_PATH`. |
-| `permission_denied` | macOS denied reading the file | See section 5. |
+| `permission_denied` | The OS denied reading the file | macOS: see section 5. Windows: run as the user who owns the UpNote data. |
 | `schema_unsupported` | Tables/columns differ from the supported UpNote structure | Likely an UpNote update; report the app version. |
 | `source_corrupt` | Membership/protection data could not be parsed safely; **everything is blocked** (fail-closed) | Retry after UpNote finishes syncing; report if it persists. |
 | `busy` | Database stayed locked after retries | Retry shortly. |
@@ -150,7 +163,7 @@ for MCP messages (stdout is reserved for the protocol, logs go to stderr).
 
 Rules: `YYYY-MM-DD` is a local calendar date (a note matches when its own local date is on or after `*_from`,
 on or before `*_to`); an ISO 8601 time may end with `Z` or `±HH:MM`. Without a suffix the **server computer's
-local time zone** is used (the system setting, or the `TZ` environment variable of the server process). Both
+local time zone** is used (the system setting, or on macOS the `TZ` environment variable of the server process). Both
 ends are inclusive. Response times (`createdAt`, `updatedAt`, `checkedAt`) carry the same local UTC offset, so
 the model can read them as your local time; if a zone's offset is not a whole number of minutes (e.g.
 Africa/Monrovia before 1972) the time is written in UTC instead, which can show a different calendar date

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import sys
 import threading
 from pathlib import Path
 
@@ -33,9 +34,10 @@ def test_connection_is_read_only_and_query_only(synthetic_db: Path) -> None:
 
 
 def test_special_characters_in_path(tmp_path: Path) -> None:
-    folder = tmp_path / "a b?x#y%z 한글"
+    q = "" if sys.platform == "win32" else "?"  # '?' is not allowed in Windows file names
+    folder = tmp_path / f"a b{q}x#y%z 한글"
     folder.mkdir()
-    path = build_synthetic_db(folder / "up note?.sqlite3")
+    path = build_synthetic_db(folder / f"up note{q}.sqlite3")
     with read_snapshot(path) as con:
         assert con.execute("SELECT count(*) FROM notes").fetchone()[0] > 0
 
@@ -60,7 +62,10 @@ def test_directory_is_source_missing(tmp_path: Path) -> None:
     assert err.value.code == "source_missing"
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file permissions")
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0,
+    reason="chmod cannot deny reads on Windows; root ignores file permissions",
+)
 def test_permission_denied_is_classified_and_sanitized(tmp_path: Path) -> None:
     path = build_synthetic_db(tmp_path / "locked-name.sqlite3")
     path.chmod(0o000)
@@ -208,7 +213,10 @@ def test_wrong_declared_type_is_schema_unsupported(tmp_path: Path) -> None:
 
 def test_circular_symlink_is_a_sanitized_source_error(tmp_path: Path) -> None:
     a, b = tmp_path / "loop-a-name", tmp_path / "loop-b-name"
-    a.symlink_to(b)
+    try:
+        a.symlink_to(b)
+    except OSError:  # Windows without admin/developer mode
+        pytest.skip("cannot create symlinks here")
     b.symlink_to(a)
     with pytest.raises(SourceError) as err, read_snapshot(a):
         pass

@@ -4,7 +4,8 @@ Environment variables
 ---------------------
 ``UPNOTE_MCP_DB_PATH``
     Optional. Path to the UpNote SQLite file (``~`` is expanded). Empty or unset means the
-    default macOS location of the UpNote desktop app under the current user's home directory.
+    UpNote desktop app's default location for the current user: ``%APPDATA%/UpNote`` on
+    Windows, the app container under the home directory on macOS.
 ``UPNOTE_MCP_SPACES``
     Optional. Comma-separated space (workspace) names that may be exposed in addition to the
     default space, e.g. ``Work,Reading list``. Each name is trimmed of surrounding whitespace,
@@ -16,6 +17,7 @@ Environment variables
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +29,7 @@ _DEFAULT_RELATIVE = Path(
     "Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/"
     "upnote.sqlite3"
 )
+_WINDOWS_RELATIVE = Path("UpNote/upnote.sqlite3")  # under %APPDATA% (Roaming)
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,7 +38,12 @@ class Settings:
     allowed_spaces: frozenset[str]
 
 
-def default_db_path() -> Path:
+def default_db_path(platform: str | None = None, env: Mapping[str, str] | None = None) -> Path:
+    """Default DB path for the current user; never a fixed user name."""
+    if (platform or sys.platform) == "win32":
+        appdata = (os.environ if env is None else env).get("APPDATA", "").strip()
+        base = Path(appdata) if appdata else Path.home() / "AppData" / "Roaming"
+        return base / _WINDOWS_RELATIVE
     return Path.home() / _DEFAULT_RELATIVE
 
 
@@ -48,5 +56,5 @@ def parse_spaces(raw: str | None) -> frozenset[str]:
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     source = os.environ if env is None else env
     raw_path = source.get(ENV_DB_PATH, "").strip()
-    db_path = Path(raw_path).expanduser() if raw_path else default_db_path()
+    db_path = Path(raw_path).expanduser() if raw_path else default_db_path(env=source)
     return Settings(db_path=db_path, allowed_spaces=parse_spaces(source.get(ENV_SPACES)))
