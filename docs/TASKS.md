@@ -136,14 +136,15 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 - [ ] **C-01** claude-main 계약·구현, codex-main 독립 리뷰 — `create_note`(SPEC F-10, AC-10, PLAN 3절 10). 브랜치 feat/C-01-create-note.
   - 결정(사용자 2026-12-07): 생성만(수정·삭제·열기·노트북 생성 제외), 버전 0.3.0, POC에서 실제 테스트 메모 생성 허용, 기본 비활성 + 설정으로 활성화.
   - POC(2026-12-07, Windows): 완료. 결과는 PLAN 3절 10. 생성된 합성 메모 8개·노트북 2개(`[upnote-mcp POC]` 표식)는 사용자가 앱에서 삭제.
-  - 완료 기준: 검증 5종(로컬 Windows) + CI 7개 통과, AC-10 합성 테스트, Windows 실제 앱 생성·노트북·markdown 확인, codex-main 리뷰 통과, INSTALL·README·CHANGELOG 갱신.
+  - 완료 기준: 검증 5종(로컬 Windows) + CI 7개 통과, AC-10 합성 테스트, Windows 실제 앱 생성·markdown 확인, codex-main 리뷰 통과, INSTALL·README·CHANGELOG 갱신.
   - 배포(0.3.0 태그·PyPI)는 리뷰 통과 후 사용자 승인으로 진행.
   - 진행(2026-12-07): 구현 821a9ef(claude-main, 위임 지시 전), 사용자 지시로 이후 소스는 claude-1 위임 → ec29ca2(독립 대조 검토: lone surrogate가 internal → invalid_argument 수정, stdio e2e `tests/integration/test_create_e2e.py`, wheel에 create.py 포함 확인). 로컬 검증 5종 통과(pytest 915 passed / 14 skipped). 문서: README·INSTALL 7절·SECURITY·CHANGELOG.
-  - Windows 실제 앱(AC-10, stdio 서버·생성 활성·실DB 읽기 전용, `[upnote-mcp C-01]` 표식 합성 메모): markdown 생성 created+id, 테스트 노트북 지정 시 그 노트북에 생성, 없는 노트북·한글 4,000자·개행 제목은 앱 실행 없이 invalid_argument(노트북 자동 생성·메모 생성 없음 재조회 확인). 사용자 삭제 대상: 메모 2개·노트북 1개(`[upnote-mcp C-01]`).
-  - 남은 것: CI, codex-main 독립 리뷰, macOS 실제 앱 확인(사용자 진행 예정), 0.3.0 버전·배포 승인.
+  - Windows 실제 앱(AC-10, stdio 서버·생성 활성·실DB 읽기 전용, `[upnote-mcp C-01]` 표식 합성 메모): markdown 생성 created+id, 테스트 노트북 지정 시 그 노트북에 생성, 없는 노트북·한글 4,000자·개행 제목은 앱 실행 없이 invalid_argument(노트북 자동 생성·메모 생성 없음 재조회 확인). 테스트 데이터는 사용자가 삭제(2026-12-07). 노트북 지정 결과는 이후 제외 결정으로 범위 밖.
+  - 리뷰 1차(d1ee6b0, .codex-out/C-01-review.md) 반영 보류: 높음 2(노트북 자동 생성 차단 미보장, 기존·다른 노트북 동명 메모를 created로 오인), 중간 2(실행 후 불확실 오류가 오류로 끝남, stdio 자식 실행 차단 없음), 낮음 1(U+2028/2029). 지적 1은 사용자 결정(2026-12-07)으로 **노트북 지정 제외**(미분류 생성, 후속 범위). 수정 claude-1 0314a49: 전체 페이지 id 대조·생성 시각·유일성(아니면 unconfirmed), 확정/불확실 실행 실패 구분, e2e 자식 sitecustomize 가드, Zl/Zp 거부, notebook 인자 제거, INSTALL 절 번호·ENABLE_CREATE 공백 규칙. claude-main 재검증 5종 통과(pytest 922 passed / 14 skipped); 알 수 없는 `notebook` 인자는 SDK가 무시(미분류 생성, URL 미포함) 확인. Windows 실제 앱 재확인: 인자 title·text·markdown, 생성 created+id·미분류(사용자 삭제 대상 메모 1개 `[upnote-mcp C-01] fix1`).
+  - 남은 것: 재리뷰(최대 2회), CI, macOS 실제 앱 확인(사용자), 0.3.0 버전·배포 승인.
 
 ## 5. 후속 범위(미승인)
-- 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 스페이스 지정.
+- 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 노트북·스페이스 지정(앱 대상 스페이스 POC 선행, C-01 리뷰 지적 1).
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
 - Linux, Markdown 소스, 첨부파일, 4.4절 범위 외 외부 배포: 각각 별도 SPEC 변경 및 QA 필요. Semantic search/RAG는 별도 지식 플랫폼의 책임을 우선하며 이 저장소에 도입하려면 별도 범위 승인 필요.
 
