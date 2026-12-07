@@ -127,6 +127,7 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 | 결정 | MCP Registry 등록은 개인 사용·개선 후 최종본에서 진행(이전 결정, 아래 결정으로 갱신) | 사용자 결정(2026-12-06) | 사용자 |
 | 결정 | 공개 배포 목표를 Phase 5까지 확장: GitHub Repository → GitHub Releases → PyPI → Official MCP Registry → Claude Code Plugin Marketplace | 사용자 승인(2026-12-07). D-03~D-08 계획 수립, 실제 외부 등록·릴리스·제출은 단계별 별도 승인 | 사용자 |
 | 결정 | v0.3.0: 메모 생성만 추가(URL Scheme, 기본 비활성, 결과는 DB 재조회 확인). F-08 읽기 전용은 서버의 DB 접근에 그대로 적용 | 사용자 승인(2026-12-07), 안전장치·POC 진행 승인 | 사용자 |
+| 결정 | C-01 재리뷰 2 잔여 지적(본문 비교값 충돌): 공백은 한 칸으로 줄여 보존하도록 수정하고, 링크 URL은 비교하지 않는 위험(표시 텍스트가 같고 URL만 다른 같은 제목 메모가 몇 초 안에 따로 생기면 그 id를 created로 보고 가능)을 수용. 재리뷰 한도 초과 예외로 codex-main 확인 1회 | 사용자 결정(2026-12-07) | 사용자 |
 | 확인 필요 | 생성 메모의 스페이스(URL에 스페이스 지정 없음, 앱의 현재 스페이스로 추정), 앱 미실행 시 동작, macOS `open -g` 동작·길이 한도 | C-01 POC는 Windows·앱 실행 중·기본 스페이스만 확인 | claude-main/codex-main |
 | 확인 필요 | 잠금/스페이스 권한 판정, 지원 UpNote 버전, JSON 요소 의미 | 실제 보호 데이터 및 UI 대조 필요 | claude-main/codex-main |
 | 확인 필요 | MCP Registry namespace·등록 버전, Plugin 이름·공식 Marketplace 자격/승인, Baalda Markdown 형식 | D-04~D-07에서 확인; PyPI 패키지명 upnote-mcp는 D-01/D-02 기록 기준 | 사용자/claude-main |
