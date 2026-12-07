@@ -34,11 +34,13 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import time
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, tzinfo
+from itertools import islice
 from typing import Literal
 
 from upnote_mcp.create import MAX_URL_LEN, OpenError, body_key, note_url, open_url, stored_body_key
@@ -49,6 +51,8 @@ from upnote_mcp.models import (
     NoteDetail,
     NoteItem,
     NotePage,
+    SearchItem,
+    SearchPage,
     SourceStatusOut,
     TagItem,
     TagList,
@@ -73,6 +77,13 @@ MAX_OFFSET = 1_000_000
 MAX_QUERY_LEN = 200
 MAX_ID_LEN = 128
 PREVIEW_LEN = 300
+MAX_MATCH_COUNT = 999
+MAX_SNIPPETS = 3
+SNIPPET_BEFORE = 40  # code points of context before a match
+SNIPPET_AFTER = 160  # code points of context after a match
+MAX_SKIPPED_MATCHES = 8  # distinct unexcerptable regions tried before giving up
+MAX_SNIPPET_LEN = 600  # per excerpt, ellipses included
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 DEFAULT_CHUNK = 10_000
 MAX_CHUNK = 10_000
 MAX_TITLE_LEN = 500
@@ -132,6 +143,11 @@ def _is_regional(ch: str) -> bool:
     return 0x1F1E6 <= ord(ch) <= 0x1F1FF
 
 
+def _is_lead_jamo(ch: str) -> bool:
+    cp = ord(ch)
+    return 0x1100 <= cp <= 0x115F or 0xA960 <= cp <= 0xA97C
+
+
 def _is_boundary(text: str, i: int) -> bool:
     """True when a cut between ``text[i-1]`` and ``text[i]`` stays outside a cluster."""
     if i <= 0 or i >= len(text):
@@ -139,7 +155,7 @@ def _is_boundary(text: str, i: int) -> bool:
     prev, cur = text[i - 1], text[i]
     if _is_extender(cur) or prev == "\u200d" or (prev == "\r" and cur == "\n"):
         return False
-    if 0x1100 <= ord(prev) <= 0x115F and 0x1100 <= ord(cur) <= 0x115F:  # L + L jamo
+    if _is_lead_jamo(prev) and _is_lead_jamo(cur):  # L + L jamo (incl. extended-A)
         return False
     if _is_regional(cur) and _is_regional(prev):
         n = 0
@@ -171,6 +187,135 @@ def _clip(text: str, n: int) -> str:
         return text
     end = cut_back(text, 0, n)
     return text[: end if end is not None else n]
+
+
+# ------------------------------------------------------------------- search excerpts
+
+
+def find_matches(text: str, query: str) -> tuple[int, list[tuple[int, int]]]:
+    """Non-overlapping literal matches from the left, ASCII-case-insensitive (like LIKE).
+
+    ``re.ASCII | re.IGNORECASE`` folds only A-Z/a-z, so non-ASCII letters stay
+    case-sensitive and positions are code-point offsets into ``text``.
+    Returns ``(count capped at MAX_MATCH_COUNT, spans of the counted matches)``.
+    """
+    pattern = re.compile(re.escape(query), re.ASCII | re.IGNORECASE)
+    spans = [m.span() for m in islice(pattern.finditer(text), MAX_MATCH_COUNT)]
+    return len(spans), spans
+
+
+def _down(text: str, i: int, limit: int) -> int | None:
+    """Nearest cluster boundary at or before ``i`` within ``limit`` steps, else ``None``."""
+    i = max(0, min(i, len(text)))
+    low = max(0, i - limit)
+    while i >= low:
+        if _is_boundary(text, i):
+            return i
+        i -= 1
+    return None
+
+
+def _up(text: str, i: int, limit: int) -> int | None:
+    """Nearest cluster boundary at or after ``i`` within ``limit`` steps, else ``None``."""
+    i = max(0, min(i, len(text)))
+    high = min(len(text), i + limit)
+    while i <= high:
+        if _is_boundary(text, i):
+            return i
+        i += 1
+    return None
+
+
+def _span_size(start: int, end: int, n: int) -> int:
+    return (1 if start > 0 else 0) + (end - start) + (1 if end < n else 0)
+
+
+def _window(text: str, s: int, e: int) -> tuple[int, int] | None:
+    """Snapped excerpt window ``(start, end)`` for the match ``[s, e)`` within the cap.
+
+    The match's own clusters get their budget first; context on either side that does not
+    fit (or whose cluster is too large) is dropped. ``None`` when the match's clusters alone
+    exceed ``MAX_SNIPPET_LEN`` (the match cannot be excerpted without cutting a cluster).
+    """
+    n = len(text)
+    a = _down(text, s, MAX_SNIPPET_LEN)
+    b = _up(text, e, MAX_SNIPPET_LEN)
+    if a is None or b is None or _span_size(a, b, n) > MAX_SNIPPET_LEN:
+        return None
+    start = _down(text, max(0, s - SNIPPET_BEFORE), MAX_SNIPPET_LEN)
+    end = _up(text, e + SNIPPET_AFTER, MAX_SNIPPET_LEN)
+    start = a if start is None else start
+    end = b if end is None else end
+    for left in (start, a):  # keep the left context if the match still fits with it
+        end2 = _fit_end(text, left, b, end)
+        if _span_size(left, end2, n) <= MAX_SNIPPET_LEN:
+            return left, end2
+    return a, b
+
+
+def _dead_zone(text: str, s: int, e: int) -> int:
+    """After ``_window`` failed for ``[s, e)``: matches starting before the returned offset
+    sit in the same unbroken region and would fail too, so they can be skipped unseen."""
+    if _down(text, s, MAX_SNIPPET_LEN) is None:  # oversized cluster around the match start
+        end = _up(text, s, MAX_SNIPPET_LEN)
+        return end if end is not None else s + MAX_SNIPPET_LEN + 1
+    if _up(text, e, MAX_SNIPPET_LEN) is None:  # no boundary for 600 code points after it
+        return e + MAX_SNIPPET_LEN + 1
+    return s + 1  # the match itself is too long: only this one is known to fail
+
+
+def _fit_end(text: str, start: int, anchor_end: int, end: int) -> int:
+    """``end`` itself if the excerpt fits, else the last boundary that fits (>= anchor_end)."""
+    n = len(text)
+    if _span_size(start, end, n) <= MAX_SNIPPET_LEN:
+        return end
+    room = start + MAX_SNIPPET_LEN - (1 if start > 0 else 0) - 1  # one slot for the "…"
+    cut = _down(text, room, MAX_SNIPPET_LEN) if room >= anchor_end else None
+    return cut if cut is not None and cut >= anchor_end else anchor_end
+
+
+def _render(text: str, start: int, end: int) -> str:
+    out = ("…" if start > 0 else "") + text[start:end] + ("…" if end < len(text) else "")
+    return _LONE_SURROGATE.sub("\ufffd", out)
+
+
+def make_snippets(text: str, spans: list[tuple[int, int]]) -> list[str]:
+    """Up to ``MAX_SNIPPETS`` excerpts, each holding at least one whole match.
+
+    Walk the matches left to right: snap each one's window (a match that cannot be excerpted
+    is skipped), merge it into the previous window when they overlap or touch and the union
+    still fits the cap, otherwise keep it as its own window starting no earlier than the
+    previous one ends. Stops once ``MAX_SNIPPETS`` windows are final.
+    """
+    n = len(text)
+    windows: list[tuple[int, int]] = []
+    skipped = 0  # distinct unexcerptable regions seen so far
+    blocked_until = 0  # matches starting before this offset lie in a known dead region
+    for s, e in spans:
+        if s < blocked_until:
+            continue
+        if len(windows) == MAX_SNIPPETS and s - SNIPPET_BEFORE - MAX_SNIPPET_LEN > windows[-1][1]:
+            break  # cannot reach back into the last window any more
+        win = _window(text, s, e)
+        if win is None:
+            skipped += 1
+            blocked_until = _dead_zone(text, s, e)
+            if skipped > MAX_SKIPPED_MATCHES:
+                break  # pathological text: stop paying for hopeless matches
+            continue
+        start, end = win
+        if windows and start <= windows[-1][1]:
+            last_start, last_end = windows[-1]
+            if _span_size(last_start, max(end, last_end), n) <= MAX_SNIPPET_LEN:
+                windows[-1] = (last_start, max(end, last_end))
+                continue
+            if last_end > _down(text, s, MAX_SNIPPET_LEN) or last_end >= end:
+                continue  # the match overlaps the previous excerpt: already (partly) shown
+            start = last_end  # separate window, never overlapping the previous one
+        if len(windows) == MAX_SNIPPETS:
+            continue  # only merging into the last window is still possible
+        windows.append((start, end))
+    return [_render(text, a, b) for a, b in windows]
 
 
 def make_preview(title: str, text: str) -> str:
@@ -359,7 +504,7 @@ class NoteService:
         created_to: str | None = None,
         updated_from: str | None = None,
         updated_to: str | None = None,
-    ) -> NotePage:
+    ) -> SearchPage:
         q = _query(query)
         nb = _opt_id("notebook_id", notebook_id)
         lim = _int("limit", limit, 1, MAX_LIMIT)
@@ -367,7 +512,7 @@ class NoteService:
         flt = _note_filter(self._tz, created_from, created_to, updated_from, updated_to)
         with self._snap() as snap:
             page = snap.search_notes(q, notebook_id=nb, limit=lim, offset=off, **_filter_kw(flt))
-        return self._note_page(page.items, page.total, page.has_more, off)
+        return self._search_page(q, page.items, page.total, page.has_more, off)
 
     def list_notes(
         self,
@@ -478,6 +623,37 @@ class NoteService:
             k //= 2  # first item alone is too big: shrink its tag/notebook lists
         more = has_more or trimmed
         return _page(kept, total, more, off + len(kept) if more else None)
+
+    def _search_page(
+        self, query: str, items: tuple[NoteRecord, ...], total: int, has_more: bool, off: int
+    ) -> SearchPage:
+        # SQLite LIKE stops at the first NUL: compute matches and excerpts only before it
+        bodies = [r.text.partition("\x00")[0] for r in items]
+        found = [find_matches(b, query) for b in bodies]
+        shots = [make_snippets(b, sp) for b, (_, sp) in zip(bodies, found, strict=True)]
+        k, n = MAX_LIST_FIELD_ITEMS, MAX_SNIPPETS
+        while True:
+            dtos = [
+                self._search_item(r, count, snips[:n], k)
+                for r, (count, _), snips in zip(items, found, shots, strict=True)
+            ]
+            kept, trimmed = _fit_items(
+                dtos, lambda xs: _size(_search_page_dto(xs, total, True, off + len(xs)))
+            )
+            if kept or not dtos:
+                break
+            if k > 0:
+                k //= 2  # first item alone is too big: shrink its tag/notebook lists
+            elif n > 0:
+                n -= 1  # then drop excerpts
+            else:
+                raise ServiceError("response_too_large", "The response is too large to return.")
+        more = has_more or trimmed
+        return _search_page_dto(kept, total, more, off + len(kept) if more else None)
+
+    def _search_item(self, r: NoteRecord, count: int, snippets: list[str], k: int) -> SearchItem:
+        base = self._item(r, k)
+        return SearchItem(**base.model_dump(), matchCount=count, snippets=snippets)
 
     def _item(self, r: NoteRecord, k: int = MAX_LIST_FIELD_ITEMS) -> NoteItem:
         return NoteItem(
@@ -676,6 +852,14 @@ def _size(dto: object) -> int:
 
 def _page(items: list[NoteItem], total: int, more: bool, next_offset: int | None) -> NotePage:
     return NotePage(
+        items=items, total=total, hasMore=more, nextOffset=next_offset if more else None
+    )
+
+
+def _search_page_dto(
+    items: list[SearchItem], total: int, more: bool, next_offset: int | None
+) -> SearchPage:
+    return SearchPage(
         items=items, total=total, hasMore=more, nextOffset=next_offset if more else None
     )
 

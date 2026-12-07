@@ -203,7 +203,10 @@ async def test_date_arguments_are_optional_strings_in_both_tools():
         d = tools[name].description
         assert "YYYY-MM-DD" in d and "local time zone" in d and "inclusive" in d
         assert "UTC offset" in d and "untrusted data" in d
-    assert "also search for the date as text" in tools["search_notes"].description
+        for hint in ("journal-style", "2024.08.21", "8월 21일", "Aug 21", "snippets", "get_note"):
+            assert hint in d, (name, hint)
+        assert "empty filter result" in d
+        assert "WITHOUT date filters" in d  # the text search must not carry the date filters
     for name in ("get_note", "list_notebooks", "list_tags", "get_source_status"):
         assert "created_from" not in tools[name].input_schema.get("properties", {})
 
@@ -243,3 +246,47 @@ async def test_bad_date_error_names_the_field_and_allowed_format_without_echo():
     assert e["code"] == "invalid_argument"
     assert "created_to" in e["message"] and "YYYY-MM-DD" in e["message"]
     assert INPUT_MARK not in r.content[0].text and src.calls == []
+
+
+# ----------------------------------------------------------- search snippets (I-02)
+
+
+def _item_props(tool) -> set[str]:
+    schema = tool.output_schema
+    ref = schema["properties"]["items"]["items"]["$ref"].rsplit("/", 1)[-1]
+    return set(schema["$defs"][ref]["properties"])
+
+
+async def test_search_output_schema_has_snippets_and_list_notes_does_not():
+    async with Client(create_server(_src())) as c:
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+    assert {"snippets", "matchCount"} <= _item_props(tools["search_notes"])
+    assert not {"snippets", "matchCount"} & _item_props(tools["list_notes"])
+    d = tools["search_notes"].description
+    assert "matchCount" in d and "snippets" in d and "up to 3" in d and "title or summary" in d
+
+
+async def test_search_returns_snippets_and_list_notes_items_stay_unchanged():
+    async with Client(create_server(_src())) as c:
+        r = await c.call_tool("search_notes", {"query": "안녕"})
+        item = r.structured_content["items"][0]
+        assert item["matchCount"] == 1 and len(item["snippets"]) == 1
+        assert "안녕" in item["snippets"][0]
+        listed = await c.call_tool("list_notes", {})
+        for it in listed.structured_content["items"]:
+            assert "snippets" not in it and "matchCount" not in it
+        got = await c.call_tool("get_note", {"note_id": "n1"})
+        assert "snippets" not in got.structured_content
+
+
+async def test_title_only_match_has_empty_snippets_and_protected_notes_stay_hidden():
+    src = FakeSource(
+        [note("t1", "Needle title", text="Other first line\nunrelated body")],
+        hidden=[note("prot", PROTECTED_MARK, text=f"{PROTECTED_MARK}\nneedle body")],
+    )
+    async with Client(create_server(src)) as c:
+        r = await c.call_tool("search_notes", {"query": "needle"})
+    items = r.structured_content["items"]
+    assert [i["id"] for i in items] == ["t1"]
+    assert items[0]["snippets"] == [] and items[0]["matchCount"] == 0  # title-only match
+    assert PROTECTED_MARK not in r.content[0].text

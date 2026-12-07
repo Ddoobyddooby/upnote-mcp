@@ -196,7 +196,7 @@ for MCP messages (stdout is reserved for the protocol, logs go to stderr).
 
 - "List my notes created on 2024-08-21." (the model sets `created_from` and `created_to` to that date)
 - "What notes did I edit between 2024-08-01 and 2024-08-07?"
-- "What did I do on 2024-08-21?" (the model may combine a created/updated filter with a text search for the date)
+- "What did I do on 2024-08-21?" (the model may use a created/updated filter and, separately, a text search for the date without date filters)
 
 Rules: `YYYY-MM-DD` is a local calendar date (a note matches when its own local date is on or after `*_from`,
 on or before `*_to`); an ISO 8601 time may end with `Z` or `±HH:MM`. Without a suffix the **server computer's
@@ -215,3 +215,13 @@ than the filter used.
   a date `from` with a time `to` that is earlier than every possible local midnight of that date; a time `from`
   later than every possible end of a date `to` (judged generously around midnight clock changes, so a range that
   some note could satisfy is never rejected). Other date/time mixes are simply applied together (AND) and may return nothing.
+
+### Journal-style notes ("What did I do on 2024-08-21?")
+The date filters compare when a note was created or last edited. If you write one note per month and add a
+section for each day, that note is only found by date when it was created or edited that day. Ask in natural
+language, for example "2024년 8월 21일에 뭐 했지?" or "What did I do on August 21, 2024?": the tool descriptions
+tell the model to search the note text for the date in several notations, without date filters, (`2024-08-21`, `2024.08.21`,
+`2024.8.21`, `24.08.21`, `8월 21일`, `08/21`, `Aug 21`), read the `snippets` returned by `search_notes` (up to 3
+short excerpts around each match, `…` marks a cut end) and open the note with `get_note` only when needed. An
+empty date-filter result alone is not an answer. Titles and summaries are searched too, but only matches in the
+note text produce snippets and count in `matchCount`.
