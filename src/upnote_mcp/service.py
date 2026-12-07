@@ -549,7 +549,12 @@ class NoteService:
         if not isinstance(markdown, bool):
             raise ServiceError("invalid_argument", "markdown must be true or false.")
         nb = None if notebook is None else _line("notebook", notebook, strip=False)
-        url = note_url(t, text, nb, markdown)
+        try:
+            url = note_url(t, text, nb, markdown)
+        except UnicodeEncodeError:  # a lone UTF-16 surrogate (JSON "\ud800") cannot be encoded
+            raise ServiceError(
+                "invalid_argument", "title, text and notebook must be valid text."
+            ) from None
         if len(url) > MAX_URL_LEN:
             raise ServiceError(
                 "invalid_argument",

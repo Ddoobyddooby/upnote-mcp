@@ -288,3 +288,14 @@ def test_server_instructions_mention_create_only_when_enabled():
     on = create_server(FakeSource([]), create=True)
     assert "Read-only" in off.instructions and "create_note" not in off.instructions
     assert "create_note" in on.instructions and "explicitly asks" in on.instructions
+
+
+@pytest.mark.parametrize("field", ["title", "text", "notebook"])
+def test_lone_surrogate_is_invalid_argument_and_opens_nothing(field):
+    src = FakeSource([])
+    app = _App(src)
+    args = {"title": "T", "text": "", "notebook": None}
+    args[field] = "a\ud800"
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note(**args)
+    assert _code(info) == "invalid_argument" and app.urls == []
