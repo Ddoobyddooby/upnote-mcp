@@ -409,7 +409,7 @@ PLAIN_STORED = "첫 줄 한국어 둘째 줄 & # % + ? = / 😀\n끝"
 
 
 def _drop(s: str) -> str:
-    return re.sub(r"[\s*_`~]", "", s)
+    return " ".join(s.split())  # the measured stored text has no markers left
 
 
 def test_body_key_matches_both_poc_results():
@@ -441,10 +441,52 @@ def test_body_key_leaves_images_and_plain_rules_unmatched():
 
 def test_body_key_edge_cases():
     assert body_key("", True) == body_key("", False) == stored_body_key("Title") == ""
-    assert body_key("- [ ] todo\n  > quote\n## h\n1) x", True) == "todoquotehx"
-    assert body_key("a - b # c", True) == "a-b#c".replace(" ", "")  # only leading markers go
-    assert body_key("x y​z", True) == "xyz"
+    assert body_key("- [ ] todo\n  > quote\n## h\n1) x", True) == "todo quote h x"
+    assert body_key("a - b # c", True) == "a - b # c"  # only leading markers go
+    assert body_key("x​y", True) == "xy"  # zero-width space is dropped, not a space
     assert body_key("different", True) != body_key("another", True)
+    assert body_key("**굵게** `code`", True) == "굵게 code"
+    assert body_key("| a | b |", True) == "a b"
+
+
+def test_words_stay_apart_but_any_whitespace_run_is_one_space():
+    assert body_key("A B", False) != body_key("AB", False)
+    assert body_key("A B", False) != stored_body_key("T\nAB")
+    one = body_key("a b", False)
+    for variant in ("a  b", "a\nb", "a b", " a\t\tb ", "a\r\n\r\nb"):
+        assert body_key(variant, False) == one
+
+
+def test_spacing_difference_between_same_title_notes_is_not_taken_for_the_new_one(monkeypatch):
+    # round-2 reproduction: first poll sees "AB", the next one the requested "A B"
+    src = FakeSource([])
+    app = _App(src)
+    seen: list[str] = []
+    polls = {"n": 0}
+    real = FakeSnapshot.search_notes
+
+    def staged(self, *a, **k):
+        polls["n"] += 1
+        if polls["n"] == 2:
+            src.visible.append(note("ab", "Same", text="Same\nAB", created=time.time() * 1000))
+        if polls["n"] == 3:
+            app(seen[0])
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(FakeSnapshot, "search_notes", staged)
+    svc = NoteService(src, opener=seen.append, wait_s=1.0, poll_s=0.01)
+    out = svc.create_note("Same", "A B", markdown=False)
+    assert (out.status, out.id) == ("created", "new1")
+
+
+def test_spacing_difference_alone_stays_unconfirmed():
+    src = FakeSource([])
+
+    def squashed(_url):
+        src.visible.append(note("ab", "Same", text="Same\nAB", created=time.time() * 1000))
+
+    svc = NoteService(src, opener=squashed, wait_s=0.1, poll_s=0.01)
+    assert svc.create_note("Same", "A B", markdown=False).status == "unconfirmed"
 
 
 def test_a_same_title_note_with_another_body_is_not_taken_for_the_new_one(monkeypatch):

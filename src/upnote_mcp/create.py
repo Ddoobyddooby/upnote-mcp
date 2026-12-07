@@ -38,16 +38,22 @@ def note_url(title: str, text: str, markdown: bool) -> str:
 _BLOCK_MARK = re.compile(r"^\s*(?:#+|>+|[-*+]|\d+[.)]|\[[ xX]\])(?:\s+|$)")
 _LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)]*\)")  # [text](url) keeps "text"; images are left
 _TABLE_RULE = re.compile(r"^[\s|:\-]*\|[\s|:\-]*$")  # |---|:-:| (needs a pipe: "---" is not one)
-_DROPPED = re.compile(r"[|\s​*_`~]")  # whitespace (incl. U+00A0), ZWSP, inline markers
+_DROPPED = re.compile("[|​*_`~]")  # table pipes, zero-width space, inline markers
+_SPACES = re.compile(r"\s+")  # any whitespace run (incl. U+00A0 and line breaks) = one space
+
+
+def _squash(text: str) -> str:
+    """Drop markers first, then keep words apart: ``A B`` and ``AB`` must stay different."""
+    return _SPACES.sub(" ", _DROPPED.sub("", text)).strip()
 
 
 def body_key(text: str, markdown: bool) -> str:
     """Comparable form of a note body: what UpNote keeps when it converts ``text``.
 
     UpNote returns no id, so a new note is tied to a request by title and this key. It drops
-    what the conversion may change (block markers of Markdown, inline markers, any
-    whitespace) and keeps the words. An unexpected conversion simply does not match, which
-    ends in ``unconfirmed`` (the safe side).
+    what the conversion may change (block markers of Markdown, inline markers, link targets)
+    and treats any whitespace run as one space, so the words and their spacing stay. An
+    unexpected conversion simply does not match, which ends in ``unconfirmed`` (the safe side).
     """
     if markdown:
         lines = []
@@ -58,12 +64,12 @@ def body_key(text: str, markdown: bool) -> str:
                 line = line[m.end() :]
             lines.append(line)
         text = "\n".join(lines)
-    return _DROPPED.sub("", text)
+    return _squash(text)
 
 
 def stored_body_key(stored: str) -> str:
     """Key of a stored ``notes.text`` (title line, newline, converted body): body only."""
-    return _DROPPED.sub("", stored.partition("\n")[2])
+    return _squash(stored.partition("\n")[2])
 
 
 def open_url(url: str, platform: str | None = None) -> None:
