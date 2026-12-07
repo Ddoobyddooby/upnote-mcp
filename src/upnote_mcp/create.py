@@ -16,13 +16,19 @@ MAX_URL_LEN = 32_000
 
 
 class OpenError(Exception):
-    """The URL could not be handed to the UpNote app. The message never holds the URL."""
+    """The URL could not be handed to the UpNote app. The message never holds the URL.
+
+    ``uncertain``: the request may still have reached the app (e.g. a timeout), so the caller
+    must not report a definite failure.
+    """
+
+    def __init__(self, message: str, *, uncertain: bool = False) -> None:
+        super().__init__(message)
+        self.uncertain = uncertain
 
 
-def note_url(title: str, text: str, notebook: str | None, markdown: bool) -> str:
+def note_url(title: str, text: str, markdown: bool) -> str:
     params = {"title": title, "text": text}
-    if notebook is not None:
-        params["notebook"] = notebook
     params["markdown"] = "true" if markdown else "false"
     # safe="" (urlencode default): '/', '&', '#', '+', '?' and '=' are all percent-encoded.
     return "upnote://x-callback-url/note/new?" + urlencode(params, quote_via=quote)
@@ -41,5 +47,7 @@ def open_url(url: str, platform: str | None = None) -> None:
             raise OpenError("Creating notes is supported on Windows and macOS only.")
     except OpenError:
         raise
+    except subprocess.TimeoutExpired:
+        raise OpenError("UpNote did not answer in time.", uncertain=True) from None
     except (OSError, ValueError, subprocess.SubprocessError):
         raise OpenError("The UpNote app could not be opened. Is it installed?") from None

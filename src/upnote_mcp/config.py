@@ -13,8 +13,9 @@ Environment variables
     only the default space is exposed. A name shared by several spaces, or naming a locked or
     deleted space, never exposes anything.
 ``UPNOTE_MCP_ENABLE_CREATE``
-    Optional. Exactly ``1`` adds the ``create_note`` Tool, which asks the UpNote app to create
-    a note through its URL scheme. Anything else (default) keeps the server read-only.
+    Optional. ``1`` (surrounding whitespace is ignored) adds the ``create_note`` Tool, which
+    asks the UpNote app to create a note through its URL scheme. Anything else (default)
+    keeps the server read-only.
 """
 
 from __future__ import annotations

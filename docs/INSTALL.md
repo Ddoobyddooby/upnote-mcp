@@ -105,7 +105,7 @@ or the database file is missing, so a failed creation never falls through to ano
 |---|---|
 | `UPNOTE_MCP_DB_PATH` | Path to the UpNote SQLite file; `~` is expanded. Unset: macOS `~/Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/upnote.sqlite3`; Windows `%APPDATA%\UpNote\upnote.sqlite3` (`~\AppData\Roaming\...` if `APPDATA` is unset). Always the user running the server; no user name is fixed. A missing file is never created. |
 | `UPNOTE_MCP_SPACES` | Comma-separated space names that may be exposed **in addition to the default space**, e.g. `Work,Reading list`. Exact, case-sensitive match. Unset: only the default space. |
-| `UPNOTE_MCP_ENABLE_CREATE` | Exactly `1` adds the `create_note` tool (section 7). Anything else or unset: read-only, no such tool. |
+| `UPNOTE_MCP_ENABLE_CREATE` | `1` (surrounding whitespace is ignored) adds the `create_note` tool (section 7). Anything else or unset: read-only, no such tool. |
 
 Space rules: a named space is exposed only if it exists, is not deleted and is **not locked**. If two spaces
 share the same name, that name exposes nothing. Locked, deleted, unknown or ambiguous spaces are never exposed.
@@ -158,16 +158,15 @@ back, so the server then re-reads the database (read-only) for up to 10 seconds:
 Rules, checked before UpNote is opened (`invalid_argument`, nothing created):
 - `title`: one line, 1-200 characters. `text`: Markdown by default (`#` headings, lists, `**bold**`, `` `code` ``);
   with `markdown: false` single line breaks collapse into spaces.
-- `notebook` (optional): the exact title of exactly one notebook that `list_notebooks` shows. Missing, duplicated
-  or protected titles are refused, because UpNote would otherwise create a new notebook with that title.
+- There is no notebook argument: the note is created uncategorized, because UpNote would create a new notebook for
+  an unknown title. Choosing a notebook is planned for a later version.
 - Length: the encoded URL may be at most 32,000 characters (a Windows limit): about 30,000 ASCII characters or
   3,500 Korean characters of text.
 
-Editing, deleting and creating notebooks are not supported. Verified on Windows 11 with a real UpNote app
-(C-01). **macOS: [unverified]** on a real app; to check, enable it, ask for a test note with and without
-`notebook`, and confirm `created` and the note in UpNote.
+Editing, deleting, choosing a notebook and creating notebooks are not supported. Verified on Windows 11 with a real UpNote app
+(C-01). **macOS: [unverified]** on a real app; to check, enable it, ask for a test note and confirm `created` and the note in UpNote.
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 | Code | Meaning | What to do |
 |---|---|---|
 | `source_missing` | Database file not found | Start UpNote once, or set `UPNOTE_MCP_DB_PATH`. |
@@ -182,7 +181,7 @@ Results reflect the local database at read time; cloud sync completion is not gu
 If the server does not start, run `uv run --directory <repo> upnote-mcp` in a terminal: it should wait silently
 for MCP messages (stdout is reserved for the protocol, logs go to stderr).
 
-## 8. Date filters and time zone
+## 9. Date filters and time zone
 `search_notes` and `list_notes` accept `created_from`, `created_to`, `updated_from`, `updated_to`
 (all optional, AND-combined). Try in Claude Code or Codex CLI:
 

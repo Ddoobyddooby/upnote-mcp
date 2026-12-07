@@ -8,7 +8,8 @@ versioning: [SemVer](https://semver.org/).
 ### Added
 - `create_note` (off by default; `UPNOTE_MCP_ENABLE_CREATE=1` to enable): asks the UpNote desktop app to create a
   note through its official URL scheme (Windows `os.startfile`, macOS `open -g`). Title (one line), Markdown text
-  by default, optional existing notebook by exact title (never creates notebooks). The result is confirmed by a
+  by default. The note is created uncategorized; choosing a notebook is left to a later version (the URL scheme would
+  create a notebook for an unknown title). The result is confirmed by a
   read-only re-read: `created` with the new id, or `unconfirmed` (no automatic retry). New error code
   `app_unavailable`. The server still never writes the database.
 

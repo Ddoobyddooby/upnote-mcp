@@ -143,8 +143,8 @@ def register_tools(server: MCPServer, service: NoteService, *, create: bool = Fa
             "Create a new note in the UpNote desktop app. Only use this when the user explicitly "
             "asks to create a note. title: one line, 1-200 characters. text: the body, Markdown "
             "by default (markdown=false keeps plain text; single line breaks then collapse). "
-            "notebook: optional exact title of an existing accessible notebook (see "
-            "list_notebooks); notebooks are never created. Returns status 'created' with the new "
+            "The note is created uncategorized (no notebook can be chosen). "
+            "Returns status 'created' with the new "
             "note id, or 'unconfirmed' when the note was not found in time: do not retry "
             "without checking, to avoid duplicates. Editing and deleting are not supported."
         )
@@ -152,7 +152,6 @@ def register_tools(server: MCPServer, service: NoteService, *, create: bool = Fa
     def create_note(
         title: StrictStr,
         text: StrictStr = "",
-        notebook: StrictStr | None = None,
         markdown: StrictBool = True,
     ) -> CreateNoteOut:
-        return _run(lambda: service.create_note(title, text, notebook, markdown))
+        return _run(lambda: service.create_note(title, text, markdown))
