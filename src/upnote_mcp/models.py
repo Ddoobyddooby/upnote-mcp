@@ -32,6 +32,20 @@ class NotePage(_Dto):
     nextOffset: int | None  # noqa: N815
 
 
+class SearchItem(NoteItem):
+    """A search hit: NoteItem plus where the query occurs in the note text (I-02)."""
+
+    matchCount: int  # noqa: N815 - occurrences in the text (not title/summary), capped at 999
+    snippets: list[str]  # up to 3 excerpts around text matches, "…" marks cut ends
+
+
+class SearchPage(_Dto):
+    items: list[SearchItem]
+    total: int
+    hasMore: bool  # noqa: N815
+    nextOffset: int | None  # noqa: N815
+
+
 class NoteDetail(_Dto):
     id: str
     title: str
