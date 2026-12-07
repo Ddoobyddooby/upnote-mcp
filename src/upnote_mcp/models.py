@@ -74,6 +74,14 @@ class TagList(_Dto):
     truncated: bool
 
 
+class CreateNoteOut(_Dto):
+    status: str  # "created" | "unconfirmed"
+    id: str | None  # the new note, when it was found among the readable notes
+    title: str
+    notebookIds: list[str]  # noqa: N815
+    message: str
+
+
 class SourceStatusOut(_Dto):
     connected: bool
     schemaOk: bool  # noqa: N815

@@ -12,6 +12,9 @@ Environment variables
     empty entries are ignored, and matching is exact (case-sensitive). Unset or empty means
     only the default space is exposed. A name shared by several spaces, or naming a locked or
     deleted space, never exposes anything.
+``UPNOTE_MCP_ENABLE_CREATE``
+    Optional. Exactly ``1`` adds the ``create_note`` Tool, which asks the UpNote app to create
+    a note through its URL scheme. Anything else (default) keeps the server read-only.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from pathlib import Path
 
 ENV_DB_PATH = "UPNOTE_MCP_DB_PATH"
 ENV_SPACES = "UPNOTE_MCP_SPACES"
+ENV_ENABLE_CREATE = "UPNOTE_MCP_ENABLE_CREATE"
 
 _DEFAULT_RELATIVE = Path(
     "Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/"
@@ -36,6 +40,7 @@ _WINDOWS_RELATIVE = Path("UpNote/upnote.sqlite3")  # under %APPDATA% (Roaming)
 class Settings:
     db_path: Path
     allowed_spaces: frozenset[str]
+    create_enabled: bool = False
 
 
 def default_db_path(platform: str | None = None, env: Mapping[str, str] | None = None) -> Path:
@@ -57,4 +62,8 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     source = os.environ if env is None else env
     raw_path = source.get(ENV_DB_PATH, "").strip()
     db_path = Path(raw_path).expanduser() if raw_path else default_db_path(env=source)
-    return Settings(db_path=db_path, allowed_spaces=parse_spaces(source.get(ENV_SPACES)))
+    return Settings(
+        db_path=db_path,
+        allowed_spaces=parse_spaces(source.get(ENV_SPACES)),
+        create_enabled=source.get(ENV_ENABLE_CREATE, "").strip() == "1",
+    )

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -36,3 +38,22 @@ def _never_touch_the_real_upnote_db(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     open the real UpNote database by accident. Tests that need data override these."""
     monkeypatch.setenv("UPNOTE_MCP_DB_PATH", str(tmp_path / "no-such-dir" / "upnote.sqlite3"))
     monkeypatch.delenv("UPNOTE_MCP_SPACES", raising=False)
+    monkeypatch.delenv("UPNOTE_MCP_ENABLE_CREATE", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _never_open_the_real_upnote_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may hand a URL to the real UpNote app (C-01). Tests inject fake openers."""
+
+    def forbidden(*_a: object, **_k: object) -> None:
+        raise AssertionError("a test tried to open a URL with the real OS handler")
+
+    real_run = subprocess.run
+
+    def run(args, *a, **k):  # other tests start real subprocesses; only macOS `open` is blocked
+        if isinstance(args, list | tuple) and args and args[0] == "open":
+            forbidden()
+        return real_run(args, *a, **k)
+
+    monkeypatch.setattr(os, "startfile", forbidden, raising=False)
+    monkeypatch.setattr(subprocess, "run", run)

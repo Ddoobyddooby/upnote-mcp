@@ -24,19 +24,26 @@ Design decisions (T-04):
   documented there). Response times carry the local UTC offset of the injected ``tz`` (or the
   system zone); non-finite/out-of-range times stay null. ``version`` tokens are zone-independent.
 - ``SourceError`` messages are never echoed; a fixed message per code is used instead.
+- ``create_note`` (C-01) never writes the database: it opens UpNote's URL scheme, then looks
+  for the new note read-only. Not found in time means ``unconfirmed``, never a retry, so a
+  slow app cannot cause duplicates. A notebook must match exactly one accessible notebook
+  title before anything is opened, because UpNote creates a notebook for an unknown title.
 """
 
 from __future__ import annotations
 
 import hashlib
 import logging
+import time
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Literal
 
+from upnote_mcp.create import MAX_URL_LEN, OpenError, note_url, open_url
 from upnote_mcp.models import (
+    CreateNoteOut,
     NotebookItem,
     NotebookList,
     NoteDetail,
@@ -72,6 +79,9 @@ MAX_TITLE_LEN = 500
 MAX_TAG_LEN = 100
 MAX_LIST_FIELD_ITEMS = 50
 MAX_RESPONSE_BYTES = 64 * 1024
+CREATE_WAIT_S = 10.0
+CREATE_POLL_S = 0.5
+CREATE_WINDOW_MS = 60_000  # notes created this long before the call count as "existing"
 
 
 ErrorCode = Literal[
@@ -85,6 +95,7 @@ ErrorCode = Literal[
     "schema_unsupported",
     "source_corrupt",
     "busy",
+    "app_unavailable",
 ]
 
 _SOURCE_MESSAGES: dict[str, str] = {
@@ -303,10 +314,24 @@ def _filter_kw(flt: NoteFilter | None) -> dict[str, NoteFilter]:
 
 
 class NoteService:
-    def __init__(self, source: NoteSource, tz: tzinfo | None = None) -> None:
-        """``tz``: zone for date filters and response times; None = the computer's local zone."""
+    def __init__(
+        self,
+        source: NoteSource,
+        tz: tzinfo | None = None,
+        opener: Callable[[str], None] = open_url,
+        wait_s: float = CREATE_WAIT_S,
+        poll_s: float = CREATE_POLL_S,
+    ) -> None:
+        """``tz``: zone for date filters and response times; None = the computer's local zone.
+
+        ``opener``/``wait_s``/``poll_s``: how ``create_note`` opens the URL and how long it
+        looks for the result (tests inject them so no real app is opened).
+        """
         self._source = source
         self._tz = tz if tz is not None else system_zone()
+        self._opener = opener
+        self._wait_s = wait_s
+        self._poll_s = poll_s
 
     def _t(self, ms: float | None) -> str | None:
         return format_time(ms, self._tz)
@@ -509,8 +534,99 @@ class NoteService:
             note="Reflects the local database at read time; cloud sync is not guaranteed complete.",
         )
 
+    # -- create (C-01) --------------------------------------------------------------
+
+    def create_note(
+        self,
+        title: str,
+        text: str = "",
+        notebook: str | None = None,
+        markdown: bool = True,
+    ) -> CreateNoteOut:
+        t = _line("title", title, strip=True)
+        if not isinstance(text, str):
+            raise ServiceError("invalid_argument", "text must be text.")
+        if not isinstance(markdown, bool):
+            raise ServiceError("invalid_argument", "markdown must be true or false.")
+        nb = None if notebook is None else _line("notebook", notebook, strip=False)
+        url = note_url(t, text, nb, markdown)
+        if len(url) > MAX_URL_LEN:
+            raise ServiceError(
+                "invalid_argument",
+                "title and text are too long to send to UpNote at once (encoded limit "
+                f"{MAX_URL_LEN} characters; Korean text takes about 9 per character).",
+            )
+        since = time.time() * 1000 - CREATE_WINDOW_MS
+        with self._snap() as snap:
+            if nb is not None and sum(r.title == nb for r in snap.list_notebooks()) != 1:
+                raise ServiceError(
+                    "invalid_argument",
+                    "notebook must be the exact title of exactly one accessible notebook "
+                    "(see list_notebooks). Notebooks are never created.",
+                )
+            before = {r.id for r in _same_title(snap, t, since)}
+        try:
+            self._opener(url)
+        except OpenError as err:
+            raise ServiceError("app_unavailable", str(err)) from None
+        rec = self._wait_new(t, since, before)
+        if rec is None:
+            return CreateNoteOut(
+                status="unconfirmed",
+                id=None,
+                title=t,
+                notebookIds=[],
+                message=(
+                    "UpNote was asked to create the note, but it did not appear among the "
+                    f"readable notes within {self._wait_s:g} seconds (UpNote may be closed or "
+                    "slow, or the note went to another space). Check UpNote before trying "
+                    "again, to avoid a duplicate."
+                ),
+            )
+        return CreateNoteOut(
+            status="created",
+            id=rec.id,
+            title=_clip(rec.title, MAX_TITLE_LEN),
+            notebookIds=list(rec.notebook_ids),
+            message="Created in UpNote.",
+        )
+
+    def _wait_new(self, title: str, since: float, before: set[str]) -> NoteRecord | None:
+        deadline = time.monotonic() + self._wait_s
+        while True:
+            time.sleep(self._poll_s)
+            try:
+                with self._snap() as snap:
+                    new = [r for r in _same_title(snap, title, since) if r.id not in before]
+            except ServiceError:
+                new = []  # busy while the app writes: keep looking, never fail after opening
+            if new:
+                return max(new, key=lambda r: (r.created_at_ms or 0, r.id))
+            if time.monotonic() >= deadline:
+                return None
+
 
 # ------------------------------------------------------------------------------ utils
+
+
+def _line(name: str, value: object, *, strip: bool) -> str:
+    """One line of 1..MAX_QUERY_LEN characters without control characters."""
+    if not isinstance(value, str):
+        raise ServiceError("invalid_argument", f"{name} must be text.")
+    s = value.strip() if strip else value
+    if not s or len(s) > MAX_QUERY_LEN or any(unicodedata.category(c) == "Cc" for c in s):
+        raise ServiceError(
+            "invalid_argument",
+            f"{name} must be one line of 1 to {MAX_QUERY_LEN} characters.",
+        )
+    return s
+
+
+def _same_title(snap: Snapshot, title: str, since: float) -> list[NoteRecord]:
+    """Readable notes created after ``since`` whose title is exactly ``title``."""
+    flt = NoteFilter(created=TimeRange(start_ms=since))
+    page = snap.search_notes(title, notebook_id=None, limit=MAX_LIMIT, offset=0, note_filter=flt)
+    return [r for r in page.items if r.title == title]
 
 
 def _size(dto: object) -> int:
