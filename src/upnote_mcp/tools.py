@@ -28,8 +28,9 @@ DATE_HELP = (
     "notes whose local calendar date it is, so a `_to` date includes that whole day). "
     "Response times carry the same local UTC offset. createdAt/updatedAt are when the note "
     "itself was created and last edited; journal-style notes often hold many dates in one note, "
-    "so to find what was done on a date, combine the date filter with search_notes for the date "
-    "in several notations (2024-08-21, 2024.08.21, 2024.8.21, 24.08.21, 8월 21일, 08/21, "
+    "so to find what was done on a date, ALSO use search_notes WITHOUT date filters for the "
+    "date in several notations (2024-08-21, 2024.08.21, 2024.8.21, 24.08.21, 8월 21일, "
+    "08/21, "
     "Aug 21), read the snippets first and call get_note only if needed. Never conclude "
     "nothing exists from an empty filter result alone."
 )

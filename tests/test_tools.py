@@ -206,6 +206,7 @@ async def test_date_arguments_are_optional_strings_in_both_tools():
         for hint in ("journal-style", "2024.08.21", "8월 21일", "Aug 21", "snippets", "get_note"):
             assert hint in d, (name, hint)
         assert "empty filter result" in d
+        assert "WITHOUT date filters" in d  # the text search must not carry the date filters
     for name in ("get_note", "list_notebooks", "list_tags", "get_source_status"):
         assert "created_from" not in tools[name].input_schema.get("properties", {})
 

@@ -86,8 +86,8 @@ Example questions: "What did I write on 2024-08-21?" (created that day), "Which 
 `createdAt`/`updatedAt` are when the note itself was created and last edited. If you keep a journal-style note
 (one note per month with a section for every day), a date filter only finds that note when it was created or
 edited that day. For "What did I do on August 21, 2024?" the tool descriptions therefore tell the model to
-also run `search_notes` for the date in several notations (`2024-08-21`, `2024.08.21`, `2024.8.21`, `24.08.21`,
-`8월 21일`, `08/21`, `Aug 21`) and read the returned `snippets` (up to 3 excerpts of about 200 characters
+also run `search_notes` for the date in several notations *without* date filters (`2024-08-21`, `2024.08.21`,
+`2024.8.21`, `24.08.21`, `8월 21일`, `08/21`, `Aug 21`) and read the returned `snippets` (up to 3 excerpts of about 200 characters
 around each match; `…` marks a cut end; `matchCount` counts matches in the text, at most 999) before calling
 `get_note`. A title- or summary-only match has no snippets.
 
