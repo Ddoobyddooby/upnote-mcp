@@ -81,6 +81,7 @@ MAX_MATCH_COUNT = 999
 MAX_SNIPPETS = 3
 SNIPPET_BEFORE = 40  # code points of context before a match
 SNIPPET_AFTER = 160  # code points of context after a match
+MAX_SKIPPED_MATCHES = 8  # matches inside oversized clusters we still try before giving up
 MAX_SNIPPET_LEN = 600  # per excerpt, ellipses included
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 DEFAULT_CHUNK = 10_000
@@ -229,50 +230,77 @@ def _span_size(start: int, end: int, n: int) -> int:
     return (1 if start > 0 else 0) + (end - start) + (1 if end < n else 0)
 
 
-def _excerpt(text: str, anchor: tuple[int, int], want: tuple[int, int]) -> str | None:
-    """One excerpt of at most ``MAX_SNIPPET_LEN`` code points that always holds the whole
-    anchor match. ``anchor`` is the first match, ``want`` the raw window. The match gets its
-    budget first; context on either side that does not fit (or whose cluster is too large)
-    is dropped. ``None`` when the match's own clusters exceed the cap (excerpt omitted)."""
+def _window(text: str, s: int, e: int) -> tuple[int, int] | None:
+    """Snapped excerpt window ``(start, end)`` for the match ``[s, e)`` within the cap.
+
+    The match's own clusters get their budget first; context on either side that does not
+    fit (or whose cluster is too large) is dropped. ``None`` when the match's clusters alone
+    exceed ``MAX_SNIPPET_LEN`` (the match cannot be excerpted without cutting a cluster).
+    """
     n = len(text)
-    a = _down(text, anchor[0], MAX_SNIPPET_LEN)
-    b = _up(text, anchor[1], MAX_SNIPPET_LEN)
+    a = _down(text, s, MAX_SNIPPET_LEN)
+    b = _up(text, e, MAX_SNIPPET_LEN)
     if a is None or b is None or _span_size(a, b, n) > MAX_SNIPPET_LEN:
         return None
-    start = _down(text, want[0], MAX_SNIPPET_LEN)
-    end = _up(text, want[1], MAX_SNIPPET_LEN)
+    start = _down(text, max(0, s - SNIPPET_BEFORE), MAX_SNIPPET_LEN)
+    end = _up(text, e + SNIPPET_AFTER, MAX_SNIPPET_LEN)
     start = a if start is None else start
     end = b if end is None else end
     for left in (start, a):  # keep the left context if the match still fits with it
-        if _span_size(left, end, n) > MAX_SNIPPET_LEN:
-            room = left + MAX_SNIPPET_LEN - (1 if left > 0 else 0) - 1  # one slot for "…"
-            cut = _down(text, room, MAX_SNIPPET_LEN) if room >= b else None
-            end2 = cut if cut is not None and cut >= b else b
-        else:
-            end2 = end
+        end2 = _fit_end(text, left, b, end)
         if _span_size(left, end2, n) <= MAX_SNIPPET_LEN:
-            start, end = left, end2
-            break
-    else:
-        start, end = a, b
-    out = ("…" if start > 0 else "") + text[start:end] + ("…" if end < n else "")
+            return left, end2
+    return a, b
+
+
+def _fit_end(text: str, start: int, anchor_end: int, end: int) -> int:
+    """``end`` itself if the excerpt fits, else the last boundary that fits (>= anchor_end)."""
+    n = len(text)
+    if _span_size(start, end, n) <= MAX_SNIPPET_LEN:
+        return end
+    room = start + MAX_SNIPPET_LEN - (1 if start > 0 else 0) - 1  # one slot for the "…"
+    cut = _down(text, room, MAX_SNIPPET_LEN) if room >= anchor_end else None
+    return cut if cut is not None and cut >= anchor_end else anchor_end
+
+
+def _render(text: str, start: int, end: int) -> str:
+    out = ("…" if start > 0 else "") + text[start:end] + ("…" if end < len(text) else "")
     return _LONE_SURROGATE.sub("\ufffd", out)
 
 
 def make_snippets(text: str, spans: list[tuple[int, int]]) -> list[str]:
-    """Up to ``MAX_SNIPPETS`` excerpts: a window around each match, overlapping or touching
-    windows merged, snapped outward to grapheme boundaries (a match is never cut)."""
-    groups: list[list[int]] = []  # [anchor start, anchor end, raw window start, raw window end]
+    """Up to ``MAX_SNIPPETS`` excerpts, each holding at least one whole match.
+
+    Walk the matches left to right: snap each one's window (a match that cannot be excerpted
+    is skipped), merge it into the previous window when they overlap or touch and the union
+    still fits the cap, otherwise keep it as its own window starting no earlier than the
+    previous one ends. Stops once ``MAX_SNIPPETS`` windows are final.
+    """
+    n = len(text)
+    windows: list[tuple[int, int]] = []
+    skipped = 0
     for s, e in spans:
-        raw_start = max(0, s - SNIPPET_BEFORE)
-        if groups and raw_start <= groups[-1][3]:
-            groups[-1][3] = max(groups[-1][3], e + SNIPPET_AFTER)
-        elif len(groups) == MAX_SNIPPETS:
-            break
-        else:
-            groups.append([s, e, raw_start, e + SNIPPET_AFTER])
-    shots = (_excerpt(text, (g[0], g[1]), (g[2], g[3])) for g in groups)
-    return [x for x in shots if x is not None]
+        if len(windows) == MAX_SNIPPETS and s - SNIPPET_BEFORE - MAX_SNIPPET_LEN > windows[-1][1]:
+            break  # cannot reach back into the last window any more
+        win = _window(text, s, e)
+        if win is None:
+            skipped += 1
+            if skipped > MAX_SKIPPED_MATCHES:
+                break  # pathological text: stop paying for hopeless matches
+            continue
+        start, end = win
+        if windows and start <= windows[-1][1]:
+            last_start, last_end = windows[-1]
+            if _span_size(last_start, max(end, last_end), n) <= MAX_SNIPPET_LEN:
+                windows[-1] = (last_start, max(end, last_end))
+                continue
+            if last_end > _down(text, s, MAX_SNIPPET_LEN) or last_end >= end:
+                continue  # the match overlaps the previous excerpt: already (partly) shown
+            start = last_end  # separate window, never overlapping the previous one
+        if len(windows) == MAX_SNIPPETS:
+            continue  # only merging into the last window is still possible
+        windows.append((start, end))
+    return [_render(text, a, b) for a, b in windows]
 
 
 def make_preview(title: str, text: str) -> str:

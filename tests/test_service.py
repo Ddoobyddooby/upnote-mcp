@@ -900,7 +900,8 @@ def test_title_or_summary_only_match_gives_zero_and_no_snippets():
 
 def test_match_count_is_capped_at_999():
     item = _hit("x " * 1500, "x")
-    assert item.matchCount == 999 and len(item.snippets) == 1  # merged into one window
+    assert item.matchCount == 999 and len(item.snippets) == 3  # unions stop at the 600 cap
+    assert all(len(x) <= 600 for x in item.snippets)
 
 
 def test_window_is_40_before_and_160_after_with_ellipses():
@@ -971,7 +972,8 @@ def test_one_snippet_is_at_most_600_code_points():
     for item in (_hit(text, "ab"), _hit("q" * 200 + "z" * 700, "q" * 200)):
         assert all(len(x) <= 600 for x in item.snippets)
     item = _hit(text, "ab")
-    assert len(item.snippets[0]) == 600 and item.snippets[0].endswith("…")
+    assert len(item.snippets) == 3 and all(len(x) <= 600 for x in item.snippets)
+    assert item.snippets[0].count("ab") >= 2  # merged while the union still fits
 
 
 def test_search_page_totals_stay_consistent_when_the_cap_trims_items():
@@ -1099,3 +1101,43 @@ def test_pathological_cluster_input_stays_fast():
     page = s.search_notes("needle", limit=100)
     assert time.perf_counter() - start < 2.0  # generous: regression guard, not a benchmark
     assert page.items and all("needle" in i.snippets[0] for i in page.items)
+
+
+# ------------------------------------------------ I-02 re-review 1 (codex-main)
+
+
+def test_unexcerptable_first_match_does_not_drop_the_next_match_in_the_window():
+    text = "a" + "\u0300" * 650 + "\u0301" + " gap " + "e\u0301"
+    item = _hit(text, "\u0301")
+    assert item.matchCount == 2
+    assert len(item.snippets) == 1 and "e\u0301" in item.snippets[0]
+    assert "\u0300" not in item.snippets[0]  # the oversized cluster is not cut
+
+
+def test_snapped_windows_that_overlap_are_merged_not_duplicated():
+    text = "probeX" + "z" * 159 + "a" + "\u0300" * 4 + "z" * 38 + "probeX" + "y" * 300
+    item = _hit(text, "probeX")
+    assert item.matchCount == 2 and len(item.snippets) == 1
+    assert item.snippets[0].count("probeX") == 2
+
+
+def test_windows_that_cannot_merge_within_the_cap_never_overlap():
+    text = "".join(f"KEY{i}" + chr(ord("a") + i) * 330 for i in range(5))  # unique blocks
+    item = _hit(text, "KEY")
+    assert item.matchCount == 5 and 2 <= len(item.snippets) <= 3
+    assert all(len(x) <= 600 for x in item.snippets)
+    spans = []
+    for snip in item.snippets:
+        body = snip.removeprefix("…").removesuffix("…")
+        at = text.find(body)
+        assert at >= 0 and text.find(body, at + 1) == -1
+        spans.append((at, at + len(body)))
+    assert all(a_end <= b_start for (_, a_end), (b_start, _) in zip(spans, spans[1:], strict=False))
+
+
+def test_at_most_three_successful_snippets_even_when_early_matches_are_skipped():
+    big = "a" + "\u0301" * 700
+    text = (big + " KEY ") * 2 + ("x" * 300 + "KEY") * 6
+    item = _hit(text, "KEY")
+    assert item.matchCount == 8 and len(item.snippets) == 3
+    assert all("KEY" in x for x in item.snippets)
