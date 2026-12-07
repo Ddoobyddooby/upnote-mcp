@@ -29,6 +29,9 @@ CREATE_INSTRUCTIONS = (
 )
 
 
+CREATE_ARGS = frozenset({"title", "text", "markdown"})
+
+
 class _Server(MCPServer):
     """MCPServer that never echoes SDK argument-validation details back to the caller.
 
@@ -38,6 +41,18 @@ class _Server(MCPServer):
     """
 
     async def call_tool(self, name, arguments, *args, **kwargs):  # type: ignore[no-untyped-def]
+        # The SDK silently drops unknown arguments; for a write tool that would turn a request
+        # with an unsupported target (notebook, space, a typo) into a different note.
+        if name == "create_note" and set(arguments or {}) - CREATE_ARGS:
+            raise ToolError(
+                json.dumps(
+                    {
+                        "code": "invalid_argument",
+                        "message": "Unsupported argument. create_note accepts only "
+                        "title, text and markdown; nothing was created.",
+                    }
+                )
+            )
         try:
             return await super().call_tool(name, arguments, *args, **kwargs)
         except ToolError as err:

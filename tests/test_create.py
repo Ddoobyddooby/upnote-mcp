@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -13,7 +14,7 @@ from mcp.client.client import Client
 
 from tests.fakes import FakeSnapshot, FakeSource, note
 from upnote_mcp.config import ENV_ENABLE_CREATE, load_settings
-from upnote_mcp.create import MAX_URL_LEN, OpenError, note_url, open_url
+from upnote_mcp.create import MAX_URL_LEN, OpenError, body_key, note_url, open_url, stored_body_key
 from upnote_mcp.records import SourceError
 from upnote_mcp.server import create_server
 from upnote_mcp.service import NoteService, ServiceError
@@ -107,6 +108,15 @@ def test_the_test_suite_never_opens_the_real_app():
 # -- service ------------------------------------------------------------------------------
 
 
+def _convert(text: str, markdown: bool) -> str:
+    """What the Windows POC showed UpNote keeps of the body (simplified, independent of
+    ``body_key``): markdown loses its markers, plain text joins single line breaks."""
+    if markdown:
+        text = re.sub(r"(?m)^(#+ |[-*+] |\d+\. )", "", text).replace("**", "").replace("`", "")
+        return re.sub(r"\n\n+", "\n", text)
+    return "\n".join(p.replace("\n", " ") for p in text.split("\n\n"))
+
+
 class _App:
     """Fake UpNote: records URLs and, unless told otherwise, adds the note to the source."""
 
@@ -122,7 +132,7 @@ class _App:
                 rec = note(
                     f"new{len(self.urls)}" + ("" if self.copies == 1 else f"-{i}"),
                     p["title"],
-                    text=p["title"] + "\n" + p["text"],
+                    text=p["title"] + "\n" + _convert(p["text"], p["markdown"] == "true"),
                     created=time.time() * 1000,
                 )
                 (self.src.hidden if self.hidden else self.src.visible).append(rec)
@@ -305,11 +315,16 @@ def test_lone_surrogate_is_invalid_argument_and_opens_nothing(field):
 
 
 def test_existing_same_title_note_beyond_the_first_page_is_not_the_new_note():
-    # 101 notes match the title; the one created in the last minute is the 101st by update time.
+    # 101 title-only notes inside the 60 s window and before the call (more than one page):
+    # the 101st by update time is touched by the app, nothing new is created.
     now = time.time() * 1000
-    crowd = [note(f"c{i}", "Target", created=now - 3_600_000, updated=now - i) for i in range(100)]
-    old = note("old", "Target", created=now - 30_000, updated=now - 10_000)
+    crowd = [
+        note(f"c{i}", "Target", text="Target", created=now - 30_000, updated=now - i - 20_000)
+        for i in range(100)
+    ]
+    old = note("old", "Target", text="Target", created=now - 30_000, updated=now - 10_000)
     src = FakeSource([*crowd, old])
+    assert len(src.visible) == 101
 
     def bump_only(_url):  # the app creates nothing but touches the old note
         src.visible[-1] = note("old", "Target", created=now - 30_000, updated=now + 1_000)
@@ -320,10 +335,14 @@ def test_existing_same_title_note_beyond_the_first_page_is_not_the_new_note():
 
 
 def test_a_note_created_long_before_the_call_is_never_the_new_note():
-    # not in the "before" set (outside the 60 s window) but also not created by this call
+    # a same-title, same-body note that appears after the call but was created 10 s earlier
+    # (e.g. synced from another device) is not this request's note
     src = FakeSource([])
-    svc = NoteService(src, opener=lambda _u: None, wait_s=0.1, poll_s=0.01)
-    src.visible.append(note("ancient", "T", created=time.time() * 1000 - 10_000))
+
+    def synced_in(_url):
+        src.visible.append(note("synced", "T", text="T", created=time.time() * 1000 - 10_000))
+
+    svc = NoteService(src, opener=synced_in, wait_s=0.1, poll_s=0.01)
     assert svc.create_note("T").status == "unconfirmed"
 
 
@@ -379,3 +398,119 @@ async def test_tool_schema_has_no_notebook_argument():
         tool = next(t for t in (await c.list_tools()).tools if t.name == "create_note")
         assert set(tool.input_schema["properties"]) == {"title", "text", "markdown"}
         assert "notebook" not in (tool.description or "").lower().replace("no notebook", "")
+
+
+# -- request/result linking by body (C-01-fix2) --------------------------------------------
+
+MD_REQUEST = "# 제목\n- 항목 a\n- 항목 b\n\n**굵게** `code`\n\n1. one\n2. two"
+MD_STORED = "제목\n항목 a\n항목 b\n굵게 code\none\ntwo"
+PLAIN_REQUEST = "첫 줄 한국어\n둘째 줄 & # % + ? = / 😀\n\n끝"
+PLAIN_STORED = "첫 줄 한국어 둘째 줄 & # % + ? = / 😀\n끝"
+
+
+def _drop(s: str) -> str:
+    return re.sub(r"[\s*_`~]", "", s)
+
+
+def test_body_key_matches_both_poc_results():
+    # POC 1 had no title argument, so the whole stored text is the converted request
+    assert body_key(MD_REQUEST, True) == _drop(MD_STORED)
+    assert body_key(PLAIN_REQUEST, False) == stored_body_key("첫 줄 한국어\n" + PLAIN_STORED)
+
+
+def test_body_key_edge_cases():
+    assert body_key("", True) == body_key("", False) == stored_body_key("Title") == ""
+    assert body_key("- [ ] todo\n  > quote\n## h\n1) x", True) == "todoquotehx"
+    assert body_key("a - b # c", True) == "a-b#c".replace(" ", "")  # only leading markers go
+    assert body_key("x y​z", True) == "xyz"
+    assert body_key("different", True) != body_key("another", True)
+
+
+def test_a_same_title_note_with_another_body_is_not_taken_for_the_new_one(monkeypatch):
+    # round-1 reproduction: the first poll sees someone else's note, the second the request's
+    src = FakeSource([])
+    app = _App(src)
+    polls = {"n": 0}
+    real = FakeSnapshot.search_notes
+
+    def staged(self, *a, **k):
+        polls["n"] += 1
+        if polls["n"] == 2:  # first poll after opening: only another body with the same title
+            other = note("other", "Same", text="Same\nsomething else", created=time.time() * 1000)
+            src.visible.append(other)
+        if polls["n"] == 3:  # later poll: the requested note shows up as well
+            app(app_url[0])
+        return real(self, *a, **k)
+
+    app_url: list[str] = []
+    svc = NoteService(src, opener=app_url.append, wait_s=1.0, poll_s=0.01)
+    monkeypatch.setattr(FakeSnapshot, "search_notes", staged)
+    out = svc.create_note("Same", "mine")
+    assert (out.status, out.id) == ("created", "new1")
+
+
+def test_only_other_bodies_with_the_same_title_stay_unconfirmed():
+    src = FakeSource([])
+
+    def other_only(_url):
+        src.visible.append(note("o", "Same", text="Same\nnot mine", created=time.time() * 1000))
+
+    out = NoteService(src, opener=other_only, wait_s=0.1, poll_s=0.01).create_note("Same", "mine")
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_two_notes_with_the_same_title_and_body_are_unconfirmed():
+    src = FakeSource([])
+    out = _svc(src, _App(src, copies=2)).create_note("Twin", "same body")
+    assert out.status == "unconfirmed" and "cannot be told apart" in out.message
+
+
+def test_the_requested_note_is_found_with_a_converted_markdown_body():
+    src = FakeSource([])
+    app = _App(src)
+    out = _svc(src, app).create_note("Doc", MD_REQUEST)
+    assert (out.status, out.id) == ("created", "new1")
+    assert MD_STORED not in out.model_dump_json()  # the body is not echoed back
+
+
+def test_plain_text_and_empty_bodies_are_found():
+    src = FakeSource([])
+    assert _svc(src, _App(src)).create_note("P", PLAIN_REQUEST, markdown=False).status == "created"
+    assert _svc(src, _App(src)).create_note("E").status == "created"
+
+
+def test_a_requested_note_hidden_by_policy_is_unconfirmed_even_if_another_body_shows():
+    src = FakeSource([])
+    app = _App(src, hidden=True)
+
+    def hidden_plus_other(url):
+        app(url)
+        src.visible.append(note("o", "H", text="H\nother", created=time.time() * 1000))
+
+    out = NoteService(src, opener=hidden_plus_other, wait_s=0.1, poll_s=0.01).create_note("H", "x")
+    assert out.status == "unconfirmed" and out.id is None
+
+
+# -- unsupported arguments (C-01-fix2) -----------------------------------------------------
+
+
+@pytest.mark.parametrize("extra", ["notebook", "space", "titel", "Title"])
+@pytest.mark.anyio
+async def test_create_note_rejects_unknown_arguments_before_opening_the_app(extra):
+    src = FakeSource([])
+    app = _App(src)
+    server = create_server(create=True, service=_svc(src, app))
+    async with Client(server) as c:
+        r = await c.call_tool("create_note", {"title": "T", extra: "Secret value"})
+    assert r.is_error and app.urls == []
+    text = r.content[0].text
+    body = json.loads(text[text.index("{") :])
+    assert body["code"] == "invalid_argument"
+    assert "Secret" not in text and extra not in body["message"]
+
+
+@pytest.mark.anyio
+async def test_read_tools_keep_ignoring_unknown_arguments():
+    async with Client(create_server(FakeSource([]), create=True)) as c:
+        r = await c.call_tool("list_notebooks", {"extra": 1})
+    assert not r.is_error

@@ -117,6 +117,18 @@ def test_enabled_without_database_fails_before_opening_the_app(enabled: StdioSes
     assert guard.launches == []
 
 
+@pytest.mark.parametrize("extra", ["notebook", "space", "titel"])
+def test_unknown_argument_is_rejected_before_anything_else(
+    enabled: StdioSession, guard: Guard, extra: str
+):
+    # a valid title plus an unsupported key: refused (not source_missing, not an app launch)
+    is_error, body, text = enabled.call("create_note", {"title": "T", extra: "Secret value"})
+    assert is_error and body["code"] == "invalid_argument"
+    assert "Secret" not in text
+    enabled.close()
+    assert guard.launches == []
+
+
 @pytest.mark.parametrize("title", ["", "   ", "two\nlines", "one two"])
 def test_invalid_title_is_rejected(enabled: StdioSession, guard: Guard, title: str):
     is_error, body, text = enabled.call("create_note", {"title": title})

@@ -7,6 +7,7 @@ server only opens the URL with the OS handler and later confirms the result read
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from urllib.parse import quote, urlencode
@@ -32,6 +33,33 @@ def note_url(title: str, text: str, markdown: bool) -> str:
     params["markdown"] = "true" if markdown else "false"
     # safe="" (urlencode default): '/', '&', '#', '+', '?' and '=' are all percent-encoded.
     return "upnote://x-callback-url/note/new?" + urlencode(params, quote_via=quote)
+
+
+_BLOCK_MARK = re.compile(r"^\s*(?:#+|>+|[-*+]|\d+[.)]|\[[ xX]\])(?:\s+|$)")
+_DROPPED = re.compile(r"[\s​*_`~]")  # whitespace (incl. U+00A0), ZWSP, inline markers
+
+
+def body_key(text: str, markdown: bool) -> str:
+    """Comparable form of a note body: what UpNote keeps when it converts ``text``.
+
+    UpNote returns no id, so a new note is tied to a request by title and this key. It drops
+    what the conversion may change (block markers of Markdown, inline markers, any
+    whitespace) and keeps the words. An unexpected conversion simply does not match, which
+    ends in ``unconfirmed`` (the safe side).
+    """
+    if markdown:
+        lines = []
+        for line in text.splitlines():
+            while m := _BLOCK_MARK.match(line):
+                line = line[m.end() :]
+            lines.append(line)
+        text = "\n".join(lines)
+    return _DROPPED.sub("", text)
+
+
+def stored_body_key(stored: str) -> str:
+    """Key of a stored ``notes.text`` (title line, newline, converted body): body only."""
+    return _DROPPED.sub("", stored.partition("\n")[2])
 
 
 def open_url(url: str, platform: str | None = None) -> None:

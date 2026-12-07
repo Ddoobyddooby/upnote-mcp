@@ -151,13 +151,18 @@ How it works: the server opens `upnote://x-callback-url/note/new?...` with the o
 UpNote, so the UpNote desktop app must be installed (Windows: `os.startfile`; macOS: `open -g`, without bringing
 UpNote to the front). The URL is the same on both; only the command that opens it differs. UpNote does not report
 back, so the server then re-reads the database (read-only) for up to 10 seconds:
-- `status: "created"` with the new note `id` when the note shows up among the readable notes.
-- `status: "unconfirmed"` when it does not (UpNote closed or slow, or the note went to another space, since the
-  URL cannot choose a space). **Check UpNote before asking again**, or you may get a duplicate. Nothing is retried.
+- `status: "created"` with the new note `id` when exactly one new note with the same title and the same text shows
+  up among the readable notes. UpNote returns no id, so the server matches by title and body (ignoring Markdown
+  markers and whitespace); notes with the same title but another body are not taken for yours.
+- `status: "unconfirmed"` when it does not (UpNote closed or slow, the note went to another space since the
+  URL cannot choose a space, UpNote converted the text in an unexpected way so it no longer matches, or two
+  identical new notes appeared). **Check UpNote before asking again**, or you may get a duplicate. Nothing is retried.
 
 Rules, checked before UpNote is opened (`invalid_argument`, nothing created):
 - `title`: one line, 1-200 characters. `text`: Markdown by default (`#` headings, lists, `**bold**`, `` `code` ``);
   with `markdown: false` single line breaks collapse into spaces.
+- Only `title`, `text` and `markdown` are accepted. Any other argument (for example `notebook` or `space`) is
+  refused with `invalid_argument` and nothing is created, instead of being silently ignored.
 - There is no notebook argument: the note is created uncategorized, because UpNote would create a new notebook for
   an unknown title. Choosing a notebook is planned for a later version.
 - Length: the encoded URL may be at most 32,000 characters (a Windows limit): about 30,000 ASCII characters or

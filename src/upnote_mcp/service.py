@@ -41,7 +41,7 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Literal
 
-from upnote_mcp.create import MAX_URL_LEN, OpenError, note_url, open_url
+from upnote_mcp.create import MAX_URL_LEN, OpenError, body_key, note_url, open_url, stored_body_key
 from upnote_mcp.models import (
     CreateNoteOut,
     NotebookItem,
@@ -573,7 +573,8 @@ class NoteService:
             sent_uncertain = True
         except Exception:  # noqa: BLE001 - unknown opener failure: delivery is unknown
             sent_uncertain = True
-        found = self._wait_new(t, started - CREATE_SKEW_MS, since, before)
+        key = body_key(text, markdown)
+        found = self._wait_new(t, key, started - CREATE_SKEW_MS, since, before)
         if len(found) == 1:
             rec = found[0]
             return CreateNoteOut(
@@ -584,7 +585,9 @@ class NoteService:
                 message="Created in UpNote.",
             )
         if found:
-            why = "several new notes with this title appeared, so the new one cannot be told apart"
+            why = (
+                "several new notes with this title and text appeared, so yours cannot be told apart"
+            )
         elif sent_uncertain:
             why = "it is not known whether UpNote received the request"
         else:
@@ -605,9 +608,13 @@ class NoteService:
         )
 
     def _wait_new(
-        self, title: str, created_from: float, since: float, before: set[str]
+        self, title: str, key: str, created_from: float, since: float, before: set[str]
     ) -> list[NoteRecord]:
-        """New notes: not in ``before`` and created at or after ``created_from``."""
+        """New notes: not in ``before``, created at or after ``created_from``, body key ``key``.
+
+        Notes with the same title but another body are other people's notes (or another
+        request's): they are not candidates, so polling goes on.
+        """
         deadline = time.monotonic() + self._wait_s
         while True:
             time.sleep(self._poll_s)
@@ -616,7 +623,9 @@ class NoteService:
                     new = [
                         r
                         for r in _same_title(snap, title, since)
-                        if r.id not in before and (r.created_at_ms or 0) >= created_from
+                        if r.id not in before
+                        and (r.created_at_ms or 0) >= created_from
+                        and stored_body_key(r.text) == key
                     ]
             except Exception:  # noqa: BLE001 - busy or unexpected: keep looking, never fail
                 new = []

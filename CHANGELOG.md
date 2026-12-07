@@ -10,7 +10,9 @@ versioning: [SemVer](https://semver.org/).
   note through its official URL scheme (Windows `os.startfile`, macOS `open -g`). Title (one line), Markdown text
   by default. The note is created uncategorized; choosing a notebook is left to a later version (the URL scheme would
   create a notebook for an unknown title). The result is confirmed by a
-  read-only re-read: `created` with the new id, or `unconfirmed` (no automatic retry). New error code
+  read-only re-read that matches the new note by title and body (UpNote returns no id): `created` with the new id,
+  or `unconfirmed` when nothing matches, several notes match, or the text was converted in an unexpected way (no
+  automatic retry). Arguments other than `title`, `text` and `markdown` are refused with `invalid_argument`. New error code
   `app_unavailable`. The server still never writes the database.
 
 ### Known limits
