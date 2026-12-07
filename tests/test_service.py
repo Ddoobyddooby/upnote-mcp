@@ -857,3 +857,171 @@ def test_start_of_1970_dates_times_offsets_and_reversed_ranges_in_the_system_zon
         monkeypatch.undo()
         if hasattr(time, "tzset"):
             time.tzset()
+
+
+# ----------------------------------------------------------------- I-02 search excerpts
+
+
+def _hit(text: str, q: str, title: str = "T", **kw):
+    s, _ = make([note("n1", title, text=text, **kw)])
+    page = s.search_notes(q)
+    return page.items[0] if page.items else None
+
+
+def test_search_item_keeps_the_note_item_fields_and_adds_match_info():
+    s, _ = make(
+        [note("n1", "회의록", text="회의록\n본문에 키워드 하나", tags=["a"], notebooks=["nb"])]
+    )
+    item = s.search_notes("키워드").items[0]
+    assert (item.id, item.title, item.preview) == ("n1", "회의록", "본문에 키워드 하나")
+    assert (item.tags, item.notebookIds) == (["a"], ["nb"])
+    assert (item.matchCount, item.snippets) == (1, ["회의록\n본문에 키워드 하나"])
+    assert type(s.list_notes().items[0]).__name__ == "NoteItem"  # list_notes is unchanged
+
+
+def test_match_is_literal_and_only_ascii_case_is_folded():
+    assert _hit("Hello HELLO hello", "hELLo").matchCount == 3
+    assert _hit("Éa éa", "é").matchCount == 1  # non-ASCII case is significant (only the lower é)
+    assert _hit("ÀÁ", "àá").matchCount == 0
+    for q in ("%", "_", "\\", "100%_"):
+        assert _hit(f"a {q} b", q).matchCount == 1
+    assert _hit("abc", "a_c") is None  # `_` is not a wildcard: no hit at all
+
+
+def test_matches_do_not_overlap_and_run_left_to_right():
+    assert _hit("aaaaa", "aa").matchCount == 2
+    assert _hit("가나다 가나다", "가나").matchCount == 2
+
+
+def test_title_or_summary_only_match_gives_zero_and_no_snippets():
+    item = _hit("본문에는 없음", "제목어", title="제목어 포함")
+    assert (item.matchCount, item.snippets) == (0, [])
+
+
+def test_match_count_is_capped_at_999():
+    item = _hit("x " * 1500, "x")
+    assert item.matchCount == 999 and len(item.snippets) == 1  # merged into one window
+
+
+def test_window_is_40_before_and_160_after_with_ellipses():
+    text = "a" * 100 + "NEEDLE" + "b" * 300
+    (snip,) = _hit(text, "needle").snippets
+    assert snip == "…" + "a" * 40 + "NEEDLE" + "b" * 160 + "…"
+
+
+def test_no_ellipsis_at_the_text_edges():
+    assert _hit("앞NEEDLE뒤", "needle").snippets == ["앞NEEDLE뒤"]
+    (snip,) = _hit("x" * 60 + "NEEDLE", "needle").snippets
+    assert snip.startswith("…") and not snip.endswith("…")
+    (snip,) = _hit("NEEDLE" + "y" * 400, "needle").snippets
+    assert not snip.startswith("…") and snip.endswith("…")
+
+
+def test_overlapping_and_touching_windows_merge_and_at_most_three_snippets():
+    near = "ab" + "x" * 20 + "ab"
+    assert len(_hit(near, "ab").snippets) == 1
+    far = ("ab" + "." * 400) * 5
+    item = _hit(far, "ab")
+    assert item.matchCount == 5 and len(item.snippets) == 3
+    # touching: end of window one == start of window two
+    gap = 160 + 40
+    touching = "ab" + "." * (gap - 2 + 0) + "ab"
+    assert len(_hit(touching, "ab").snippets) == 1
+
+
+def test_line_breaks_are_kept_in_the_excerpt():
+    text = "2024.08.20 어제\n2024.08.21 오늘 한 일\n2024.08.22 내일"
+    (snip,) = _hit(text, "2024.08.21").snippets
+    assert "2024.08.21 오늘 한 일" in snip and "\n" in snip
+
+
+def test_monthly_journal_note_search_finds_the_day_line():
+    days = [f"2024.08.{d:02d} {d}일 기록 내용 {'가' * 300}" for d in range(1, 32)]
+    item = _hit("\n".join(days), "2024.08.21")
+    assert item.matchCount == 1
+    assert "21일 기록 내용" in item.snippets[0]
+
+
+def test_combining_mark_search_does_not_split_clusters():
+    text = "x" * 50 + "é" + "y" * 10  # é as e + combining acute
+    item = _hit(text, "e")  # query ends inside the cluster
+    (snip,) = item.snippets
+    assert "é" in snip and not snip.endswith("e")
+    item = _hit("ab" + "é" * 3 + "z", "́")
+    assert item.snippets[0].startswith("ab") or "é" in item.snippets[0]
+
+
+def test_window_edges_never_cut_emoji_zwj_or_flags():
+    family = "👨‍👩‍👧"
+    text = "a" * 39 + family + "NEEDLE" + family + "b" * 200
+    (snip,) = _hit(text, "needle").snippets
+    assert snip.count(family) == 2 or (family in snip)  # clusters are whole
+    for part in snip.replace("…", "").split("NEEDLE"):
+        assert not part.startswith("‍") and not part.endswith("‍")
+    flags = "🇰🇷🇺🇸🇯🇵"
+    text = "q" * 30 + "NEEDLE" + flags * 40
+    (snip,) = _hit(text, "needle").snippets
+    tail = snip.removesuffix("…")[len("q" * 30 + "NEEDLE") :]
+    assert len(tail) % 2 == 0  # regional indicators stay paired
+    assert all(ord(c) < 0xD800 or ord(c) > 0xDFFF for c in snip)  # no lone surrogates
+
+
+def test_one_snippet_is_at_most_600_code_points():
+    text = ("ab" + "c" * 150) * 12  # windows keep merging into one long excerpt
+    for item in (_hit(text, "ab"), _hit("q" * 200 + "z" * 700, "q" * 200)):
+        assert all(len(x) <= 600 for x in item.snippets)
+    item = _hit(text, "ab")
+    assert len(item.snippets[0]) == 600 and item.snippets[0].endswith("…")
+
+
+def test_search_page_totals_stay_consistent_when_the_cap_trims_items():
+    long_tags = [f"t{i}" + "x" * 90 for i in range(50)]
+    notes = [
+        note(
+            f"n{i:03}",
+            f"n{i}",
+            text="aa " + "q" * 3000 + "KEY" * 200,
+            tags=long_tags,
+            notebooks=[f"nb{j}" for j in range(50)],
+            updated=2_000_000_000_000.0 - i,
+        )
+        for i in range(60)
+    ]
+    s, _ = make(notes)
+    seen, off = [], 0
+    while True:
+        page = s.search_notes("key", limit=100, offset=off)
+        assert page.total == 60 and len(page.model_dump_json().encode()) <= svc.MAX_RESPONSE_BYTES
+        seen += [i.id for i in page.items]
+        if not page.hasMore:
+            assert page.nextOffset is None
+            break
+        assert page.nextOffset == off + len(page.items) and page.items
+        off = page.nextOffset
+    assert seen == [f"n{i:03}" for i in range(60)]
+
+
+def test_oversized_single_item_shrinks_lists_then_snippets_then_fails(monkeypatch):
+    text = ("key " + "z" * 300 + " ") * 3
+    s, _ = make([note("n1", "T", text=text, tags=["t" * 100] * 50, notebooks=["n" * 100] * 50)])
+    full = s.search_notes("key").items[0]
+    assert len(full.snippets) == 3 and len(full.tags) == 50
+    monkeypatch.setattr(svc, "MAX_RESPONSE_BYTES", 3_500)
+    item = s.search_notes("key").items[0]  # lists shrink first, excerpts survive
+    assert len(item.snippets) == 3 and len(item.tags) < 50
+    monkeypatch.setattr(svc, "MAX_RESPONSE_BYTES", 700)
+    item = s.search_notes("key").items[0]  # lists are empty, excerpts are dropped last
+    assert item.tags == [] and item.notebookIds == [] and len(item.snippets) < 3
+    assert item.matchCount == 3
+    monkeypatch.setattr(svc, "MAX_RESPONSE_BYTES", 100)
+    assert code(s.search_notes, "key") == "response_too_large"
+
+
+def test_hidden_notes_do_not_leak_into_excerpts_or_totals():
+    s, _ = make(
+        [note("n1", "T", text="공개 SECRETWORD")],
+        hidden=[note("h1", f"{PROTECTED_MARK}", text=f"{PROTECTED_MARK} SECRETWORD")],
+    )
+    page = s.search_notes("secretword")
+    assert page.total == 1 and PROTECTED_MARK not in page.model_dump_json()
+    assert s.search_notes(PROTECTED_MARK).total == 0
