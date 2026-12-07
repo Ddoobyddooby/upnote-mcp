@@ -5,6 +5,8 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08 (alpha, macOS and Windows)
+
 ### Added
 - `search_notes` results now include `matchCount` (matches in the note text, at most 999) and `snippets` (up to
   3 excerpts around text matches, `…` marks a cut end; empty when only the title or summary matched), so
@@ -103,6 +105,7 @@ First release. Unofficial; not affiliated with UpNote.
 Everything a tool returns, including note text as written, is sent by your AI CLI to its model provider.
 See [SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md).
 
+[0.4.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.3.0
 [0.2.1]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.2.0
