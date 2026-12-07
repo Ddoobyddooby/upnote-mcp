@@ -70,6 +70,12 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
    - 위치: URL 조립·실행기 `src/upnote_mcp/create.py`, 검증·확인 흐름 service, Tool 등록 tools(설정 플래그로 조건부).
    - macOS 실제 앱(2026-12-07 사용자 확인): 생성·markdown·표 created, `open -g` 창 전환 없음, 노트북 요청 invalid_argument, 앱 미실행 시 앱이 열리며 생성.
    - 미확인: 생성 메모의 스페이스 결정 규칙, macOS 길이 한도, Windows 앱 미실행 시 첫 URL 처리.
+11. 검색 일치 발췌(I-02, F-11, v0.4.0). 서비스(service.py)에서 가시성 필터·페이지를 통과한 레코드의 `text`로만 계산(추가 쿼리 없음, HTML 미사용).
+   - 출력: search_notes 항목은 `SearchItem`(= NoteItem + `matchCount: int` + `snippets: list[str]`), 페이지는 `SearchPage`. list_notes는 NoteItem/NotePage 그대로.
+   - 일치: SQLite LIKE와 같게 리터럴 부분 문자열, A-Z만 대소문자 무시(길이 보존 접기: A-Z→a-z만). 왼쪽부터 겹치지 않게 찾는다. `matchCount`는 본문 일치 수(상한 999, 그 이상은 999).
+   - 발췌: 앞에서부터 일치마다 창 [시작−40, 끝+160) 코드포인트. 창 시작은 일치 시작 이하의 가장 가까운 grapheme 경계, 끝은 일치 끝 이상의 가장 가까운 경계(일치 자체는 자르지 않음). 겹치거나 맞닿는 창은 합친다. 합친 뒤 앞에서 최대 3개. 본문 처음이 아니면 앞에 `…`, 끝이 아니면 뒤에 `…`. 줄바꿈은 그대로 둔다(날짜별 줄 구조 보존). 한 발췌 상한 600 코드포인트(검색어 200자 상한 포함, 넘으면 끝 쪽을 경계에서 자르고 `…`).
+   - 크기: 기존 `_fit_items` 64KiB 절단 그대로(항목이 줄면 hasMore/nextOffset). 단일 항목이 넘치면 기존처럼 목록 필드 축소 후, 그래도 넘치면 snippets를 줄여 맞춘다(response_too_large는 최후).
+   - Tool 설명(I-03 흡수): search_notes에 snippets/matchCount 설명. 날짜 안내는 "createdAt/updatedAt은 메모 자체의 시각, 일지형(한 메모에 여러 날짜) 메모는 본문에서 날짜를 여러 표기(2024-08-21, 2024.08.21, 2024.8.21, 24.08.21, 8월 21일, 08/21, Aug 21)로 search_notes 하고 snippets를 읽은 뒤 필요할 때만 get_note".
 
 ## 4. 사용자 접점
 CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README 설치/제거 가이드. GUI/시안/포트 없음. 양 CLI의 현재 버전별 로컬 stdio 등록 구문을 문서/실제 실행으로 검증한다. 앱 전체 디스크 권한을 일괄 부여하도록 강제하지 않는다.
