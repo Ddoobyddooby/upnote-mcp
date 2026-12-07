@@ -14,6 +14,7 @@ from upnote_mcp.models import (
     NotebookList,
     NoteDetail,
     NotePage,
+    SearchPage,
     SourceStatusOut,
     TagList,
 )
@@ -25,9 +26,12 @@ DATE_HELP = (
     "YYYY-MM-DDTHH:MM[:SS[.fff]] with an optional Z or ±HH:MM suffix. Dates and times without "
     "a suffix use this computer's local time zone. Both ends are inclusive (a date matches "
     "notes whose local calendar date it is, so a `_to` date includes that whole day). "
-    "Response times carry the same local UTC offset. To find what "
-    "was done on a date, filter created/updated by that date and also search for the date as "
-    "text in the notes."
+    "Response times carry the same local UTC offset. createdAt/updatedAt are when the note "
+    "itself was created and last edited; journal-style notes often hold many dates in one note, "
+    "so to find what was done on a date, combine the date filter with search_notes for the date "
+    "in several notations (2024-08-21, 2024.08.21, 2024.8.21, 24.08.21, 8월 21일, 08/21, "
+    "Aug 21), read the snippets first and call get_note only if needed. Never conclude "
+    "nothing exists from an empty filter result alone."
 )
 
 DATA_NOTICE = (
@@ -48,7 +52,9 @@ def register_tools(server: MCPServer, service: NoteService, *, create: bool = Fa
         description=(
             "Search notes by a literal keyword in title, text or summary (1-200 chars). "
             "Newest first. Returns id, title, a 300-char preview, createdAt, updatedAt, "
-            "notebookIds, tags." + DATE_HELP + DATA_NOTICE
+            "notebookIds, tags, matchCount (matches in the note text) and snippets (up to 3 "
+            "excerpts around text matches, … marks a cut; empty if only the title or summary "
+            "matched)." + DATE_HELP + DATA_NOTICE
         )
     )
     def search_notes(
@@ -60,7 +66,7 @@ def register_tools(server: MCPServer, service: NoteService, *, create: bool = Fa
         created_to: StrictStr | None = None,
         updated_from: StrictStr | None = None,
         updated_to: StrictStr | None = None,
-    ) -> NotePage:
+    ) -> SearchPage:
         return _run(
             lambda: service.search_notes(
                 query,
