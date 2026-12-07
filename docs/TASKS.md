@@ -124,15 +124,23 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 결과: .codex-out/D-08-review.md, 미검증·보류·해제 조건 및 단계별 결과. 핵심 결함은 WORKFLOW 8절 게이트 적용, 재리뷰 최대 2회. 기존 QA 기록은 변경하지 않는다.
 
 ## 4.5 Windows 지원 (사용자 결정 2026-12-07)
-- [ ] **W-01** claude-main — Windows 기본 DB 경로(`%APPDATA%\UpNote\upnote.sqlite3`, 사용자명 비고정), Windows 테스트·CI, 문서. 브랜치 feat/W-01-windows-support, PR #3.
+- [x] **W-01** claude-main — Windows 기본 DB 경로(`%APPDATA%\UpNote\upnote.sqlite3`, 사용자명 비고정), Windows 테스트·CI, 문서. 브랜치 feat/W-01-windows-support, PR #3.
   - 완료 기준: 검증 5종 Windows 로컬 통과, CI windows-latest(3.12·3.14) 추가, 실제 Windows UpNote DB 읽기 전용 상태 확인(connected·schemaOk), codex-main 리뷰.
   - 진행(2026-12-07): 구현·로컬 검증 완료, 실DB 확인 schemaOk=True. 남은 것: CI 실행 결과, codex-main 리뷰, 사용자 테스트 후 0.2.1 배포(별도 승인).
   - Windows 차이(테스트 반영): `TZ=<IANA>`/`time.tzset` 없음(고정 IANA 시간대 date e2e 7건·tzset 테스트 skip, 시간대 무관 검증은 호스트 시간대 e2e로 Windows에서도 실행), chmod로 읽기 차단 불가(permission 테스트 skip), symlink 권한 없으면 skip, 파일명 `?` 불가, OS 변환 범위 밖(약 3000년 이후) 시각은 fail-closed(None). 테스트용 tzdata(dev, win32 한정).
   - 리뷰(2026-12-07, .codex-out/W-01-review.md) 반영 보류 → 수정: 설정 테스트의 APPDATA 환경 의존 제거, Windows 1970년 초 로컬 시각 BadTime 수정(timefilter, 회귀 테스트), 시간대 무관 e2e Windows 실행, 상한 문구 정정. 재리뷰 1: #1·#3·#4 해제, 1970년 초 날짜 매칭·응답 null·역순 혼합 미거부 잔존 → Windows에서 시스템 시간대를 `SystemLocalZone`(tzinfo)으로 주입(service), 임시 대체 계산 제거, 단위·서비스·stdio 회귀(수정 전 실패 확인). 재리뷰 2(24b75fa) 통과, 반영 보류 해제. CI 7개(ubuntu 3.12~3.14, macOS 3.12·3.14, windows 3.12·3.14) 성공. 사용자 실사용 테스트(MCP 재연결 후 날짜 조회·노트북 요약) 통과, 사용자 승인(2026-12-07)으로 PR #3 병합(a5376c2), 0.2.1 배포 진행(버전·CHANGELOG, 태그 v0.2.1 → release.yml). 미확인: Windows 호스트의 실제 DST 설정(주입 대조로만 확인), 1970 이전 역사적 오프셋(범위 외).
   - 미확인: Windows 권한 거부(`permission_denied`) 실제 사례.
+  - 배포(2026-12-07): PR #4(688cfbb) → main CI 성공 → 태그 v0.2.1 → release.yml 성공 → PyPI 0.2.1. `uvx --no-cache upnote-mcp==0.2.1` stdio로 실DB connected·schemaOk 확인, GitHub Release(pre-release) 생성, MCP 등록을 `uvx upnote-mcp@latest`로 전환.
+
+## 4.6 v0.3.0 메모 생성 (사용자 승인 2026-12-07)
+- [ ] **C-01** claude-main 계약·구현, codex-main 독립 리뷰 — `create_note`(SPEC F-10, AC-10, PLAN 3절 10). 브랜치 feat/C-01-create-note.
+  - 결정(사용자 2026-12-07): 생성만(수정·삭제·열기·노트북 생성 제외), 버전 0.3.0, POC에서 실제 테스트 메모 생성 허용, 기본 비활성 + 설정으로 활성화.
+  - POC(2026-12-07, Windows): 완료. 결과는 PLAN 3절 10. 생성된 합성 메모 8개·노트북 2개(`[upnote-mcp POC]` 표식)는 사용자가 앱에서 삭제.
+  - 완료 기준: 검증 5종(로컬 Windows) + CI 7개 통과, AC-10 합성 테스트, Windows 실제 앱 생성·노트북·markdown 확인, codex-main 리뷰 통과, INSTALL·README·CHANGELOG 갱신.
+  - 배포(0.3.0 태그·PyPI)는 리뷰 통과 후 사용자 승인으로 진행.
 
 ## 5. 후속 범위(미승인)
-- v0.2 후보: URL Scheme 기반 메모 열기/생성, 노트북 열기/생성, 사용자 승인/중복 생성 방지 및 실제 결과 검증.
+- 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 스페이스 지정.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
 - Linux, Markdown 소스, 첨부파일, 4.4절 범위 외 외부 배포: 각각 별도 SPEC 변경 및 QA 필요. Semantic search/RAG는 별도 지식 플랫폼의 책임을 우선하며 이 저장소에 도입하려면 별도 범위 승인 필요.
 
