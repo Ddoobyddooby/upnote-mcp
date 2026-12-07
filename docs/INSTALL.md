@@ -171,8 +171,9 @@ Rules, checked before UpNote is opened (`invalid_argument`, nothing created):
 - Length: the encoded URL may be at most 32,000 characters (a Windows limit): about 30,000 ASCII characters or
   3,500 Korean characters of text.
 
-Editing, deleting, choosing a notebook and creating notebooks are not supported. Verified on Windows 11 with a real UpNote app
-(C-01). **macOS: [unverified]** on a real app; to check, enable it, ask for a test note and confirm `created` and the note in UpNote.
+Editing, deleting, choosing a notebook and creating notebooks are not supported. Verified with a real UpNote app on
+Windows 11 and on macOS (C-01, user-run on macOS: Markdown, tables, refused notebook request). On macOS a running UpNote
+stays in the background; if UpNote is not running, it starts and the note is created.
 
 ## 8. Troubleshooting
 | Code | Meaning | What to do |

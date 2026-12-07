@@ -81,7 +81,7 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 |---|---|---|---|
 | F-10 | create_note | 제목·본문(기본 Markdown)으로 새 메모를 **미분류**로 생성. 서버는 `upnote://x-callback-url/note/new`를 OS 기본 처리기로 열고(Windows `os.startfile`, macOS `open -g`), 결과는 읽기 전용 DB 재조회로 확인해 새 메모 id를 돌려준다. **기본 비활성**: `UPNOTE_MCP_ENABLE_CREATE=1`일 때만 Tool을 노출 | 노트북 지정 없음(2026-12-07 사용자 결정: URL은 제목만 전달해 앱의 노트북 자동 생성을 막을 수 없음, 후속 범위). 제목 필수·한 줄. 인코딩 URL 32,000자 초과는 실행 전 invalid_argument. 새 메모는 제목과 본문 대조(2026-12-07 사용자 결정)로 요청과 연결하며, 하나로 확인되지 않거나 전달 여부가 불확실하면 `unconfirmed`(오류 아님, 자동 재시도 없음 = 중복 생성 방지). 응답에 본문을 되돌리지 않음. 수정·삭제·노트북 생성 없음 |
 
-- [ ] AC-10: 비활성 시 Tool 미노출·호출 불가, 입력 검증(제목·길이·미지원 인자) 실패 시 앱 실행 없음(stdio 하위 프로세스 포함), URL 인코딩(한국어·`&#%+?=`·이모지·줄바꿈, `notebook` 키 없음), OS별 실행 명령과 확정/불확실 실패 구분, 확인/미확인 경로(기존 동명 메모·다른 본문 동명 메모·동시 동명 생성 오인 방지)를 합성 테스트로 검증하고, Windows 실제 앱에서 생성·markdown을 확인한다(macOS 실제 앱은 사용자 확인).
+- [x] AC-10: 비활성 시 Tool 미노출·호출 불가, 입력 검증(제목·길이·미지원 인자) 실패 시 앱 실행 없음(stdio 하위 프로세스 포함), URL 인코딩(한국어·`&#%+?=`·이모지·줄바꿈, `notebook` 키 없음), OS별 실행 명령과 확정/불확실 실패 구분, 확인/미확인 경로(기존 동명 메모·다른 본문 동명 메모·동시 동명 생성 오인 방지)를 합성 테스트로 검증하고, Windows 실제 앱에서 생성·markdown을 확인한다(macOS 실제 앱은 사용자 확인: 2026-12-07 통과).
 
 상세 계약과 검증 후보는 docs/KNOWLEDGE_INTEGRATION.md에 둔다. 기존 F-01~08과 AC-01~08은 변경하지 않는다.
 
@@ -128,7 +128,7 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 | 결정 | 공개 배포 목표를 Phase 5까지 확장: GitHub Repository → GitHub Releases → PyPI → Official MCP Registry → Claude Code Plugin Marketplace | 사용자 승인(2026-12-07). D-03~D-08 계획 수립, 실제 외부 등록·릴리스·제출은 단계별 별도 승인 | 사용자 |
 | 결정 | v0.3.0: 메모 생성만 추가(URL Scheme, 기본 비활성, 결과는 DB 재조회 확인). F-08 읽기 전용은 서버의 DB 접근에 그대로 적용 | 사용자 승인(2026-12-07), 안전장치·POC 진행 승인 | 사용자 |
 | 결정 | C-01 재리뷰 2 잔여 지적(본문 비교값 충돌): 공백은 한 칸으로 줄여 보존하도록 수정하고, 링크 URL은 비교하지 않는 위험(표시 텍스트가 같고 URL만 다른 같은 제목 메모가 몇 초 안에 따로 생기면 그 id를 created로 보고 가능)을 수용. 재리뷰 한도 초과 예외로 codex-main 확인 1회 | 사용자 결정(2026-12-07) | 사용자 |
-| 확인 필요 | 생성 메모의 스페이스(URL에 스페이스 지정 없음, 앱의 현재 스페이스로 추정), 앱 미실행 시 동작, macOS `open -g` 동작·길이 한도 | C-01 POC는 Windows·앱 실행 중·기본 스페이스만 확인 | claude-main/codex-main |
+| 확인 필요 | 생성 메모의 스페이스(URL에 스페이스 지정 없음, 앱의 현재 스페이스로 추정), macOS 길이 한도 | C-01 POC는 기본 스페이스만 확인. macOS 실제 앱(2026-12-07 사용자): `open -g` 백그라운드 생성, 앱 미실행 시 앱이 열리며 생성 | claude-main/codex-main |
 | 확인 필요 | 잠금/스페이스 권한 판정, 지원 UpNote 버전, JSON 요소 의미 | 실제 보호 데이터 및 UI 대조 필요 | claude-main/codex-main |
 | 확인 필요 | MCP Registry namespace·등록 버전, Plugin 이름·공식 Marketplace 자격/승인, Baalda Markdown 형식 | D-04~D-07에서 확인; PyPI 패키지명 upnote-mcp는 D-01/D-02 기록 기준 | 사용자/claude-main |
 
