@@ -124,15 +124,31 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 결과: .codex-out/D-08-review.md, 미검증·보류·해제 조건 및 단계별 결과. 핵심 결함은 WORKFLOW 8절 게이트 적용, 재리뷰 최대 2회. 기존 QA 기록은 변경하지 않는다.
 
 ## 4.5 Windows 지원 (사용자 결정 2026-12-07)
-- [ ] **W-01** claude-main — Windows 기본 DB 경로(`%APPDATA%\UpNote\upnote.sqlite3`, 사용자명 비고정), Windows 테스트·CI, 문서. 브랜치 feat/W-01-windows-support, PR #3.
+- [x] **W-01** claude-main — Windows 기본 DB 경로(`%APPDATA%\UpNote\upnote.sqlite3`, 사용자명 비고정), Windows 테스트·CI, 문서. 브랜치 feat/W-01-windows-support, PR #3.
   - 완료 기준: 검증 5종 Windows 로컬 통과, CI windows-latest(3.12·3.14) 추가, 실제 Windows UpNote DB 읽기 전용 상태 확인(connected·schemaOk), codex-main 리뷰.
   - 진행(2026-12-07): 구현·로컬 검증 완료, 실DB 확인 schemaOk=True. 남은 것: CI 실행 결과, codex-main 리뷰, 사용자 테스트 후 0.2.1 배포(별도 승인).
   - Windows 차이(테스트 반영): `TZ=<IANA>`/`time.tzset` 없음(고정 IANA 시간대 date e2e 7건·tzset 테스트 skip, 시간대 무관 검증은 호스트 시간대 e2e로 Windows에서도 실행), chmod로 읽기 차단 불가(permission 테스트 skip), symlink 권한 없으면 skip, 파일명 `?` 불가, OS 변환 범위 밖(약 3000년 이후) 시각은 fail-closed(None). 테스트용 tzdata(dev, win32 한정).
   - 리뷰(2026-12-07, .codex-out/W-01-review.md) 반영 보류 → 수정: 설정 테스트의 APPDATA 환경 의존 제거, Windows 1970년 초 로컬 시각 BadTime 수정(timefilter, 회귀 테스트), 시간대 무관 e2e Windows 실행, 상한 문구 정정. 재리뷰 1: #1·#3·#4 해제, 1970년 초 날짜 매칭·응답 null·역순 혼합 미거부 잔존 → Windows에서 시스템 시간대를 `SystemLocalZone`(tzinfo)으로 주입(service), 임시 대체 계산 제거, 단위·서비스·stdio 회귀(수정 전 실패 확인). 재리뷰 2(24b75fa) 통과, 반영 보류 해제. CI 7개(ubuntu 3.12~3.14, macOS 3.12·3.14, windows 3.12·3.14) 성공. 사용자 실사용 테스트(MCP 재연결 후 날짜 조회·노트북 요약) 통과, 사용자 승인(2026-12-07)으로 PR #3 병합(a5376c2), 0.2.1 배포 진행(버전·CHANGELOG, 태그 v0.2.1 → release.yml). 미확인: Windows 호스트의 실제 DST 설정(주입 대조로만 확인), 1970 이전 역사적 오프셋(범위 외).
   - 미확인: Windows 권한 거부(`permission_denied`) 실제 사례.
+  - 배포(2026-12-07): PR #4(688cfbb) → main CI 성공 → 태그 v0.2.1 → release.yml 성공 → PyPI 0.2.1. `uvx --no-cache upnote-mcp==0.2.1` stdio로 실DB connected·schemaOk 확인, GitHub Release(pre-release) 생성, MCP 등록을 `uvx upnote-mcp@latest`로 전환.
+
+## 4.6 v0.3.0 메모 생성 (사용자 승인 2026-12-07)
+- [ ] **C-01** claude-main 계약·구현, codex-main 독립 리뷰 — `create_note`(SPEC F-10, AC-10, PLAN 3절 10). 브랜치 feat/C-01-create-note.
+  - 결정(사용자 2026-12-07): 생성만(수정·삭제·열기·노트북 생성 제외), 버전 0.3.0, POC에서 실제 테스트 메모 생성 허용, 기본 비활성 + 설정으로 활성화.
+  - POC(2026-12-07, Windows): 완료. 결과는 PLAN 3절 10. 생성된 합성 메모 8개·노트북 2개(`[upnote-mcp POC]` 표식)는 사용자가 앱에서 삭제.
+  - 완료 기준: 검증 5종(로컬 Windows) + CI 7개 통과, AC-10 합성 테스트, Windows 실제 앱 생성·markdown 확인, codex-main 리뷰 통과, INSTALL·README·CHANGELOG 갱신.
+  - 배포(0.3.0 태그·PyPI)는 리뷰 통과 후 사용자 승인으로 진행.
+  - 진행(2026-12-07): 구현 821a9ef(claude-main, 위임 지시 전), 사용자 지시로 이후 소스는 claude-1 위임 → ec29ca2(독립 대조 검토: lone surrogate가 internal → invalid_argument 수정, stdio e2e `tests/integration/test_create_e2e.py`, wheel에 create.py 포함 확인). 로컬 검증 5종 통과(pytest 915 passed / 14 skipped). 문서: README·INSTALL 7절·SECURITY·CHANGELOG.
+  - Windows 실제 앱(AC-10, stdio 서버·생성 활성·실DB 읽기 전용, `[upnote-mcp C-01]` 표식 합성 메모): markdown 생성 created+id, 테스트 노트북 지정 시 그 노트북에 생성, 없는 노트북·한글 4,000자·개행 제목은 앱 실행 없이 invalid_argument(노트북 자동 생성·메모 생성 없음 재조회 확인). 테스트 데이터는 사용자가 삭제(2026-12-07). 노트북 지정 결과는 이후 제외 결정으로 범위 밖.
+  - 리뷰 1차(d1ee6b0, .codex-out/C-01-review.md) 반영 보류: 높음 2(노트북 자동 생성 차단 미보장, 기존·다른 노트북 동명 메모를 created로 오인), 중간 2(실행 후 불확실 오류가 오류로 끝남, stdio 자식 실행 차단 없음), 낮음 1(U+2028/2029). 지적 1은 사용자 결정(2026-12-07)으로 **노트북 지정 제외**(미분류 생성, 후속 범위). 수정 claude-1 0314a49: 전체 페이지 id 대조·생성 시각·유일성(아니면 unconfirmed), 확정/불확실 실행 실패 구분, e2e 자식 sitecustomize 가드, Zl/Zp 거부, notebook 인자 제거, INSTALL 절 번호·ENABLE_CREATE 공백 규칙. claude-main 재검증 5종 통과(pytest 922 passed / 14 skipped); 알 수 없는 `notebook` 인자는 SDK가 무시(미분류 생성, URL 미포함) 확인. Windows 실제 앱 재확인: 인자 title·text·markdown, 생성 created+id·미분류(사용자 삭제 대상 메모 1개 `[upnote-mcp C-01] fix1`).
+  - 재리뷰 1(02a83a4) 반영 보류 유지: 높음 2(폴링 시점이 다른 동명 메모를 created로 확정, 미지원 `notebook` 인자를 무시하고 미분류 생성). 사용자 결정(2026-12-07): 결과 연결은 제목+본문 대조. 수정 claude-1 e9a12a9(본문 키 대조·후보 유일성, create_note 미지원 인자 실행 전 거부, 페이지 회귀 fixture 보강), 4a85d05(실앱 실측 기반 링크·표 키). claude-main 재검증 5종 통과(pytest 942 passed / 14 skipped). Windows 실제 앱 본문 형태 7종 created(1차 실측에서 링크·표 unconfirmed → 4a85d05 후 created), 미지원 인자 invalid_argument. 사용자 삭제 대상: `[upnote-mcp C-01]` 메모(md-link·md-table 재확인분 2개).
+  - 재리뷰 2(12b5955) 반영 보류 유지, 한도 도달: 미지원 인자 해제, 본문 비교값 충돌(공백 삭제로 `A B`=`AB`, 링크 URL 미비교) 잔존. 사용자 결정(2026-12-07): 공백 보존 수정 + 링크 위험 수용, 예외로 codex-main 확인 1회. 수정 claude-1 f5e03b7(공백 런 → 한 칸, 재현 테스트). claude-main 재검증 5종 통과(pytest 945 passed / 14 skipped), Windows 실제 앱 본문 7종 모두 created, 미지원 인자 invalid_argument. 사용자 삭제 대상: `[upnote-mcp C-01]` 메모 7개.
+  - codex-main 예외 확인(372a6ec) 통과, **반영 보류 해제**(.codex-out/C-01-review.md "예외 확인"). 참고: 칸 사이 공백 없는 Markdown 표(`|a|b|`)는 합성 기준 unconfirmed(안전 쪽, 실제 앱 미확인). QA 기록 W-01·C-01 커밋(de1710c).
+  - macOS 실제 앱(2026-12-07, 사용자 수행, 소스 등록 + `UPNOTE_MCP_ENABLE_CREATE=1`): 생성 created+id, markdown·표 서식, `open -g` 창 전환 없음, 노트북 요청 invalid_argument(생성 없음), 앱 종료 상태에서 앱이 열리며 생성 — 모두 기대대로. 테스트 메모는 사용자가 삭제. INSTALL 7절·SPEC AC-10·PLAN 반영. PR #5 CI 7개 성공(79560d7).
+  - 남은 것(2026-12-07 기준, 다음 세션): ① ~~사용자 macOS 실제 앱 테스트(브랜치 feat/C-01-create-note, 소스 등록 + `UPNOTE_MCP_ENABLE_CREATE=1`; 생성·markdown·표·`open -g` 창 전환 여부·노트북 요청 거부·앱 종료 상태) → 결과를 INSTALL 7절·TASKS에 반영~~ 완료 ② ~~PR #5 CI 확인~~ 완료 ③ 0.3.0 버전 PR(pyproject·`__version__`·uv.lock·bootstrap 테스트·CHANGELOG·README 상태) ④ 사용자 승인 후 병합·태그 v0.3.0·release.yml·PyPI·GitHub Release·MCP 재등록.
 
 ## 5. 후속 범위(미승인)
-- v0.2 후보: URL Scheme 기반 메모 열기/생성, 노트북 열기/생성, 사용자 승인/중복 생성 방지 및 실제 결과 검증.
+- 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 노트북·스페이스 지정(앱 대상 스페이스 POC 선행, C-01 리뷰 지적 1).
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
 - Linux, Markdown 소스, 첨부파일, 4.4절 범위 외 외부 배포: 각각 별도 SPEC 변경 및 QA 필요. Semantic search/RAG는 별도 지식 플랫폼의 책임을 우선하며 이 저장소에 도입하려면 별도 범위 승인 필요.
 

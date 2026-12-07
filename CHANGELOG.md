@@ -5,6 +5,21 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `create_note` (off by default; `UPNOTE_MCP_ENABLE_CREATE=1` to enable): asks the UpNote desktop app to create a
+  note through its official URL scheme (Windows `os.startfile`, macOS `open -g`). Title (one line), Markdown text
+  by default. The note is created uncategorized; choosing a notebook is left to a later version (the URL scheme would
+  create a notebook for an unknown title). The result is confirmed by a
+  read-only re-read that matches the new note by title and body (UpNote returns no id): `created` with the new id,
+  or `unconfirmed` when nothing matches, several notes match, or the text was converted in an unexpected way (no
+  automatic retry). Arguments other than `title`, `text` and `markdown` are refused with `invalid_argument`. New error code
+  `app_unavailable`. The server still never writes the database.
+
+### Known limits
+- The URL cannot choose a space; a note made while UpNote shows another space may be `unconfirmed`.
+- Text is limited by the encoded URL length (32,000 characters). Verified on real apps on Windows 11 and macOS; on
+  macOS a closed UpNote is started and the note is created.
+
 ## [0.2.1] - 2026-12-07 (alpha, macOS and Windows)
 
 ### Added

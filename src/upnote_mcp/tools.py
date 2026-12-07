@@ -7,9 +7,10 @@ from collections.abc import Callable
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import StrictInt, StrictStr
+from pydantic import StrictBool, StrictInt, StrictStr
 
 from upnote_mcp.models import (
+    CreateNoteOut,
     NotebookList,
     NoteDetail,
     NotePage,
@@ -42,7 +43,7 @@ def _run[R](fn: Callable[[], R]) -> R:
         raise ToolError(json.dumps({"code": err.code, "message": err.message})) from None
 
 
-def register_tools(server: MCPServer, service: NoteService) -> None:
+def register_tools(server: MCPServer, service: NoteService, *, create: bool = False) -> None:
     @server.tool(
         description=(
             "Search notes by a literal keyword in title, text or summary (1-200 chars). "
@@ -133,3 +134,24 @@ def register_tools(server: MCPServer, service: NoteService) -> None:
     )
     def get_source_status() -> SourceStatusOut:
         return _run(service.get_source_status)
+
+    if not create:
+        return
+
+    @server.tool(
+        description=(
+            "Create a new note in the UpNote desktop app. Only use this when the user explicitly "
+            "asks to create a note. title: one line, 1-200 characters. text: the body, Markdown "
+            "by default (markdown=false keeps plain text; single line breaks then collapse). "
+            "The note is created uncategorized (no notebook can be chosen). "
+            "Returns status 'created' with the new "
+            "note id, or 'unconfirmed' when the note was not found in time: do not retry "
+            "without checking, to avoid duplicates. Editing and deleting are not supported."
+        )
+    )
+    def create_note(
+        title: StrictStr,
+        text: StrictStr = "",
+        markdown: StrictBool = True,
+    ) -> CreateNoteOut:
+        return _run(lambda: service.create_note(title, text, markdown))
