@@ -48,7 +48,7 @@ Full instructions (scopes, configuration, removal, macOS permissions, Windows no
 ## Tools
 | Tool | Purpose |
 |---|---|
-| `search_notes` | Literal keyword search in title, text and summary; optional notebook and date filters |
+| `search_notes` | Literal keyword search in title, text and summary; optional notebook and date filters. Each hit has `matchCount` and up to 3 `snippets` (excerpts around matches in the text) |
 | `get_note` | Read one note as plain text in chunks (`contentFormat: "plain"`) |
 | `list_notes` | List notes (including uncategorized ones), all or per notebook; optional date filters |
 | `list_notebooks` | Accessible notebooks with the verified hierarchy |
@@ -81,8 +81,15 @@ UTC (`+00:00`) so the instant stays exact.
   your zone matches nothing. Notes without a valid time never match a condition.
 
 Example questions: "What did I write on 2024-08-21?" (created that day), "Which notes did I edit last week?"
-(updated range). Because a note may also mention a date in its text, the tool descriptions suggest searching
-the date as text as well.
+(updated range).
+
+`createdAt`/`updatedAt` are when the note itself was created and last edited. If you keep a journal-style note
+(one note per month with a section for every day), a date filter only finds that note when it was created or
+edited that day. For "What did I do on August 21, 2024?" the tool descriptions therefore tell the model to
+also run `search_notes` for the date in several notations (`2024-08-21`, `2024.08.21`, `2024.8.21`, `24.08.21`,
+`8월 21일`, `08/21`, `Aug 21`) and read the returned `snippets` (up to 3 excerpts of about 200 characters
+around each match; `…` marks a cut end; `matchCount` counts matches in the text, at most 999) before calling
+`get_note`. A title- or summary-only match has no snippets.
 
 Errors are returned as `{"code": ..., "message": ...}`:
 `invalid_argument`, `not_found` (missing and protected notes look identical), `note_changed`,
