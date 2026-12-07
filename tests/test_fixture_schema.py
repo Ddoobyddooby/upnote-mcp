@@ -776,7 +776,10 @@ def test_builders_refuse_plain_files_symlinks_and_missing_parents(tmp_path: Path
     sqlite3.connect(target).executescript("CREATE TABLE t (a);")
     before = _snapshot(target)
     link = tmp_path / "link.sqlite3"
-    link.symlink_to(target)
+    try:
+        link.symlink_to(target)
+    except OSError:  # Windows without admin/developer mode
+        pytest.skip("cannot create symlinks here")
     with pytest.raises(FileExistsError):
         build_synthetic_db(link)
     assert _snapshot(target) == before and link.is_symlink()

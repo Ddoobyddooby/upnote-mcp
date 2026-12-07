@@ -5,6 +5,14 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Windows support. Without `UPNOTE_MCP_DB_PATH` the server reads `%APPDATA%\UpNote\upnote.sqlite3` of the user
+  running it (falls back to `~\AppData\Roaming` when `APPDATA` is unset). CI runs on Windows too.
+
+### Known limits on Windows
+- Times after the year 3000 are treated as invalid (`null`, never match a filter); macOS allows up to 9999.
+- `TZ` with an IANA zone name does not change the server's local time zone; the Windows setting is used.
+
 ## [0.2.0] - 2026-12-06 (alpha, macOS only)
 
 ### Added

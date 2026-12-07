@@ -300,6 +300,7 @@ def test_default_home_based_path_is_never_opened_in_tests(
     from upnote_mcp.repository import open_default_source
 
     monkeypatch.delenv("UPNOTE_MCP_DB_PATH", raising=False)
+    monkeypatch.setenv("APPDATA", str(tmp_path / "AppData" / "Roaming"))  # Windows default base
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     with pytest.raises(SourceError) as err, open_default_source().snapshot():
         pass

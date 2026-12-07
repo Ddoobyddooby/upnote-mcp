@@ -1,10 +1,10 @@
 # upnote-mcp
 
-> **Status: v0.2.0 (alpha, macOS only).** Not affiliated with or endorsed by UpNote.
+> **Status: v0.2.0 (alpha, macOS only; Windows support unreleased).** Not affiliated with or endorsed by UpNote.
 > Unofficial: it only reads the local data of the UpNote desktop app.
 
 A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CLIs
-(Claude Code, Codex CLI) search and read notes stored locally by the UpNote desktop app on macOS.
+(Claude Code, Codex CLI) search and read notes stored locally by the UpNote desktop app on macOS and Windows.
 
 ## Read this first
 - **Your notes are sent to an AI model.** Everything a tool returns (titles, previews, note text,
@@ -18,7 +18,8 @@ A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CL
   but a model can still be influenced by text inside a note. Treat results accordingly.
 
 ## Requirements
-- macOS with the UpNote desktop app (other platforms are not supported or tested)
+- macOS or Windows with the UpNote desktop app (Linux is not supported or tested).
+  The database path is found for the current user automatically; no user name is configured.
 - Python 3.12+ and [uv](https://docs.astral.sh/uv/)
 
 ## Quick start
@@ -38,7 +39,7 @@ uv sync --locked
 claude mcp add upnote -- uv run --directory "$PWD" upnote-mcp
 codex mcp add upnote -- uv run --directory "$PWD" upnote-mcp
 ```
-Full instructions (scopes, configuration, removal, macOS permissions, troubleshooting):
+Full instructions (scopes, configuration, removal, macOS permissions, Windows notes, troubleshooting):
 **[INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md)**.
 
 ## Tools

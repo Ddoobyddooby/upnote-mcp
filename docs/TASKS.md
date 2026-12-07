@@ -92,10 +92,17 @@
   - 완료: PyPI 게시, Release 노트(시각 표기 변경·미확인 범위·데이터 전달 고지), `uvx upnote-mcp==0.2.0` 합성 DB stdio 확인.
   - 완료(2026-12-06): 태그 v0.2.0(a7c7eac) → 검증·빌드 성공, 사용자 승인 후 PyPI 게시(wheel·sdist). GitHub Release v0.2.0(pre-release). PyPI에서 캐시 없이 `uvx upnote-mcp==0.2.0` 설치, 합성 DB·TZ=Asia/Seoul stdio 확인(server 0.2.0, 날짜 인수 4개, +09:00 표기, 날짜 필터 성공, 잘못된 형식 오류). 미검증: 실제 UpNote 데이터·Claude Code 실호출.
 
+## 4.4 Windows 지원 (사용자 결정 2026-12-07)
+- [ ] **W-01** claude-main — Windows 기본 DB 경로(`%APPDATA%\UpNote\upnote.sqlite3`, 사용자명 비고정), Windows 테스트·CI, 문서. 브랜치 feat/W-01-windows-support.
+  - 완료 기준: 검증 5종 Windows 로컬 통과, CI windows-latest(3.12·3.14) 추가, 실제 Windows UpNote DB 읽기 전용 상태 확인(connected·schemaOk), codex-main 리뷰.
+  - 진행(2026-12-07): 구현·로컬 검증 완료, 실DB 확인 schemaOk=True. 남은 것: CI 실행 결과, codex-main 리뷰, 배포 여부(별도 승인).
+  - Windows 차이(테스트 반영): `TZ=<IANA>`/`time.tzset` 없음(date e2e·tzset 테스트 skip, 시간대 로직은 tz 주입 단위 테스트로 검증), chmod로 읽기 차단 불가(permission 테스트 skip), symlink 권한 없으면 skip, 파일명 `?` 불가, 3000년 이후 시각은 fail-closed(None). 테스트용 tzdata(dev, win32 한정).
+  - 미확인: Windows 권한 거부(`permission_denied`) 실제 사례, 3000년 이후 시각을 system-local로 표기하는 경로.
+
 ## 5. 후속 범위(미승인)
 - v0.2 후보: URL Scheme 기반 메모 열기/생성, 노트북 열기/생성, 사용자 승인/중복 생성 방지 및 실제 결과 검증.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
-- Windows, Markdown 소스, 첨부파일, 외부 배포: 각각 별도 SPEC 변경 및 QA 필요. Semantic search/RAG는 별도 지식 플랫폼의 책임을 우선하며 이 저장소에 도입하려면 별도 범위 승인 필요.
+- Linux, Markdown 소스, 첨부파일, 외부 배포: 각각 별도 SPEC 변경 및 QA 필요. Semantic search/RAG는 별도 지식 플랫폼의 책임을 우선하며 이 저장소에 도입하려면 별도 범위 승인 필요.
 
 ## 6. Knowledge Integration Readiness / Deployment Backlog (미승인)
 기존 P-01 → T-01~05 → Q-01 → R-01 및 완료 기준을 그대로 유지한다. 아래 항목은 실행 지시가 아닌 후속 후보이며, Phase 1 Core의 변경 Tool도 별도 승인·안전성 검증 후 진행한다. 상세: [KNOWLEDGE_INTEGRATION.md](KNOWLEDGE_INTEGRATION.md).

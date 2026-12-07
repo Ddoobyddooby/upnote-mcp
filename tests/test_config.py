@@ -14,10 +14,31 @@ def test_defaults_without_env() -> None:
 
 
 def test_default_path_has_no_hardcoded_user() -> None:
-    assert default_db_path() == Path.home() / (
+    assert default_db_path("darwin") == Path.home() / (
         "Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/"
         "upnote.sqlite3"
     )
+
+
+def test_windows_default_follows_the_current_users_appdata(tmp_path: Path) -> None:
+    appdata = tmp_path / "someone" / "AppData" / "Roaming"
+    expected = appdata / "UpNote" / "upnote.sqlite3"
+    assert default_db_path("win32", {"APPDATA": str(appdata)}) == expected
+    assert load_settings({"APPDATA": str(appdata)}).db_path == default_db_path(
+        env={"APPDATA": str(appdata)}
+    )
+
+
+def test_windows_default_without_appdata_uses_home() -> None:
+    expected = Path.home() / "AppData" / "Roaming" / "UpNote" / "upnote.sqlite3"
+    assert default_db_path("win32", {}) == expected
+    assert default_db_path("win32", {"APPDATA": "  "}) == expected
+
+
+def test_windows_env_override_wins(tmp_path: Path) -> None:
+    custom = tmp_path / "x.sqlite3"
+    env = {"APPDATA": str(tmp_path / "ignored"), ENV_DB_PATH: str(custom)}
+    assert load_settings(env).db_path == custom
 
 
 def test_db_path_from_env_and_blank_means_default() -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import sys
 import time
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
@@ -14,6 +15,8 @@ from upnote_mcp.timefilter import BadTime, format_time, parse_bound
 
 SEOUL = ZoneInfo("Asia/Seoul")
 NY = ZoneInfo("America/New_York")
+# Windows cannot switch the process zone with TZ=<IANA name> (no time.tzset).
+needs_tzset = pytest.mark.skipif(not hasattr(time, "tzset"), reason="time.tzset unavailable")
 DAY = 86_400_000
 
 
@@ -214,6 +217,7 @@ def test_explicit_offset_reaches_the_second_ambiguous_occurrence():
     assert got == ms("2024-11-03T01:30:00-05:00")
 
 
+@needs_tzset
 def test_system_local_zone_follows_the_same_rules(monkeypatch):
     monkeypatch.setenv("TZ", "America/New_York")
     time.tzset()
@@ -249,6 +253,7 @@ def test_format_half_hour_offset_and_round_trip():
     assert ms(text) == t
 
 
+@needs_tzset
 def test_format_default_zone_is_system_local(monkeypatch):
     monkeypatch.setenv("TZ", "Asia/Seoul")
     time.tzset()
@@ -272,6 +277,9 @@ def test_format_bad_values_are_null(bad):
 
 
 def test_format_end_of_range_never_raises():
+    if sys.platform == "win32":  # Windows epoch conversion stops at year 3000: fail closed to None
+        assert format_time(253_402_300_799_999, UTC) is None
+        return
     assert format_time(253_402_300_799_999, UTC) == "9999-12-31T23:59:59.999+00:00"
     assert format_time(253_402_300_799_999, SEOUL) is None  # +09:00 would pass year 9999
 

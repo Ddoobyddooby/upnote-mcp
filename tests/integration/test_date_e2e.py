@@ -6,6 +6,7 @@ The server runs with a fixed ``TZ`` so "local time" is deterministic.
 from __future__ import annotations
 
 import sqlite3
+import sys
 from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +22,10 @@ from tests.fixtures.synthetic_db import (
     default_protected_markers,
 )
 from tests.integration.conftest import StdioSession, _env
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows ignores TZ=<IANA name>; zone logic is unit-tested"
+)
 
 SEOUL = ZoneInfo("Asia/Seoul")
 VISIBLE = sorted(DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED[ALLOWED_NONE])
