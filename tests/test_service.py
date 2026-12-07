@@ -1025,3 +1025,77 @@ def test_hidden_notes_do_not_leak_into_excerpts_or_totals():
     page = s.search_notes("secretword")
     assert page.total == 1 and PROTECTED_MARK not in page.model_dump_json()
     assert s.search_notes(PROTECTED_MARK).total == 0
+
+
+# ------------------------------------------------ I-02 review fixes (codex-main round 1)
+
+
+def test_huge_cluster_before_the_match_keeps_the_whole_match():
+    text = "a" + "́" * 650 + "needle" + "z" * 300
+    item = _hit(text, "needle")
+    (snip,) = item.snippets
+    assert "needle" in snip and len(snip) <= 600
+    assert snip.startswith("…needle")  # left context is dropped, not the match
+    assert "́" not in snip  # the oversized cluster is not cut into pieces
+
+
+def test_huge_cluster_after_the_match_drops_right_context():
+    text = "abc needle" + "e" + "́" * 700 + "tail"
+    item = _hit(text, "needl")  # ends before the cluster base 'e'
+    (snip,) = item.snippets
+    assert "needl" in snip and len(snip) <= 600
+    assert all(len(x) <= 600 for x in item.snippets)
+
+
+def test_match_inside_an_oversized_cluster_omits_the_excerpt_but_counts_it():
+    text = "x" * 20 + "a" + "́" * 700 + "y" * 20
+    item = _hit(text, "́́")
+    assert item.matchCount == 350 and item.snippets == []  # cluster larger than the cap
+    item = _hit(text, "a")
+    assert item.matchCount == 1 and item.snippets == []  # 'a' belongs to the 701-cp cluster
+
+
+def test_match_inside_a_cluster_that_fits_expands_to_whole_clusters():
+    text = "x" * 20 + "é" + "y" * 20
+    (snip,) = _hit(text, "e").snippets
+    assert "é" in snip and not snip.endswith("e")
+
+
+def test_sqlite_like_stops_at_the_first_nul():
+    only_after = _hit("prefix\x00needle after NUL", "needle", title="needle in title")
+    assert (only_after.matchCount, only_after.snippets) == (0, [])
+    both = _hit("needle first\x00needle after", "needle")
+    assert both.matchCount == 1 and both.snippets == ["needle first"]
+    assert _hit("a needle\x00", "needle").snippets == ["a needle"]
+
+
+def test_extended_hangul_jamo_clusters_are_not_split():
+    lead = "ꥠꥡ"  # extended-A leading jamo pair forms one cluster
+    text = "z" * 41 + lead + "z" * 39 + "needle" + "w" * 300
+    (snip,) = _hit(text, "needle").snippets
+    assert snip.startswith("…") and snip[1] != "ꥡ"
+    assert svc._is_boundary(lead, 1) is False
+    assert svc._is_boundary("ᄀᄀ", 1) is False  # classic L+L unchanged
+    assert svc._is_boundary("ꥼᄀ", 1) is False
+    assert svc._is_boundary("꥽ꥠ", 1) is True  # outside the extended-A L range
+
+
+def test_lone_surrogate_in_an_excerpt_never_fails_the_page():
+    text = "x" * 400 + " needle \ud800 after"  # beyond the 300-cp preview
+    s, _ = make([note("n1", "T", text=text), note("n2", "T2", text="needle plain")])
+    page = s.search_notes("needle")
+    page.model_dump_json().encode("utf-8")  # serializable
+    assert page.total == 2
+    snippet = next(i for i in page.items if i.id == "n1").snippets[0]
+    assert snippet.endswith("needle � after") and "\ud800" not in snippet
+
+
+def test_pathological_cluster_input_stays_fast():
+    import time
+
+    text = "a" + "́" * 50_000 + "needle" + "z" * 100
+    s, _ = make([note(f"n{i:03}", "T", text=text, updated=2e12 - i) for i in range(100)])
+    start = time.perf_counter()
+    page = s.search_notes("needle", limit=100)
+    assert time.perf_counter() - start < 2.0  # generous: regression guard, not a benchmark
+    assert page.items and all("needle" in i.snippets[0] for i in page.items)

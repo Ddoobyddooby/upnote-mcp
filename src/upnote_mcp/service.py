@@ -82,7 +82,7 @@ MAX_SNIPPETS = 3
 SNIPPET_BEFORE = 40  # code points of context before a match
 SNIPPET_AFTER = 160  # code points of context after a match
 MAX_SNIPPET_LEN = 600  # per excerpt, ellipses included
-ELLIPSIS = "…"
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 DEFAULT_CHUNK = 10_000
 MAX_CHUNK = 10_000
 MAX_TITLE_LEN = 500
@@ -142,6 +142,11 @@ def _is_regional(ch: str) -> bool:
     return 0x1F1E6 <= ord(ch) <= 0x1F1FF
 
 
+def _is_lead_jamo(ch: str) -> bool:
+    cp = ord(ch)
+    return 0x1100 <= cp <= 0x115F or 0xA960 <= cp <= 0xA97C
+
+
 def _is_boundary(text: str, i: int) -> bool:
     """True when a cut between ``text[i-1]`` and ``text[i]`` stays outside a cluster."""
     if i <= 0 or i >= len(text):
@@ -149,7 +154,7 @@ def _is_boundary(text: str, i: int) -> bool:
     prev, cur = text[i - 1], text[i]
     if _is_extender(cur) or prev == "\u200d" or (prev == "\r" and cur == "\n"):
         return False
-    if 0x1100 <= ord(prev) <= 0x115F and 0x1100 <= ord(cur) <= 0x115F:  # L + L jamo
+    if _is_lead_jamo(prev) and _is_lead_jamo(cur):  # L + L jamo (incl. extended-A)
         return False
     if _is_regional(cur) and _is_regional(prev):
         n = 0
@@ -198,47 +203,76 @@ def find_matches(text: str, query: str) -> tuple[int, list[tuple[int, int]]]:
     return len(spans), spans
 
 
-def _boundary_down(text: str, i: int) -> int:
+def _down(text: str, i: int, limit: int) -> int | None:
+    """Nearest cluster boundary at or before ``i`` within ``limit`` steps, else ``None``."""
     i = max(0, min(i, len(text)))
-    while i > 0 and not _is_boundary(text, i):
+    low = max(0, i - limit)
+    while i >= low:
+        if _is_boundary(text, i):
+            return i
         i -= 1
-    return i
+    return None
 
 
-def _boundary_up(text: str, i: int) -> int:
+def _up(text: str, i: int, limit: int) -> int | None:
+    """Nearest cluster boundary at or after ``i`` within ``limit`` steps, else ``None``."""
     i = max(0, min(i, len(text)))
-    while i < len(text) and not _is_boundary(text, i):
+    high = min(len(text), i + limit)
+    while i <= high:
+        if _is_boundary(text, i):
+            return i
         i += 1
-    return i
+    return None
 
 
-def _render_window(text: str, start: int, end: int) -> str:
-    prefix = ELLIPSIS if start > 0 else ""
-    room = MAX_SNIPPET_LEN - len(prefix)
-    if end - start + (1 if end < len(text) else 0) <= room:
-        return prefix + text[start:end] + (ELLIPSIS if end < len(text) else "")
-    cut = cut_back(text, start, start + room - 1)  # leave one slot for the closing ellipsis
-    return prefix + text[start : cut if cut is not None else start + room - 1] + ELLIPSIS
+def _span_size(start: int, end: int, n: int) -> int:
+    return (1 if start > 0 else 0) + (end - start) + (1 if end < n else 0)
+
+
+def _excerpt(text: str, anchor: tuple[int, int], want: tuple[int, int]) -> str | None:
+    """One excerpt of at most ``MAX_SNIPPET_LEN`` code points that always holds the whole
+    anchor match. ``anchor`` is the first match, ``want`` the raw window. The match gets its
+    budget first; context on either side that does not fit (or whose cluster is too large)
+    is dropped. ``None`` when the match's own clusters exceed the cap (excerpt omitted)."""
+    n = len(text)
+    a = _down(text, anchor[0], MAX_SNIPPET_LEN)
+    b = _up(text, anchor[1], MAX_SNIPPET_LEN)
+    if a is None or b is None or _span_size(a, b, n) > MAX_SNIPPET_LEN:
+        return None
+    start = _down(text, want[0], MAX_SNIPPET_LEN)
+    end = _up(text, want[1], MAX_SNIPPET_LEN)
+    start = a if start is None else start
+    end = b if end is None else end
+    for left in (start, a):  # keep the left context if the match still fits with it
+        if _span_size(left, end, n) > MAX_SNIPPET_LEN:
+            room = left + MAX_SNIPPET_LEN - (1 if left > 0 else 0) - 1  # one slot for "…"
+            cut = _down(text, room, MAX_SNIPPET_LEN) if room >= b else None
+            end2 = cut if cut is not None and cut >= b else b
+        else:
+            end2 = end
+        if _span_size(left, end2, n) <= MAX_SNIPPET_LEN:
+            start, end = left, end2
+            break
+    else:
+        start, end = a, b
+    out = ("…" if start > 0 else "") + text[start:end] + ("…" if end < n else "")
+    return _LONE_SURROGATE.sub("\ufffd", out)
 
 
 def make_snippets(text: str, spans: list[tuple[int, int]]) -> list[str]:
     """Up to ``MAX_SNIPPETS`` excerpts: a window around each match, overlapping or touching
     windows merged, snapped outward to grapheme boundaries (a match is never cut)."""
-    windows: list[list[int]] = []  # [snapped start, raw end]; the end is snapped once at the end
+    groups: list[list[int]] = []  # [anchor start, anchor end, raw window start, raw window end]
     for s, e in spans:
         raw_start = max(0, s - SNIPPET_BEFORE)
-        raw_end = e + SNIPPET_AFTER
-        if windows and raw_start <= windows[-1][1]:  # snapping only moves the start earlier
-            windows[-1][1] = max(windows[-1][1], raw_end)
-            continue
-        start = _boundary_down(text, raw_start)
-        if windows and start <= _boundary_up(text, windows[-1][1]):
-            windows[-1][1] = max(windows[-1][1], raw_end)
-        elif len(windows) == MAX_SNIPPETS:
+        if groups and raw_start <= groups[-1][3]:
+            groups[-1][3] = max(groups[-1][3], e + SNIPPET_AFTER)
+        elif len(groups) == MAX_SNIPPETS:
             break
         else:
-            windows.append([start, raw_end])
-    return [_render_window(text, a, _boundary_up(text, b)) for a, b in windows]
+            groups.append([s, e, raw_start, e + SNIPPET_AFTER])
+    shots = (_excerpt(text, (g[0], g[1]), (g[2], g[3])) for g in groups)
+    return [x for x in shots if x is not None]
 
 
 def make_preview(title: str, text: str) -> str:
@@ -550,8 +584,10 @@ class NoteService:
     def _search_page(
         self, query: str, items: tuple[NoteRecord, ...], total: int, has_more: bool, off: int
     ) -> SearchPage:
-        found = [find_matches(r.text, query) for r in items]
-        shots = [make_snippets(r.text, spans) for r, (_, spans) in zip(items, found, strict=True)]
+        # SQLite LIKE stops at the first NUL: compute matches and excerpts only before it
+        bodies = [r.text.partition("\x00")[0] for r in items]
+        found = [find_matches(b, query) for b in bodies]
+        shots = [make_snippets(b, sp) for b, (_, sp) in zip(bodies, found, strict=True)]
         k, n = MAX_LIST_FIELD_ITEMS, MAX_SNIPPETS
         while True:
             dtos = [
