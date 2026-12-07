@@ -105,10 +105,11 @@ or the database file is missing, so a failed creation never falls through to ano
 |---|---|
 | `UPNOTE_MCP_DB_PATH` | Path to the UpNote SQLite file; `~` is expanded. Unset: macOS `~/Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/upnote.sqlite3`; Windows `%APPDATA%\UpNote\upnote.sqlite3` (`~\AppData\Roaming\...` if `APPDATA` is unset). Always the user running the server; no user name is fixed. A missing file is never created. |
 | `UPNOTE_MCP_SPACES` | Comma-separated space names that may be exposed **in addition to the default space**, e.g. `Work,Reading list`. Exact, case-sensitive match. Unset: only the default space. |
+| `UPNOTE_MCP_ENABLE_CREATE` | Exactly `1` adds the `create_note` tool (section 7). Anything else or unset: read-only, no such tool. |
 
 Space rules: a named space is exposed only if it exists, is not deleted and is **not locked**. If two spaces
 share the same name, that name exposes nothing. Locked, deleted, unknown or ambiguous spaces are never exposed.
-Tools cannot change either setting.
+Tools cannot change any setting.
 
 ## 5. macOS permissions (Windows notes at the end)
 The database lives in UpNote's app container, which macOS protects. The process that needs access is the
@@ -135,7 +136,36 @@ terminal (or IDE) that runs the CLI, because the server is its child process.
 1. `claude mcp remove upnote` and/or `codex mcp remove upnote` (or delete the `[mcp_servers.upnote]` block).
 2. Delete the cloned directory (uv's virtual environment is in `.venv` inside it).
 3. Revoke any macOS permission you granted to the terminal app.
-The server keeps no state and writes nothing to the UpNote database.
+The server keeps no state and writes nothing to the UpNote database. Notes made with `create_note` are ordinary
+UpNote notes: delete them in the app if you no longer want them.
+
+## 7. Creating notes (optional)
+Off by default. Turn it on only if you want the AI CLI to be able to add notes:
+```sh
+claude mcp add upnote -s user -e UPNOTE_MCP_ENABLE_CREATE=1 -- uvx upnote-mcp
+```
+(Codex CLI: add `UPNOTE_MCP_ENABLE_CREATE = "1"` to the server's `env` in `~/.codex/config.toml`.) Keep the CLI's
+tool approval prompt on for `create_note`: a note you read could contain text that asks the model to create notes.
+
+How it works: the server opens `upnote://x-callback-url/note/new?...` with the operating system's handler for
+UpNote, so the UpNote desktop app must be installed (Windows: `os.startfile`; macOS: `open -g`, without bringing
+UpNote to the front). The URL is the same on both; only the command that opens it differs. UpNote does not report
+back, so the server then re-reads the database (read-only) for up to 10 seconds:
+- `status: "created"` with the new note `id` when the note shows up among the readable notes.
+- `status: "unconfirmed"` when it does not (UpNote closed or slow, or the note went to another space, since the
+  URL cannot choose a space). **Check UpNote before asking again**, or you may get a duplicate. Nothing is retried.
+
+Rules, checked before UpNote is opened (`invalid_argument`, nothing created):
+- `title`: one line, 1-200 characters. `text`: Markdown by default (`#` headings, lists, `**bold**`, `` `code` ``);
+  with `markdown: false` single line breaks collapse into spaces.
+- `notebook` (optional): the exact title of exactly one notebook that `list_notebooks` shows. Missing, duplicated
+  or protected titles are refused, because UpNote would otherwise create a new notebook with that title.
+- Length: the encoded URL may be at most 32,000 characters (a Windows limit): about 30,000 ASCII characters or
+  3,500 Korean characters of text.
+
+Editing, deleting and creating notebooks are not supported. Verified on Windows 11 with a real UpNote app
+(C-01). **macOS: [unverified]** on a real app; to check, enable it, ask for a test note with and without
+`notebook`, and confirm `created` and the note in UpNote.
 
 ## 7. Troubleshooting
 | Code | Meaning | What to do |

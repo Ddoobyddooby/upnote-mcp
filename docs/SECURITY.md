@@ -26,13 +26,15 @@ A protected note id and a missing id give the same `not_found` response.
 
 ## Read-only
 The database is opened with `mode=ro` and `PRAGMA query_only=ON`, with fixed parameterized queries.
-No tool writes, and no tool accepts a path or SQL. SQLite may manage its own `-wal`/`-shm` files while reading; the
+No tool writes to the database, and no tool accepts a path or SQL. The optional `create_note` tool
+(`UPNOTE_MCP_ENABLE_CREATE=1`, off by default) only opens UpNote's `upnote://` URL so that the app creates a note;
+it never edits or deletes, never creates notebooks, and puts no URL or note text in errors or logs. SQLite may manage its own `-wal`/`-shm` files while reading; the
 server never creates, copies or deletes them and never uses `immutable=1`. UpNote's data is not modified by this server.
 
 ## Prompt injection
 Note text is untrusted. The server tells the model so, but cannot prevent a model from following instructions
-hidden in a note. Keep tool approvals on for other tools (shell, file edits) when notes come from untrusted sources
-(for example web clippings).
+hidden in a note. Keep tool approvals on for other tools (shell, file edits, and `create_note` if enabled) when notes come
+from untrusted sources (for example web clippings).
 
 ## Logs
 stdout carries only the MCP protocol. The server writes no note content, ids or paths to stderr, and error

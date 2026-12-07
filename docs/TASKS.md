@@ -138,6 +138,9 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - POC(2026-12-07, Windows): 완료. 결과는 PLAN 3절 10. 생성된 합성 메모 8개·노트북 2개(`[upnote-mcp POC]` 표식)는 사용자가 앱에서 삭제.
   - 완료 기준: 검증 5종(로컬 Windows) + CI 7개 통과, AC-10 합성 테스트, Windows 실제 앱 생성·노트북·markdown 확인, codex-main 리뷰 통과, INSTALL·README·CHANGELOG 갱신.
   - 배포(0.3.0 태그·PyPI)는 리뷰 통과 후 사용자 승인으로 진행.
+  - 진행(2026-12-07): 구현 821a9ef(claude-main, 위임 지시 전), 사용자 지시로 이후 소스는 claude-1 위임 → ec29ca2(독립 대조 검토: lone surrogate가 internal → invalid_argument 수정, stdio e2e `tests/integration/test_create_e2e.py`, wheel에 create.py 포함 확인). 로컬 검증 5종 통과(pytest 915 passed / 14 skipped). 문서: README·INSTALL 7절·SECURITY·CHANGELOG.
+  - Windows 실제 앱(AC-10, stdio 서버·생성 활성·실DB 읽기 전용, `[upnote-mcp C-01]` 표식 합성 메모): markdown 생성 created+id, 테스트 노트북 지정 시 그 노트북에 생성, 없는 노트북·한글 4,000자·개행 제목은 앱 실행 없이 invalid_argument(노트북 자동 생성·메모 생성 없음 재조회 확인). 사용자 삭제 대상: 메모 2개·노트북 1개(`[upnote-mcp C-01]`).
+  - 남은 것: CI, codex-main 독립 리뷰, macOS 실제 앱 확인(사용자 진행 예정), 0.3.0 버전·배포 승인.
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 스페이스 지정.
