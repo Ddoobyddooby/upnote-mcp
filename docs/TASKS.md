@@ -133,7 +133,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 배포(2026-12-07): PR #4(688cfbb) → main CI 성공 → 태그 v0.2.1 → release.yml 성공 → PyPI 0.2.1. `uvx --no-cache upnote-mcp==0.2.1` stdio로 실DB connected·schemaOk 확인, GitHub Release(pre-release) 생성, MCP 등록을 `uvx upnote-mcp@latest`로 전환.
 
 ## 4.6 v0.3.0 메모 생성 (사용자 승인 2026-12-07)
-- [ ] **C-01** claude-main 계약·구현, codex-main 독립 리뷰 — `create_note`(SPEC F-10, AC-10, PLAN 3절 10). 브랜치 feat/C-01-create-note.
+- [x] **C-01** claude-main 계약·구현, codex-main 독립 리뷰 — `create_note`(SPEC F-10, AC-10, PLAN 3절 10). 브랜치 feat/C-01-create-note.
   - 결정(사용자 2026-12-07): 생성만(수정·삭제·열기·노트북 생성 제외), 버전 0.3.0, POC에서 실제 테스트 메모 생성 허용, 기본 비활성 + 설정으로 활성화.
   - POC(2026-12-07, Windows): 완료. 결과는 PLAN 3절 10. 생성된 합성 메모 8개·노트북 2개(`[upnote-mcp POC]` 표식)는 사용자가 앱에서 삭제.
   - 완료 기준: 검증 5종(로컬 Windows) + CI 7개 통과, AC-10 합성 테스트, Windows 실제 앱 생성·markdown 확인, codex-main 리뷰 통과, INSTALL·README·CHANGELOG 갱신.
@@ -145,7 +145,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 재리뷰 2(12b5955) 반영 보류 유지, 한도 도달: 미지원 인자 해제, 본문 비교값 충돌(공백 삭제로 `A B`=`AB`, 링크 URL 미비교) 잔존. 사용자 결정(2026-12-07): 공백 보존 수정 + 링크 위험 수용, 예외로 codex-main 확인 1회. 수정 claude-1 f5e03b7(공백 런 → 한 칸, 재현 테스트). claude-main 재검증 5종 통과(pytest 945 passed / 14 skipped), Windows 실제 앱 본문 7종 모두 created, 미지원 인자 invalid_argument. 사용자 삭제 대상: `[upnote-mcp C-01]` 메모 7개.
   - codex-main 예외 확인(372a6ec) 통과, **반영 보류 해제**(.codex-out/C-01-review.md "예외 확인"). 참고: 칸 사이 공백 없는 Markdown 표(`|a|b|`)는 합성 기준 unconfirmed(안전 쪽, 실제 앱 미확인). QA 기록 W-01·C-01 커밋(de1710c).
   - macOS 실제 앱(2026-12-07, 사용자 수행, 소스 등록 + `UPNOTE_MCP_ENABLE_CREATE=1`): 생성 created+id, markdown·표 서식, `open -g` 창 전환 없음, 노트북 요청 invalid_argument(생성 없음), 앱 종료 상태에서 앱이 열리며 생성 — 모두 기대대로. 테스트 메모는 사용자가 삭제. INSTALL 7절·SPEC AC-10·PLAN 반영. PR #5 CI 7개 성공(79560d7).
-  - 남은 것(2026-12-07 기준, 다음 세션): ① ~~사용자 macOS 실제 앱 테스트(브랜치 feat/C-01-create-note, 소스 등록 + `UPNOTE_MCP_ENABLE_CREATE=1`; 생성·markdown·표·`open -g` 창 전환 여부·노트북 요청 거부·앱 종료 상태) → 결과를 INSTALL 7절·TASKS에 반영~~ 완료 ② ~~PR #5 CI 확인~~ 완료 사용자 승인(2026-12-07)으로 PR #5 병합(24a7cae). ③ 0.3.0 버전 PR(pyproject·`__version__`·uv.lock·bootstrap 테스트·CHANGELOG·README 상태) 진행 ④ 사용자 승인 후 병합·태그 v0.3.0·release.yml·PyPI·GitHub Release·MCP 재등록.
+  - 남은 것(2026-12-07 기준, 다음 세션): ① ~~사용자 macOS 실제 앱 테스트(브랜치 feat/C-01-create-note, 소스 등록 + `UPNOTE_MCP_ENABLE_CREATE=1`; 생성·markdown·표·`open -g` 창 전환 여부·노트북 요청 거부·앱 종료 상태) → 결과를 INSTALL 7절·TASKS에 반영~~ 완료 ② ~~PR #5 CI 확인~~ 완료 사용자 승인(2026-12-07)으로 PR #5 병합(24a7cae). ③ 0.3.0 버전 PR #6 병합(c10852d, main CI 7개 성공 — macOS 3.14 러너 미기동 취소 1회 재실행) ④ 태그 v0.3.0 → release.yml(사용자 pypi 승인) 성공, PyPI 0.3.0(wheel·sdist), GitHub Release(pre-release). uvx 0.3.0(캐시 없음, 합성 DB) 기본 6개 Tool·활성 시 create_note 추가·미지원 인자 invalid_argument 확인. 남은 것: 사용자 MCP 재등록(`uvx upnote-mcp@0.3.0`).
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 노트북·스페이스 지정(앱 대상 스페이스 POC 선행, C-01 리뷰 지적 1).
