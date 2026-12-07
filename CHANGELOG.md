@@ -5,6 +5,13 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `search_notes` results now include `matchCount` (matches in the note text, at most 999) and `snippets` (up to
+  3 excerpts around text matches, `…` marks a cut end; empty when only the title or summary matched), so
+  journal-style notes that hold many dates can be searched by date text. `list_notes` and `get_note` are unchanged.
+- Tool descriptions explain that `createdAt`/`updatedAt` are the note's own times and tell the model to search
+  the text for a date in several notations and read the snippets before concluding nothing exists.
+
 ## [0.3.0] - 2026-12-07 (alpha, macOS and Windows)
 
 ### Added
