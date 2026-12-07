@@ -1141,3 +1141,37 @@ def test_at_most_three_successful_snippets_even_when_early_matches_are_skipped()
     item = _hit(text, "KEY")
     assert item.matchCount == 8 and len(item.snippets) == 3
     assert all("KEY" in x for x in item.snippets)
+
+
+# ------------------------------------------------ I-02 re-review 2 (codex-main)
+
+
+@pytest.mark.parametrize("marks", [8, 9, 40, 400])
+def test_many_matches_in_one_oversized_cluster_do_not_end_the_search(marks):
+    text = "a" + "̀" * 650 + "́" * marks + " gap é"
+    item = _hit(text, "́")
+    assert item.matchCount == marks + 1
+    assert item.snippets == ["…e\u0301"]  # left context is the oversized cluster: dropped
+    assert "̀" not in item.snippets[0]
+
+
+def test_normal_match_after_several_oversized_clusters_is_still_found():
+    big = "a" + "́" * 700
+    text = (big + " ") * 6 + "tail KEY ok"
+    item = _hit(text, "KEY")
+    assert item.matchCount == 1 and item.snippets and "KEY ok" in item.snippets[0]
+    text = (big + "̂") * 3 + "é end"
+    item = _hit(text, "́")  # matches live inside three different huge clusters
+    assert item.matchCount == 999  # capped; all counted matches sit in huge clusters
+    assert item.snippets == []
+
+
+def test_dead_zone_work_is_bounded_for_many_matches_in_huge_clusters():
+    import time
+
+    text = "a" + "́" * 50_000 + " z é"
+    s, _ = make([note(f"n{i:03}", "T", text=text, updated=2e12 - i) for i in range(100)])
+    start = time.perf_counter()
+    page = s.search_notes("́", limit=100)
+    assert time.perf_counter() - start < 2.0
+    assert all(i.matchCount == 999 for i in page.items)

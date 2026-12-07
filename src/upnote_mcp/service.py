@@ -81,7 +81,7 @@ MAX_MATCH_COUNT = 999
 MAX_SNIPPETS = 3
 SNIPPET_BEFORE = 40  # code points of context before a match
 SNIPPET_AFTER = 160  # code points of context after a match
-MAX_SKIPPED_MATCHES = 8  # matches inside oversized clusters we still try before giving up
+MAX_SKIPPED_MATCHES = 8  # distinct unexcerptable regions tried before giving up
 MAX_SNIPPET_LEN = 600  # per excerpt, ellipses included
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 DEFAULT_CHUNK = 10_000
@@ -253,6 +253,17 @@ def _window(text: str, s: int, e: int) -> tuple[int, int] | None:
     return a, b
 
 
+def _dead_zone(text: str, s: int, e: int) -> int:
+    """After ``_window`` failed for ``[s, e)``: matches starting before the returned offset
+    sit in the same unbroken region and would fail too, so they can be skipped unseen."""
+    if _down(text, s, MAX_SNIPPET_LEN) is None:  # oversized cluster around the match start
+        end = _up(text, s, MAX_SNIPPET_LEN)
+        return end if end is not None else s + MAX_SNIPPET_LEN + 1
+    if _up(text, e, MAX_SNIPPET_LEN) is None:  # no boundary for 600 code points after it
+        return e + MAX_SNIPPET_LEN + 1
+    return s + 1  # the match itself is too long: only this one is known to fail
+
+
 def _fit_end(text: str, start: int, anchor_end: int, end: int) -> int:
     """``end`` itself if the excerpt fits, else the last boundary that fits (>= anchor_end)."""
     n = len(text)
@@ -278,13 +289,17 @@ def make_snippets(text: str, spans: list[tuple[int, int]]) -> list[str]:
     """
     n = len(text)
     windows: list[tuple[int, int]] = []
-    skipped = 0
+    skipped = 0  # distinct unexcerptable regions seen so far
+    blocked_until = 0  # matches starting before this offset lie in a known dead region
     for s, e in spans:
+        if s < blocked_until:
+            continue
         if len(windows) == MAX_SNIPPETS and s - SNIPPET_BEFORE - MAX_SNIPPET_LEN > windows[-1][1]:
             break  # cannot reach back into the last window any more
         win = _window(text, s, e)
         if win is None:
             skipped += 1
+            blocked_until = _dead_zone(text, s, e)
             if skipped > MAX_SKIPPED_MATCHES:
                 break  # pathological text: stop paying for hopeless matches
             continue
