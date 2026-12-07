@@ -5,6 +5,8 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07 (alpha, macOS and Windows)
+
 ### Added
 - `create_note` (off by default; `UPNOTE_MCP_ENABLE_CREATE=1` to enable): asks the UpNote desktop app to create a
   note through its official URL scheme (Windows `os.startfile`, macOS `open -g`). Title (one line), Markdown text
@@ -89,5 +91,7 @@ First release. Unofficial; not affiliated with UpNote.
 Everything a tool returns, including note text as written, is sent by your AI CLI to its model provider.
 See [SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md).
 
+[0.3.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.3.0
+[0.2.1]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.1.0
