@@ -34,11 +34,13 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import time
 import unicodedata
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, tzinfo
+from itertools import islice
 from typing import Literal
 
 from upnote_mcp.create import MAX_URL_LEN, OpenError, body_key, note_url, open_url, stored_body_key
@@ -49,6 +51,8 @@ from upnote_mcp.models import (
     NoteDetail,
     NoteItem,
     NotePage,
+    SearchItem,
+    SearchPage,
     SourceStatusOut,
     TagItem,
     TagList,
@@ -73,6 +77,12 @@ MAX_OFFSET = 1_000_000
 MAX_QUERY_LEN = 200
 MAX_ID_LEN = 128
 PREVIEW_LEN = 300
+MAX_MATCH_COUNT = 999
+MAX_SNIPPETS = 3
+SNIPPET_BEFORE = 40  # code points of context before a match
+SNIPPET_AFTER = 160  # code points of context after a match
+MAX_SNIPPET_LEN = 600  # per excerpt, ellipses included
+ELLIPSIS = "…"
 DEFAULT_CHUNK = 10_000
 MAX_CHUNK = 10_000
 MAX_TITLE_LEN = 500
@@ -171,6 +181,64 @@ def _clip(text: str, n: int) -> str:
         return text
     end = cut_back(text, 0, n)
     return text[: end if end is not None else n]
+
+
+# ------------------------------------------------------------------- search excerpts
+
+
+def find_matches(text: str, query: str) -> tuple[int, list[tuple[int, int]]]:
+    """Non-overlapping literal matches from the left, ASCII-case-insensitive (like LIKE).
+
+    ``re.ASCII | re.IGNORECASE`` folds only A-Z/a-z, so non-ASCII letters stay
+    case-sensitive and positions are code-point offsets into ``text``.
+    Returns ``(count capped at MAX_MATCH_COUNT, spans of the counted matches)``.
+    """
+    pattern = re.compile(re.escape(query), re.ASCII | re.IGNORECASE)
+    spans = [m.span() for m in islice(pattern.finditer(text), MAX_MATCH_COUNT)]
+    return len(spans), spans
+
+
+def _boundary_down(text: str, i: int) -> int:
+    i = max(0, min(i, len(text)))
+    while i > 0 and not _is_boundary(text, i):
+        i -= 1
+    return i
+
+
+def _boundary_up(text: str, i: int) -> int:
+    i = max(0, min(i, len(text)))
+    while i < len(text) and not _is_boundary(text, i):
+        i += 1
+    return i
+
+
+def _render_window(text: str, start: int, end: int) -> str:
+    prefix = ELLIPSIS if start > 0 else ""
+    room = MAX_SNIPPET_LEN - len(prefix)
+    if end - start + (1 if end < len(text) else 0) <= room:
+        return prefix + text[start:end] + (ELLIPSIS if end < len(text) else "")
+    cut = cut_back(text, start, start + room - 1)  # leave one slot for the closing ellipsis
+    return prefix + text[start : cut if cut is not None else start + room - 1] + ELLIPSIS
+
+
+def make_snippets(text: str, spans: list[tuple[int, int]]) -> list[str]:
+    """Up to ``MAX_SNIPPETS`` excerpts: a window around each match, overlapping or touching
+    windows merged, snapped outward to grapheme boundaries (a match is never cut)."""
+    windows: list[list[int]] = []  # [snapped start, raw end]; the end is snapped once at the end
+    for s, e in spans:
+        raw_start = max(0, s - SNIPPET_BEFORE)
+        raw_end = e + SNIPPET_AFTER
+        if windows and raw_start <= windows[-1][1]:  # snapping only moves the start earlier
+            windows[-1][1] = max(windows[-1][1], raw_end)
+            continue
+        start = _boundary_down(text, raw_start)
+        if windows and start <= _boundary_up(text, windows[-1][1]):
+            windows[-1][1] = max(windows[-1][1], raw_end)
+        elif len(windows) == MAX_SNIPPETS:
+            break
+        else:
+            windows.append([start, raw_end])
+    return [_render_window(text, a, _boundary_up(text, b)) for a, b in windows]
 
 
 def make_preview(title: str, text: str) -> str:
@@ -359,7 +427,7 @@ class NoteService:
         created_to: str | None = None,
         updated_from: str | None = None,
         updated_to: str | None = None,
-    ) -> NotePage:
+    ) -> SearchPage:
         q = _query(query)
         nb = _opt_id("notebook_id", notebook_id)
         lim = _int("limit", limit, 1, MAX_LIMIT)
@@ -367,7 +435,7 @@ class NoteService:
         flt = _note_filter(self._tz, created_from, created_to, updated_from, updated_to)
         with self._snap() as snap:
             page = snap.search_notes(q, notebook_id=nb, limit=lim, offset=off, **_filter_kw(flt))
-        return self._note_page(page.items, page.total, page.has_more, off)
+        return self._search_page(q, page.items, page.total, page.has_more, off)
 
     def list_notes(
         self,
@@ -478,6 +546,35 @@ class NoteService:
             k //= 2  # first item alone is too big: shrink its tag/notebook lists
         more = has_more or trimmed
         return _page(kept, total, more, off + len(kept) if more else None)
+
+    def _search_page(
+        self, query: str, items: tuple[NoteRecord, ...], total: int, has_more: bool, off: int
+    ) -> SearchPage:
+        found = [find_matches(r.text, query) for r in items]
+        shots = [make_snippets(r.text, spans) for r, (_, spans) in zip(items, found, strict=True)]
+        k, n = MAX_LIST_FIELD_ITEMS, MAX_SNIPPETS
+        while True:
+            dtos = [
+                self._search_item(r, count, snips[:n], k)
+                for r, (count, _), snips in zip(items, found, shots, strict=True)
+            ]
+            kept, trimmed = _fit_items(
+                dtos, lambda xs: _size(_search_page_dto(xs, total, True, off + len(xs)))
+            )
+            if kept or not dtos:
+                break
+            if k > 0:
+                k //= 2  # first item alone is too big: shrink its tag/notebook lists
+            elif n > 0:
+                n -= 1  # then drop excerpts
+            else:
+                raise ServiceError("response_too_large", "The response is too large to return.")
+        more = has_more or trimmed
+        return _search_page_dto(kept, total, more, off + len(kept) if more else None)
+
+    def _search_item(self, r: NoteRecord, count: int, snippets: list[str], k: int) -> SearchItem:
+        base = self._item(r, k)
+        return SearchItem(**base.model_dump(), matchCount=count, snippets=snippets)
 
     def _item(self, r: NoteRecord, k: int = MAX_LIST_FIELD_ITEMS) -> NoteItem:
         return NoteItem(
@@ -676,6 +773,14 @@ def _size(dto: object) -> int:
 
 def _page(items: list[NoteItem], total: int, more: bool, next_offset: int | None) -> NotePage:
     return NotePage(
+        items=items, total=total, hasMore=more, nextOffset=next_offset if more else None
+    )
+
+
+def _search_page_dto(
+    items: list[SearchItem], total: int, more: bool, next_offset: int | None
+) -> SearchPage:
+    return SearchPage(
         items=items, total=total, hasMore=more, nextOffset=next_offset if more else None
     )
 
