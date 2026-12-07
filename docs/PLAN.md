@@ -77,9 +77,28 @@ CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README
 
 ## 6. 배포·복구
 - GitHub main은 검증된 커밋만, 로컬 uv 기반 실행 우선. 설치 명령과 패키지 entrypoint는 실제 빌드 확인 후 README에 문서화한다.
-- GitHub Actions에서 lint/test/build 검증 제안. PyPI 패키지명, MCP Registry 및 Claude Code Plugin 등록은 미확인·후속 승인. 아직 출시/배포/패키지 설치 성공을 주장하지 않는다.
-- 되돌리기는 MCP 등록 해제 및 이전 검증 버전 사용. UpNote DB 복구/수정 작업을 MCP가 수행하지 않는다. 보안 결함 발견 시 배포 중단 및 비활성화 안내. 공개 라이선스(MIT 권장)와 제3자 고지는 사용자 확인 후 반영.
+- D-01/D-02 기록 기준 GitHub Releases 및 PyPI upnote-mcp 0.2.0(pre-release GitHub 표기), Trusted Publishing(OIDC) 구성, 합성 DB uvx stdio 검증 완료. 실제 v0.2.0 배포 패키지 CLI 호출은 D-03에서 검증한다. 현행 release.yml의 main 조상/CI 성공/태그·버전 일치/배포물 allow-list 및 pypi 환경 승인 게이트를 유지한다.
+- 되돌리기는 MCP 등록 해제 및 이전 검증 버전 사용. UpNote DB 복구/수정 작업을 MCP가 수행하지 않는다. 보안 결함 발견 시 배포 중단 및 비활성화 안내. MIT 라이선스는 P-01 확정이며 제3자 고지를 보존한다.
 - 후속 배포는 macOS 로컬 stdio 기준으로 Windows/Linux, GUI 의존성, headless, Docker/CPU 호환성, NAS 배치 및 Streamable HTTP를 각각 검증한다. NAS에서 UpNote 원본 DB를 직접 사용할 수 있다고 가정하지 않는다. 원격 전송은 인증·접근 제어·암호화·비밀 관리와 정책 검증 후 별도 승인한다. 두 배치 후보 및 검증 기준은 KNOWLEDGE_INTEGRATION.md 7절 참조.
+
+### 6.1 공개 배포 Phase 4~5 설계 (2026-12-07)
+- Phase 1~3은 기존 D-01/D-02 기록 보존. D-03에서 배포된 v0.2.0을 깨끗한 캐시/임시 CLI 설정으로 설치·등록하고 합성 DB 및 사용자 승인 로컬 대조, 날짜 필터, 보안 실패 경로를 검증한다. 미확인 TCC/실제 대화형 Codex 승인 경로도 결과에 기록한다.
+- Phase 4(D-04): Registry는 패키지 자체가 아니라 발견·설치 메타데이터를 게시한다. 현재 공식 quickstart 및 package-types 문서 기준 server.json의 schema/name/version/packages(registryType=pypi, identifier=upnote-mcp, package version, stdio), 저장소 링크와 안전한 선택 설정을 검증한다. GitHub 소유 namespace(후보 io.github.ddoobyddooby/upnote-mcp)는 실제 인증·이름 규칙 및 충돌 검사 후 확정한다. PyPI 소유권 증명에는 공개된 패키지 설명에 일치하는 mcp-name 마커가 필요하다. 현재 README에는 마커가 관찰되지 않았으므로 기존 0.2.0 재게시로 해결한다고 가정하지 말고 공개 설명 확인 후 필요한 경우 새 patch 릴리스를 별도 승인받는다.
+- D-04 후보 파일: server.json, README.md, 필요한 경우 버전/CHANGELOG 및 Registry 검증 테스트. 공식 mcp-publisher로 인증/검증/게시, 공개 Registry API/검색에서 이름·버전·패키지 일치 확인. GitHub 사용자 인증으로 시작하고 자동화는 공식 지원 OIDC 및 최소 권한 검토 후 별도 변경. 토큰·로컬 DB 경로·사용자 설정 값 기록 금지. Registry 장애·중복/권한 실패 처리 및 재시도/정정 절차 문서화.
+- Phase 5(D-05~D-06): 동일 PyPI MCP 패키지를 실행하는 얇은 Plugin 계층. 후보 경로 plugins/upnote-mcp/.claude-plugin/plugin.json, plugins/upnote-mcp/.mcp.json, plugins/upnote-mcp/README.md, 저장소 루트 .claude-plugin/marketplace.json. 명시적으로 검증된 버전을 uvx 인자로 고정하는 것을 권장한다. 플러그인 버전·패키지 버전·Registry/Release 간 매핑을 확인하고 업데이트 시 동기화한다. 전용 Skill/Agent/Hook, 자동 권한 허용, 추가 서버 및 원본 데이터 포함 금지. PyPI wheel/sdist allow-list는 유지하고 Plugin 파일은 별도 Git 배포 계층으로 관리한다.
+- 로컬 plugin-dir 테스트 후 자체 GitHub Marketplace의 manifest/source 경로·고유 이름(공식 명칭 사칭 금지) 및 검증된 ref/버전 정책을 확정한다. 임시 설정/깨끗한 설치 환경에서 marketplace add → 검색 → install → MCP 호출 → update/disable/uninstall → 재설치/이전 버전 복구를 확인한다. 기존 수동 MCP 등록과 중복 실행, uvx/PATH 미설치, DB 없음, TCC, 설정의 허용 스페이스 보존, 잘못된 버전, 네트워크 실패도 검증한다.
+- D-07: 공식 Anthropic Marketplace의 외부 플러그인 제출 폼 및 품질·보안 자격 확인. Community Marketplace는 별도 채널이며 공식 Marketplace와 구분하고 대안으로 검토한다. 공식 제출 전 D-08 사전 QA 및 사용자 승인 필수. 제출 자료는 공개 문서/검증된 소스/버전/개인정보·보안 고지로 제한한다. 승인/게시 확인 전 공식 수록으로 홍보하지 않는다. D-08은 사전 게이트와 제출 후 최종 채널 검증을 분리한다.
+- 모든 단계: claude-main이 계약·담당 파일·승인·실행 조정, codex-main은 D-03 테스트 전략 및 D-04~D-07 구현/배포 준비 독립 리뷰, D-08 통합 품질 게이트. 기존 5종 검증 및 CI, 합성 DB e2e, 메타데이터 스키마·버전 일치·배포물 누출 검사, 실제 설치 검증. 신규 공개 게시/태그/제출은 개별 승인. 보호 데이터 유출·읽기 전용 위반·실행 실패·버전 불일치는 반영 보류.
+- 범위 경계: KI-B05의 OS/headless/Docker/NAS/remote 확장과 별도이며 KI backlog 및 기존 AC를 변경하지 않는다. Registry/Plugin 관련 코드와 설정의 실제 구현은 태스크 착수 후 수행한다.
+
+#### 공식 참고 문서 (2026-12-07 확인, 착수 시 재확인)
+- [MCP Registry quickstart](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/quickstart.mdx)
+- [MCP Registry package types / PyPI ownership](https://github.com/modelcontextprotocol/registry/blob/main/docs/modelcontextprotocol-io/package-types.mdx)
+- [Claude Code plugin reference](https://code.claude.com/docs/en/plugins-reference)
+- [Create plugins](https://code.claude.com/docs/en/plugins)
+- [Create and distribute a plugin marketplace](https://code.claude.com/docs/en/plugin-marketplaces)
+- [Official Anthropic plugin directory / external submission](https://github.com/anthropics/claude-plugins-official#contributing)
+- [Claude Code discover plugins / community marketplace](https://code.claude.com/docs/en/discover-plugins)
 
 ## 7. 작업 순서 및 오픈 이슈
 | 순서 | 산출물 | 위험·검증 |
@@ -95,7 +114,7 @@ CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README
 | 기본 소스/스택 | SQLite/Python/MCP SDK v2 MCPServer/uv 확정(P-01, T-01) | 사용자 |
 | 라이선스 | MIT 확정(P-01), T-01에서 LICENSE 추가 | 사용자 |
 | 지원 Python/SDK 버전 | Python >=3.12, mcp>=2.3,<3 (T-01 확정) | claude-main |
-| 패키지명·배포 채널 | 후속 결정 | 사용자 |
+| 패키지명·배포 채널 | upnote-mcp(PyPI); Phase 4~5 목표 승인(2026-12-07), namespace/버전/Plugin 이름 및 외부 게시 승인 별도 | 사용자/claude-main |
 | 본문 형식 | v0.1 plain text + contentFormat, Markdown은 KI-B02 1순위(P-01 A안) | 사용자 |
 | 잠금 및 작업 공간 경계 | T-02에서 UI/DB 검증 후 확정 | claude-main/codex-main, 사용자 범위 결정 |
 | JSON 요소·관계 우선순위 | T-02에서 데이터 대조 | claude-main |
