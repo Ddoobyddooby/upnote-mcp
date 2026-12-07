@@ -6,8 +6,7 @@ Versions used: Claude Code 2.1.337, Codex CLI 0.174.0, uv from Homebrew.
 
 ## 1. Requirements
 - macOS or Windows and the UpNote desktop app (it creates the local database). Linux: unsupported, unverified.
-  Windows is verified with a real UpNote database read-only on Windows 11 (W-01); the release on PyPI is
-  still macOS-only until the next version.
+  Windows is supported from 0.2.1 and was verified with a real UpNote database read-only on Windows 11 (W-01).
 - Python 3.12+ (uv installs one if needed) and `uv`.
 
 ## 2. Install
