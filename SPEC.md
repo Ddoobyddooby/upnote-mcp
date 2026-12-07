@@ -22,7 +22,7 @@ UpNote는 기록의 원천, upnote-mcp는 범용 데이터 접근 인터페이�
 ### 제외
 - 원본 DB 수정, 메모 생성·수정·삭제, 앱 열기 등 부작용 있는 Tool.
 - Markdown/UPN/UPNX 파서, 첨부 파일 다운로드, 외부 서버·HTTP 서비스, 벡터 DB·임베딩·자동 분류, GUI.
-- Windows 지원, PyPI/MCP Registry/Claude Code Plugin Marketplace 등록은 후속 별도 결정.
+- Windows 지원은 후속 별도 결정. 공개 배포는 Core 기능 범위와 분리한다. GitHub/PyPI는 D-01/D-02 완료 기록을 따르며, MCP Registry 및 Claude Code Plugin Marketplace 확장은 아래 별도 승인 범위를 따른다.
 - v0.2 후보: 공식 URL Scheme으로 열기·생성(명시적 승인 및 결과 확인 필요). 수정·삭제는 공식 지원과 안전성 확인 전 보류. 원본 DB 직접 쓰기는 금지한다.
 
 ### 장기 책임과 경계
@@ -30,6 +30,13 @@ UpNote는 기록의 원천, upnote-mcp는 범용 데이터 접근 인터페이�
 - 별도 프로젝트: Knowledge Sync의 상태·체크포인트·스케줄링·재시도 관리, Baalda 연동, LLM Wiki 생성/요약/분류, RAG·임베딩·벡터 DB·Knowledge Graph, 대시보드·게시·NAS 운영·Agent 자동화. 자동 양방향 동기화는 제외한다.
 - Markdown 백업 파서와 Markdown Export는 다른 기능이다. 후자는 UpNote 원본에서 의미를 보존해 내보내는 후속 기능이며 v0.1의 제외 범위를 바꾸지 않는다.
 - 장기 CRUD는 제품 방향이지 구현 가능성의 확인이 아니다. 공식 지원 및 보안·복구·충돌 검증 전 변경 기능을 활성화하지 않는다.
+
+### 공개 배포 확장 (2026-12-07 승인, Core 기능 범위와 분리)
+- 목표: Phase 4 Official MCP Registry에서 발견 가능한 macOS 로컬 stdio 서버, Phase 5 Claude Code에서 설치 가능한 Plugin 및 자체 Marketplace를 제공하고 Anthropic 공식 Marketplace 등록을 추진한다.
+- 기존 Python 패키지와 동일한 읽기 전용 서버를 사용하며, 새 Tool/Skill/Agent/Hook, 원격 MCP, 권한 자동 승인 또는 추가 OS 지원은 이번 범위에 포함하지 않는다.
+- 배포 승인과 외부 심사는 구분한다. 공식 Marketplace 수록은 외부 결정이며, 제출/심사 중/승인/거절/자격 미충족 상태를 구분한다. 자체 Marketplace 설치 성공을 공식 수록으로 표시하지 않는다. 공식 등록 불가 시 사용자와 대안 및 잔여 목표를 결정한다.
+- 배포 수용 기준(기존 AC와 분리): DA-01 실제 PyPI 설치·양 CLI 호출 검증; DA-02 Registry 메타데이터와 실제 배포물 일치 및 공개 조회; DA-03 Plugin 설치·업데이트·제거 및 기존 MCP 등록 충돌 처리; DA-04 자체 Marketplace 검색·설치 및 공식 제출 상태의 근거; DA-05 전체 채널 버전 일관성, 보호 데이터 비노출, 실패·복구 경로 검증. 상세는 PLAN 6절, TASKS 4.4절.
+- 문서에 unofficial, macOS, 로컬 데이터의 외부 모델 전달 가능성과 TCC/권한 제한을 명시한다. 실제 외부 게시·제출·새 버전 릴리스는 QA 게이트와 사용자 별도 승인 전 금지한다.
 
 ## 3. 핵심 사용자 흐름
 1. 사용자가 로컬 UpNote와 MCP Server를 준비하고 CLI에 등록한다.
@@ -109,8 +116,9 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 | 결정 | 비기본 스페이스는 설정 허용 목록에 있고 잠금 해제된 경우만 노출, 기본 스페이스는 허용 | T-02 사용자 승인(2026-12-05) | 사용자 |
 | 결정 | v0.1 위험 수용: 가시 메모의 제목·본문·메타데이터가 CLI의 모델 제공자와 CLI 기록으로 전달될 수 있음, 자동 승인 운영은 사용자 선택. 미확인 범위(다른 TCC 상태, 앱 동시 쓰기 경합, 1만 건 초과, 지원 밖 UpNote 버전) 인지 | R-01 사용자 승인(2026-12-05) | 사용자 |
 | 결정 | v0.2 날짜 필터(F-09) 추가, 응답 시각은 UTC 대신 로컬 시간대 오프셋 표기(같은 시점, ISO 8601 유지) | 사용자 요청(2026-12-06), 표기 방식은 claude-main 결정: 모델이 날짜를 사용자 기준으로 바로 해석 | 사용자 |
-| 결정 | MCP Registry 등록은 개인 사용·개선 후 최종본에서 진행 | 사용자 결정(2026-12-06) | 사용자 |
+| 결정 | MCP Registry 등록은 개인 사용·개선 후 최종본에서 진행(이전 결정, 아래 결정으로 갱신) | 사용자 결정(2026-12-06) | 사용자 |
+| 결정 | 공개 배포 목표를 Phase 5까지 확장: GitHub Repository → GitHub Releases → PyPI → Official MCP Registry → Claude Code Plugin Marketplace | 사용자 승인(2026-12-07). D-03~D-08 계획 수립, 실제 외부 등록·릴리스·제출은 단계별 별도 승인 | 사용자 |
 | 확인 필요 | 잠금/스페이스 권한 판정, 지원 UpNote 버전, JSON 요소 의미 | 실제 보호 데이터 및 UI 대조 필요 | claude-main/codex-main |
-| 확인 필요 | 패키지명·배포 채널(PyPI 등), Baalda Markdown 형식 | 후속 결정 | 사용자 |
+| 확인 필요 | MCP Registry namespace·등록 버전, Plugin 이름·공식 Marketplace 자격/승인, Baalda Markdown 형식 | D-04~D-07에서 확인; PyPI 패키지명 upnote-mcp는 D-01/D-02 기록 기준 | 사용자/claude-main |
 
 참고: https://github.com/bellx2/upnote-mcp 및 https://help.getupnote.com/resources/x-callback-url-endpoints (후속 기능 지원 범위 재확인).

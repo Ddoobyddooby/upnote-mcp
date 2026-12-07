@@ -92,10 +92,41 @@
   - 완료: PyPI 게시, Release 노트(시각 표기 변경·미확인 범위·데이터 전달 고지), `uvx upnote-mcp==0.2.0` 합성 DB stdio 확인.
   - 완료(2026-12-06): 태그 v0.2.0(a7c7eac) → 검증·빌드 성공, 사용자 승인 후 PyPI 게시(wheel·sdist). GitHub Release v0.2.0(pre-release). PyPI에서 캐시 없이 `uvx upnote-mcp==0.2.0` 설치, 합성 DB·TZ=Asia/Seoul stdio 확인(server 0.2.0, 날짜 인수 4개, +09:00 표기, 날짜 필터 성공, 잘못된 형식 오류). 미검증: 실제 UpNote 데이터·Claude Code 실호출.
 
+## 4.4 공개 배포 Phase 4~5 확장 (제품 목표 승인 2026-12-07)
+Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한다. 아래는 승인된 배포 목표에 대한 신규 실행 계획이며 claude-main이 착수 시 세부 계약/담당 파일과 검증 명령을 확정한다. 실제 외부 게시·새 릴리스·제출은 별도 사용자 승인. Core 및 KI 범위 변경 금지. SPEC DA-01~05, PLAN 6.1절 참조.
+
+- [ ] **D-03** claude-main 조정, 구현 탭 배정, codex-main 테스트 전략/독립 리뷰 — v0.2.0 실제 설치 및 CLI 호환성 최종 검증 (Phase 3 보강).
+  - 선행: D-02. 대상 후보: docs/INSTALL.md, README.md, tests/integration/ 설치 검증, 정제된 QA 증거.
+  - 검증: 깨끗한 uvx 환경에서 0.2.0 설치, 양 CLI의 정식 MCP 등록·대화형 호출·해제, 날짜 필터, 합성 DB 및 사용자 승인 실제 macOS 데이터 UI 대조, TCC·권한·보호 데이터·경로 오류 및 원본 논리 데이터 불변.
+  - 완료(DA-01): 지원 버전/환경별 실제 호출 증거와 미검증 범위 기록, 문서 예시 검증. 핵심 실패는 해결 및 재검증 전 후속 게시 보류.
+
+- [ ] **D-04** claude-main 등록 조정, claude-1/2 메타데이터/검증 배정, codex-main 독립 리뷰 — Official MCP Registry (Phase 4).
+  - 선행: D-03. 공식 quickstart/package-types 재확인, 이름·namespace 소유권/충돌 및 현재 PyPI 설명 검사.
+  - 후보: server.json, README.md의 정확한 mcp-name 증명 마커, 스키마·버전 테스트. 필요한 새 버전은 D-01/D-02 OIDC 절차로 별도 승인 후 게시한다. 기존 버전 덮어쓰기 금지.
+  - 완료(DA-02): 실제 배포된 PyPI 패키지와 Registry schema/name/version/identifier/stdio 일치, 인증·게시·공개 조회 확인, 업데이트/오류/정정 절차 기록. 게시 전 사용자 승인과 독립 리뷰. 실제 승인·자격·등록 이름은 미확인.
+
+- [ ] **D-05** claude-main 계약, claude-1/2 구현, codex-main 독립 리뷰 — Claude Code Plugin 패키징 (Phase 5).
+  - 선행: D-04의 등록 준비/버전 계약 및 D-03 통과. 외부 Registry 등록 지연 시 독립 작업 가능 여부는 claude-main 조정, 사용자가 순서 변경 승인.
+  - 후보: plugins/upnote-mcp/.claude-plugin/plugin.json, .mcp.json, README.md 및 검증 테스트. 동일 PyPI 패키지를 검증된 버전으로 실행; 원본 서버 분기·추가 Skill/Hook/Agent·자동 권한 승인 금지.
+  - 완료(DA-03 일부): 공식 manifest 스키마/이름/버전 검증, 로컬 plugin-dir 설치·Tool 호출·권한/환경 오류, 기존 직접 등록과 충돌 대책, 민감 파일 미포함. 독립 리뷰 통과.
+
+- [ ] **D-06** claude-main 조정, 구현 탭 배정, codex-main 독립 리뷰 — 자체 GitHub Plugin Marketplace 구성 및 배포 (Phase 5).
+  - 선행: D-05. 후보: .claude-plugin/marketplace.json, README/INSTALL 및 배포 검증 테스트. 자체 고유 이름, 검증된 plugin source/ref/버전, 공식 Marketplace 사칭 금지.
+  - 완료(DA-03~04 자체 채널): 깨끗한 Claude Code에서 catalog add·검색·설치·MCP 호출·업데이트·disable/uninstall·재설치/복구 확인, 수동 등록 충돌 및 오류 처리. 공개 배포 전 D-08 사전 게이트와 사용자 별도 승인, 배포 후 공개 경로 재검증.
+
+- [ ] **D-07** claude-main 자격 조사/제출 조정, codex-main 보안·제출 자료 독립 리뷰, 사용자 외부 제출 승인 — Anthropic 공식 Marketplace 등록 추진 (Phase 5).
+  - 선행: D-05/06 준비 및 D-08 사전 QA. 공식 저장소의 외부 플러그인 제출 폼·품질/보안 자격 재확인. Community Marketplace는 별도 대안으로 구분한다.
+  - 완료(DA-04 외부 채널): 자격·제출 자료·사용자 승인·제출 증거 기록 및 심사 상태 추적. 제출만으로 공식 수록 완료 표시 금지. 공식 검색·설치 확인 시 승인/수록 완료 기록; 대기/거절/자격 미충족 시 미완료 상태와 대안·사용자 결정 기록. 공식 수록은 외부 승인 의존.
+
+- [ ] **D-08** codex-main 독립 통합 QA, claude-main 배포 조정 — 전체 배포 채널 검증.
+  - 선행/순서: D-03~D-05 및 D-06 준비 결과 기준 사전 게이트 → D-06 공개·D-07 제출은 사전 게이트 해제 및 사용자 승인 후 → 공개 채널/외부 심사 결과 재검증으로 최종 판정. D-07 외부 심사 지연은 자체 채널 QA와 분리 기록한다.
+  - 완료(DA-01~05): uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build, CI 성공 및 manifest/metadata/version 일치, 배포물 allow-list, 깨끗한 uvx·양 CLI·Registry·Plugin 설치/업데이트/복구·실제 권한/보안 회귀 검증. 실제 게시 후 검색·설치 결과 확인. 공식 채널 미수록 상태에서 Phase 5 전체 완료 선언 금지.
+  - 결과: .codex-out/D-08-review.md, 미검증·보류·해제 조건 및 단계별 결과. 핵심 결함은 WORKFLOW 8절 게이트 적용, 재리뷰 최대 2회. 기존 QA 기록은 변경하지 않는다.
+
 ## 5. 후속 범위(미승인)
 - v0.2 후보: URL Scheme 기반 메모 열기/생성, 노트북 열기/생성, 사용자 승인/중복 생성 방지 및 실제 결과 검증.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
-- Windows, Markdown 소스, 첨부파일, 외부 배포: 각각 별도 SPEC 변경 및 QA 필요. Semantic search/RAG는 별도 지식 플랫폼의 책임을 우선하며 이 저장소에 도입하려면 별도 범위 승인 필요.
+- Windows, Markdown 소스, 첨부파일, 4.4절 범위 외 외부 배포: 각각 별도 SPEC 변경 및 QA 필요. Semantic search/RAG는 별도 지식 플랫폼의 책임을 우선하며 이 저장소에 도입하려면 별도 범위 승인 필요.
 
 ## 6. Knowledge Integration Readiness / Deployment Backlog (미승인)
 기존 P-01 → T-01~05 → Q-01 → R-01 및 완료 기준을 그대로 유지한다. 아래 항목은 실행 지시가 아닌 후속 후보이며, Phase 1 Core의 변경 Tool도 별도 승인·안전성 검증 후 진행한다. 상세: [KNOWLEDGE_INTEGRATION.md](KNOWLEDGE_INTEGRATION.md).
