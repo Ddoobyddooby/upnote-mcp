@@ -148,11 +148,12 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 남은 것(2026-12-07 기준, 다음 세션): ① ~~사용자 macOS 실제 앱 테스트(브랜치 feat/C-01-create-note, 소스 등록 + `UPNOTE_MCP_ENABLE_CREATE=1`; 생성·markdown·표·`open -g` 창 전환 여부·노트북 요청 거부·앱 종료 상태) → 결과를 INSTALL 7절·TASKS에 반영~~ 완료 ② ~~PR #5 CI 확인~~ 완료 사용자 승인(2026-12-07)으로 PR #5 병합(24a7cae). ③ 0.3.0 버전 PR #6 병합(c10852d, main CI 7개 성공 — macOS 3.14 러너 미기동 취소 1회 재실행) ④ 태그 v0.3.0 → release.yml(사용자 pypi 승인) 성공, PyPI 0.3.0(wheel·sdist), GitHub Release(pre-release). uvx 0.3.0(캐시 없음, 합성 DB) 기본 6개 Tool·활성 시 create_note 추가·미지원 인자 invalid_argument 확인. 남은 것: 사용자 MCP 재등록(`uvx upnote-mcp@0.3.0`).
 
 ## 4.7 v0.4 본문 검색 개선 (사용자 승인 2026-12-07)
-- [ ] **I-02** claude-main 계약, claude-1/2 구현, codex-main 독립 리뷰 — 검색 일치 발췌·날짜 검색 안내(SPEC F-11, AC-11, PLAN 3절 11).
+- [x] **I-02** claude-main 계약, claude-1/2 구현, codex-main 독립 리뷰 — 검색 일치 발췌·날짜 검색 안내(SPEC F-11, AC-11, PLAN 3절 11).
   - 배경: 사용자 실사용(2026-12-07) — 월별 일지 메모(한 메모에 01~31일)는 생성·수정일 필터로 특정 날 기록을 찾지 못하고, 본문 검색 결과는 앞 300자만 보여 전문을 다시 열어야 했다.
   - claude-1: service.py(발췌·일치 수·크기 맞춤), models.py(SearchItem/SearchPage), tests/test_service.py.
   - claude-2: tools.py(search_notes 반환형·설명, DATE_HELP 날짜 표기 안내), tests/test_tools.py·test_mcp.py, tests/integration(stdio 발췌·설명 문구), README/INSTALL/CHANGELOG(Unreleased).
   - 완료: 검증 5종, CI 7개, codex-main 리뷰 통과, AC-11. 배포(0.4.0)는 별도 사용자 승인.
+  - 진행(2026-12-07~08): 구현 claude-1 f27ebde(service 발췌), claude-2 7d76056·b1a2977·34a0b68(tools·DATE_HELP '날짜 필터 없이' 본문 검색 안내·stdio e2e·문서). 리뷰(.codex-out/I-02-review.md) High 1(큰 결합 묶음 뒤 검색어 누락)·Medium 2(NUL 뒤 본문, 한글 확장 초성)·Low 1(lone surrogate) → 9919e4a. 재리뷰 1 Medium 2(발췌 불가 첫 일치가 그룹 누락, 스냅 후 중복 발췌) → 0ce5df0. 재리뷰 2 Medium 1(불가 일치 누적 포기) → 사용자 예외 승인 수정+확인 1회 → 0f14816. 예외 확인에서 묶음 가운데 9개 이상 일치 시 같은 누락 잔존 → 사용자 위험 수용(2026-12-08), 반영 보류 해제. pytest 1001, St_Johns 통합 55. 성능(FakeSource 100건×50KB) 일반 p50 53ms·병적 50ms. 미확인: 실DB에서 모델이 안내대로 날짜 본문 검색을 하는지(사용자 실사용 확인 예정).
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 노트북·스페이스 지정(앱 대상 스페이스 POC 선행, C-01 리뷰 지적 1).

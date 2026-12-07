@@ -12,6 +12,11 @@ versioning: [SemVer](https://semver.org/).
 - Tool descriptions explain that `createdAt`/`updatedAt` are the note's own times and tell the model to search
   the text for a date in several notations and read the snippets before concluding nothing exists.
 
+### Known limits
+- A match inside a single character cluster longer than 600 code points (for example a letter followed by hundreds
+  of combining marks) is counted but not excerpted; in rare synthetic cases with many such matches, a later normal
+  match may also get no snippet. `matchCount` stays correct; use `get_note` to read the text.
+
 ## [0.3.0] - 2026-12-07 (alpha, macOS and Windows)
 
 ### Added
