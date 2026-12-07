@@ -17,7 +17,8 @@ versioning: [SemVer](https://semver.org/).
 
 ### Known limits
 - The URL cannot choose a space; a note made while UpNote shows another space may be `unconfirmed`.
-- Text is limited by the encoded URL length (32,000 characters). macOS behavior is not yet verified on a real app.
+- Text is limited by the encoded URL length (32,000 characters). Verified on real apps on Windows 11 and macOS; on
+  macOS a closed UpNote is started and the note is created.
 
 ## [0.2.1] - 2026-12-07 (alpha, macOS and Windows)
 
