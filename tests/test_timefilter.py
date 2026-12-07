@@ -11,7 +11,13 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from upnote_mcp.records import LocalDates
-from upnote_mcp.timefilter import BadTime, format_time, parse_bound
+from upnote_mcp.timefilter import (
+    BadTime,
+    SystemLocalZone,
+    format_time,
+    parse_bound,
+    system_zone,
+)
 
 SEOUL = ZoneInfo("Asia/Seoul")
 NY = ZoneInfo("America/New_York")
@@ -217,12 +223,64 @@ def test_explicit_offset_reaches_the_second_ambiguous_occurrence():
     assert got == ms("2024-11-03T01:30:00-05:00")
 
 
-def test_system_local_times_at_the_start_of_1970_are_accepted():
-    # W-01 review #2: on Windows naive.timestamp() fails within a day of the epoch (UTC+N).
-    epoch = datetime(1970, 1, 1)
-    for text, seconds in (("1970-01-01T00:00", 0), ("1970-01-02T00:00", 86_400)):
-        offset = (datetime.fromtimestamp(86_400) - epoch).total_seconds() - 86_400
-        assert parse_bound(text, is_to=False, tz=None) == int(seconds - offset) * 1000
+def _host_offset_at_epoch() -> int:
+    return int((datetime.fromtimestamp(86_400) - datetime(1970, 1, 1)).total_seconds()) - 86_400
+
+
+def _suffix(offset: int) -> str:
+    hours, minutes = divmod(abs(offset) // 60, 60)
+    return f"{'+' if offset >= 0 else '-'}{hours:02d}:{minutes:02d}"
+
+
+def test_system_zone_is_the_tzinfo_only_on_windows():
+    assert isinstance(system_zone(), SystemLocalZone) == (sys.platform == "win32")
+
+
+def test_system_local_zone_matches_the_c_library_for_ordinary_times():
+    z = SystemLocalZone()
+    for iso in ("2024-01-15T08:00", "2024-03-10T02:30", "2024-07-01T12:00", "2024-11-03T01:30"):
+        expected = int(datetime.fromisoformat(iso).timestamp()) * 1000
+        assert parse_bound(iso, is_to=False, tz=z) == expected
+    for s in range(1_700_000_000, 1_700_000_000 + 3 * 86_400, 3_600):
+        assert datetime.fromtimestamp(s, z).replace(tzinfo=None) == datetime.fromtimestamp(s)
+
+
+def test_system_local_zone_reads_the_start_of_1970():
+    # W-01 review: Windows localtime() rejects instants before 1970-01-01T00:00Z (UTC+N).
+    z, off = SystemLocalZone(), _host_offset_at_epoch()
+    assert parse_bound("1970-01-01T00:00", is_to=False, tz=z) == -off * 1000
+    assert parse_bound("1970-01-02T00:00", is_to=False, tz=z) == (86_400 - off) * 1000
+    assert format_time(-off * 1000, z) == f"1970-01-01T00:00:00.000{_suffix(off)}"
+    assert LocalDates(date(1970, 1, 1), date(1970, 1, 1), z).contains(-off * 1000)
+
+
+@needs_tzset
+def test_system_local_zone_follows_dst_like_zoneinfo(monkeypatch):
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        z = SystemLocalZone()
+        for iso in ("2024-03-10T02:30", "2024-11-03T01:30", "2024-11-03T00:59", "2024-07-04T12:00"):
+            assert parse_bound(iso, is_to=False, tz=z) == parse_bound(iso, is_to=False, tz=NY)
+        start = ms("2024-11-03T04:00:00+00:00")  # the repeated 01:xx hour is in this window
+        for t in range(start, start + 4 * 3_600_000, 900_000):
+            assert format_time(t, z) == format_time(t, NY)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+@needs_tzset
+def test_system_local_zone_east_of_utc_at_the_epoch(monkeypatch):
+    monkeypatch.setenv("TZ", "Asia/Seoul")
+    time.tzset()
+    try:
+        z = SystemLocalZone()
+        assert parse_bound("1970-01-01T00:00", is_to=False, tz=z) == -9 * 3_600_000
+        assert format_time(-9 * 3_600_000, z) == "1970-01-01T00:00:00.000+09:00"
+    finally:
+        monkeypatch.undo()
+        time.tzset()
 
 
 @needs_tzset

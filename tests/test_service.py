@@ -821,3 +821,39 @@ def test_new_york_overlap_hour_mixed_boundaries():
         "invalid_argument"
     )
     ny.list_notes(created_from="2024-03-10", created_to="2024-03-10T05:00:00Z")  # spring day
+
+
+def test_start_of_1970_dates_times_offsets_and_reversed_ranges_in_the_system_zone(monkeypatch):
+    """W-01 re-review: Windows UTC+N lost these through localtime() before 1970-01-01T00:00Z."""
+    import sys
+    import time
+    from datetime import datetime
+
+    from upnote_mcp.timefilter import SystemLocalZone
+
+    if hasattr(time, "tzset"):  # POSIX: force a zone east of UTC; Windows uses the host zone
+        monkeypatch.setenv("TZ", "Asia/Seoul")
+        time.tzset()
+    try:
+        off = int((datetime.fromtimestamp(86_400) - datetime(1970, 1, 1)).total_seconds()) - 86_400
+        a, b = -off * 1000.0, (39_600 - off) * 1000.0  # local 00:00 and 11:00 on 1970-01-01
+        s, _ = make(
+            [note("a", "A", created=a, updated=a), note("b", "B", created=b, updated=b)],
+            tz=SystemLocalZone(),
+        )
+        by_date = s.list_notes(created_from="1970-01-01", created_to="1970-01-01")
+        by_time = s.list_notes(created_from="1970-01-01T00:00:00", created_to="1970-01-01T23:59:59")
+        assert _ids(by_date) == _ids(by_time) == ["a", "b"]
+        h, m = divmod(abs(off) // 60, 60)
+        suffix = f"{'+' if off >= 0 else '-'}{h:02d}:{m:02d}"
+        assert {i.id: i.createdAt for i in by_date.items}["a"] == f"1970-01-01T00:00:00.000{suffix}"
+        assert code(s.list_notes, created_from="1970-01-02", created_to="1970-01-01T23:59:59") == (
+            "invalid_argument"
+        )
+        assert isinstance(NoteService(FakeSource([]))._tz, SystemLocalZone) == (
+            sys.platform == "win32"
+        )
+    finally:
+        monkeypatch.undo()
+        if hasattr(time, "tzset"):
+            time.tzset()

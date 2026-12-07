@@ -14,8 +14,10 @@ versioning: [SemVer](https://semver.org/).
   (`null`, never match a filter); macOS allows up to 9999.
 
 ### Fixed
-- Windows: local date/time filters at the very start of 1970 (e.g. `1970-01-02T00:00` in UTC+09:00) were
-  rejected as `invalid_argument`.
+- Windows: times at the very start of 1970 in zones east of UTC (e.g. UTC+09:00) were rejected as filters,
+  missed by date filters, shown as `null`, and a reversed date/time pair was not rejected. Windows now uses
+  the system zone through a tzinfo that also handles instants before 1970-01-01T00:00Z (those use the
+  zone's offset at the epoch).
 - `TZ` with an IANA zone name does not change the server's local time zone; the Windows setting is used.
 
 ## [0.2.0] - 2026-12-06 (alpha, macOS only)

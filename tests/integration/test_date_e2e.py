@@ -281,3 +281,37 @@ def test_host_local_zone_dates_and_rejections_on_every_os(date_db: Path) -> None
         assert sorted(_ids(month)) == sorted(VISIBLE[:4])
     finally:
         s.close()
+
+
+def test_host_zone_start_of_1970_dates_times_offsets_and_reversed_range(date_db: Path) -> None:
+    """W-01 re-review: on Windows east of UTC these went through localtime() before 1970."""
+    off = int((datetime.fromtimestamp(86_400) - datetime(1970, 1, 1)).total_seconds()) - 86_400
+    early = {VISIBLE[0]: -off, VISIBLE[1]: 39_600 - off}  # local 00:00 and 11:00, 1970-01-01
+    con = sqlite3.connect(date_db)
+    for nid, seconds in early.items():
+        con.execute(
+            "UPDATE notes SET createdAt = ?, updatedAt = ? WHERE id = ?",
+            (seconds * 1000.0, seconds * 1000.0, nid),
+        )
+    con.commit()
+    con.close()
+    s = StdioSession(_env(date_db, None))
+    try:
+        err, by_date, _ = s.call(
+            "list_notes", {"created_from": "1970-01-01", "created_to": "1970-01-01"}
+        )
+        _, by_time, _ = s.call(
+            "list_notes",
+            {"created_from": "1970-01-01T00:00:00", "created_to": "1970-01-01T23:59:59"},
+        )
+        assert not err and sorted(_ids(by_date)) == sorted(_ids(by_time)) == sorted(early)
+        hours, minutes = divmod(abs(off) // 60, 60)
+        suffix = f"{'+' if off >= 0 else '-'}{hours:02d}:{minutes:02d}"
+        item = {i["id"]: i for i in by_date["items"]}[VISIBLE[0]]
+        assert item["createdAt"] == f"1970-01-01T00:00:00.000{suffix}"
+        err, body, _ = s.call(
+            "list_notes", {"created_from": "1970-01-02", "created_to": "1970-01-01T23:59:59"}
+        )
+        assert err and body["code"] == "invalid_argument"
+    finally:
+        s.close()

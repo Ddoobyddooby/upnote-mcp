@@ -32,6 +32,7 @@ then can the printed calendar date differ from the one the ``LocalDates`` match 
 from __future__ import annotations
 
 import re
+import sys
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 
 MIN_YEAR = 1970
@@ -93,22 +94,76 @@ def _wall_seconds(naive: datetime, tz: tzinfo | None) -> int:
     """Epoch seconds of a local wall time (``fold=0`` rule, see module docstring)."""
     try:
         if tz is None:
-            return _system_wall_seconds(naive)
+            return int(naive.timestamp())
         return (naive.replace(tzinfo=tz) - _EPOCH) // _SECOND
     except (OverflowError, OSError, ValueError):
         raise BadTime from None
 
 
-def _system_wall_seconds(naive: datetime) -> int:
-    try:
-        return int(naive.timestamp())
-    except OSError:
-        # shortcut: Windows cannot convert the pre-1970 instants timestamp() probes, so near the
-        # epoch the zone's offset at that (non-negative) instant is used; no DST change is that
-        # early in practice. Upgrade if inputs before 1970 are ever accepted.
-        t = (naive - _NAIVE_EPOCH) // _SECOND
-        probe = max(t, 0)
-        return t - ((datetime.fromtimestamp(probe) - _NAIVE_EPOCH) // _SECOND - probe)
+def system_zone() -> tzinfo | None:
+    """The zone used for ``tz=None``: Windows gets ``SystemLocalZone``; elsewhere ``None``
+    (the C library converts every instant)."""
+    return SystemLocalZone() if sys.platform == "win32" else None
+
+
+class SystemLocalZone(tzinfo):
+    """The OS local zone as a tzinfo, for Windows, whose localtime() rejects instants before
+    1970-01-01T00:00Z (so local times early on 1970-01-01/02 failed east of UTC).
+
+    Offsets come from the OS for each instant; wall times follow PEP 495 (``fold``) exactly
+    like ``datetime.timestamp()``. shortcut: instants before the epoch use the offset at the
+    epoch (inputs start at 1970, no zone changed its offset in those hours); model pre-1970
+    history only if older data must be shown with historical offsets.
+    """
+
+    def _offset(self, u: int) -> int:
+        u = max(u, 0)
+        return (datetime.fromtimestamp(u) - _NAIVE_EPOCH) // _SECOND - u
+
+    def _utc_seconds(self, t: int, fold: int) -> int:
+        # Solve local(u) = t for u, choosing like CPython's datetime._mktime (PEP 495).
+        a = self._offset(t)
+        u1 = t - a
+        t1 = u1 + self._offset(u1)
+        if t1 == t:
+            u2 = u1 + (86_400 if fold else -86_400)
+            b = self._offset(u2)
+            if a == b:
+                return u1
+        else:
+            b = t1 - u1
+        u2 = t - b
+        if u2 + self._offset(u2) == t:
+            return u2
+        if t1 == t:
+            return u1
+        return min(u1, u2) if fold else max(u1, u2)  # in a gap
+
+    def utcoffset(self, dt: datetime | None) -> timedelta | None:
+        if dt is None:
+            return None
+        t = (dt.replace(tzinfo=None, fold=0) - _NAIVE_EPOCH) // _SECOND
+        return timedelta(seconds=t - self._utc_seconds(t, dt.fold))
+
+    def dst(self, dt: datetime | None) -> timedelta | None:
+        return None
+
+    def tzname(self, dt: datetime | None) -> str | None:
+        return None
+
+    def fromutc(self, dt: datetime) -> datetime:
+        u = (dt.replace(tzinfo=None) - _NAIVE_EPOCH) // _SECOND
+        offset = self._offset(u)
+        local = dt + timedelta(seconds=offset)
+        if self.utcoffset(local.replace(fold=0)) != timedelta(seconds=offset):
+            local = local.replace(fold=1)  # second occurrence of a repeated wall time
+        return local
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, SystemLocalZone)
+
+    def __hash__(self) -> int:
+        return hash(SystemLocalZone)
 
 
 def parse_bound(value: object, *, is_to: bool, tz: tzinfo | None) -> date | int:
