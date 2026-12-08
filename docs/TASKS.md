@@ -99,6 +99,11 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 선행: D-02. 대상 후보: docs/INSTALL.md, README.md, tests/integration/ 설치 검증, 정제된 QA 증거.
   - 검증: 깨끗한 uvx 환경에서 0.2.0 설치, 양 CLI의 정식 MCP 등록·대화형 호출·해제, 날짜 필터, 합성 DB 및 사용자 승인 실제 macOS 데이터 UI 대조, TCC·권한·보호 데이터·경로 오류 및 원본 논리 데이터 불변.
   - 완료(DA-01): 지원 버전/환경별 실제 호출 증거와 미검증 범위 기록, 문서 예시 검증. 핵심 실패는 해결 및 재검증 전 후속 게시 보류.
+  - 착수(사용자 지시 2026-12-08): 대상 버전을 배포 최신 **0.5.0**으로 변경(0.2.0 → 0.5.0, 이후 create_note·발췌·노트북 지정 포함). 브랜치 docs/D-03-install-verify(worktree ../upnote-mcp-wt/D-03).
+    - codex-main: 테스트 전략 .codex-out/D-03-test-plan.md → 결과 독립 리뷰 .codex-out/D-03-review.md.
+    - claude-1: macOS 자동 증거 — 캐시 없는 uvx 0.5.0, Claude Code·Codex CLI의 격리 등록(임시 디렉터리 project scope / 임시 CODEX_HOME)·호출·해제, 합성 DB 기반 기능·오류 경로·원본 불변. 사용자 전역 CLI 설정 변경 금지, create_note는 앱을 열지 않는 거부 경로만.
+    - claude-2: README/INSTALL 명령·버전 표기를 실제 확인 결과에 맞춤, Windows PC용 자기완결 검증 지시서(사용자 Windows 세션 수행).
+    - 사용자: 실데이터 앱 대조(체크리스트 제공), Windows 결과 회신.
 
 - [ ] **D-04** claude-main 등록 조정, claude-1/2 메타데이터/검증 배정, codex-main 독립 리뷰 — Official MCP Registry (Phase 4).
   - 선행: D-03. 공식 quickstart/package-types 재확인, 이름·namespace 소유권/충돌 및 현재 PyPI 설명 검사.
