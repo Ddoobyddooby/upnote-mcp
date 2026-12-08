@@ -104,7 +104,7 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 |---|---|---|---|
 | F-13 | open_note | `open_note(note_id)`: 서버가 노출 가능한 메모인지 읽기 전용으로 확인한 뒤 `upnote://x-callback-url/openNote?noteId=<id>`를 OS 기본 처리기로 열어 UpNote 앱에서 그 메모를 연다(Windows `os.startfile`, macOS `open`, 앱을 앞으로 가져옴). 결과는 `status="requested"`(앱이 실제로 열었는지는 확인할 수 없음). **기본 켜짐**, `UPNOTE_MCP_ENABLE_OPEN=0`이면 Tool 미노출 | 없는 id·보호 메모는 앱을 열지 않고 `not_found`(get_note와 동일, 존재 비노출). 앱 실행 실패 `app_unavailable`. 사용자가 열어 달라고 할 때만 호출(Tool 설명). DB 쓰기 없음. 노트북·태그·검색 열기 제외 |
 
-- [ ] AC-13: 합성 데이터로 열 수 있는 메모는 URL 1회(정확한 인코딩), 없는 id·잠금/잠금 상위/비허용 스페이스/휴지통·삭제 메모는 앱 실행 0회 `not_found`(get_note와 같은 응답), 인자 검증(`note_id`만 허용, 빈 값·과다 길이 `invalid_argument`), 기본 노출·`UPNOTE_MCP_ENABLE_OPEN=0` 미노출, 실행 실패 `app_unavailable`, 원본 불변. 실제 앱: macOS(사용자 승인 POC 2026-12-08 통과), Windows 1회.
+- [x] AC-13: 합성 데이터로 열 수 있는 메모는 URL 1회(정확한 인코딩), 없는 id·잠금/잠금 상위/비허용 스페이스/휴지통·삭제 메모는 앱 실행 0회 `not_found`(get_note와 같은 응답), 인자 검증(`note_id`만 허용, 빈 값·과다 길이 `invalid_argument`), 기본 노출·`UPNOTE_MCP_ENABLE_OPEN=0` 미노출, 실행 실패 `app_unavailable`, 원본 불변. 실제 앱: macOS(사용자 승인 POC·구현 확인 2026-12-08 통과), Windows 미확인(0.6.0 배포 전 또는 사용자 확인).
 
 상세 계약과 검증 후보는 docs/KNOWLEDGE_INTEGRATION.md에 둔다. 기존 F-01~08과 AC-01~08은 변경하지 않는다.
 

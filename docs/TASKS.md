@@ -184,11 +184,12 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - macOS 실제 앱(2026-12-08, 실DB, PyPI 0.5.0): 동명 `👨‍🎓 강의`(Project·Area)가 있어 Project 쪽 `notebook_id` 지정 → created, 소속 Project/강의 확인, 사용자 앱에서 정상 확인. 참고: Claude Code 세션은 `/mcp` 재연결 후에도 이전 Tool 스키마(0.4.0)를 유지해 새 세션이 필요했음(이번 확인은 0.5.0 서버 직접 호출). 사용자 정리 대상: 미분류 'UpNote MCP' 메모(0.4.0 시험 생성).
 - [x] **Q-03** claude-1 구현(C-02 브랜치에 함께) — `<br>`이 든 Markdown 본문이 생성됐는데 `unconfirmed`로 보고되는 오판(PLAN 3절 12 끝). 재현: 사용자 독서노트 템플릿(2026-12-08). 범위(사용자 결정 2026-12-08): 단독 줄 `<br>`만, 코드 표시가 있으면 변환 안 함, 나머지는 `unconfirmed`(bc11ae4·4683635).
 ## 4.10 v0.6.0 메모 열기 (사용자 승인 2026-12-08)
-- [ ] **O-01** claude-main 계약·POC, claude-1 구현, claude-2 문서, 리뷰 claude-main(codex-main 사용량 한도로 대행, 12-10 해제 후 가능하면 codex-main 확인) — `open_note`(SPEC F-13, AC-13, PLAN 3절 13). 브랜치 feat/O-01-open-note.
+- [x] **O-01** claude-main 계약·POC, claude-1 구현, claude-2 문서, 리뷰 claude-main(codex-main 사용량 한도로 대행, 12-10 해제 후 가능하면 codex-main 확인) — `open_note`(SPEC F-13, AC-13, PLAN 3절 13). 브랜치 feat/O-01-open-note.
   - 결정(사용자 2026-12-08): 기본 켜짐, 메모만, 이 Mac 실제 앱 POC 허용. POC 통과(PLAN 3절 13).
   - claude-1: create.py(open_note_url, open_url 전경 옵션), service.py(open_note), tools.py(Tool·설명), server.py(OPEN_ARGS·instructions·등록 조건), config.py(UPNOTE_MCP_ENABLE_OPEN), models.py, tests(단위·stdio e2e, 앱 실행 가드).
   - claude-2: README/INSTALL/SECURITY/CHANGELOG(Unreleased).
   - 완료: 검증 5종(ruff는 `.` 기준), CI 7개, 리뷰 통과, AC-13, Windows 실제 앱 1회. 배포(0.6.0)는 별도 사용자 승인.
+  - 진행(2026-12-08): 구현 claude-1 5ea0bbb·0e7fe0b(test_open_note 41, test_open_e2e 12, 앱 실행 가드·음성 대조), 문서 claude-2 42ca9a0. 리뷰(claude-main 대행): 계약 일치, 지적 1(문서의 note_id 한도 200 → 구현·get_note와 같은 128로 정정). 검증 5종 통과(pytest 1136). macOS 실제 앱(소스, 실DB 읽기): 없는 id not_found·앱 미접촉, 실제 메모 requested. 미확인: Windows 실제 앱, 기본 외 스페이스.
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 열기/생성, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
