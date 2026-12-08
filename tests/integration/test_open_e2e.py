@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -110,6 +111,13 @@ def _expected_url(note_id: str) -> str:
     return "upnote://x-callback-url/openNote?noteId=" + quote(note_id, safe="")
 
 
+LAUNCHES_HERE = pytest.mark.skipif(
+    sys.platform not in ("darwin", "win32"),
+    reason="the server opens UpNote only on macOS and Windows; elsewhere it refuses first",
+)
+
+
+@LAUNCHES_HERE
 def test_visible_note_launches_exactly_one_exact_url(session: StdioSession, h: Harness) -> None:
     assert "open_note" in _names(session)  # on by default
     err, body, _ = session.call("open_note", {"note_id": OPEN_ID})
@@ -124,6 +132,7 @@ def test_visible_note_launches_exactly_one_exact_url(session: StdioSession, h: H
         assert launch["kind"] == "startfile" and launch["args"] == [url]
 
 
+@LAUNCHES_HERE
 def test_launch_failure_is_app_unavailable(h: Harness) -> None:
     s = StdioSession(h.env(mode="block"))
     try:
