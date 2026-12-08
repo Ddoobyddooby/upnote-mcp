@@ -5,7 +5,7 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-08 (alpha, macOS and Windows)
+## [0.6.0] - 2026-12-09 (alpha, macOS and Windows)
 
 ### Added
 - `open_note(note_id)` opens a note in the UpNote desktop app through the official `openNote` URL (macOS `open`,
