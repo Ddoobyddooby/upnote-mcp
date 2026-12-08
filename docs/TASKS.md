@@ -194,6 +194,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 - [x] **O-02** claude-main 계약·POC, claude-1 구현, claude-2 문서, 리뷰 claude-main — `open_notebook`(SPEC F-14, AC-14, PLAN 3절 14). 브랜치 feat/O-02-open-notebook. 사용자 결정(2026-12-08): 0.6.0에 O-01과 묶어 배포.
   - 진행(2026-12-08): 구현 claude-1 8a13583·f1a1bc7(test_open_notebook 36, stdio e2e 9 추가, 음성 대조, open_note와 실행 헬퍼 공유), 문서 claude-2. 리뷰(claude-main 대행) 지적 없음. 검증 5종 통과(pytest 1178). macOS 실제 앱(소스, 실DB 읽기): 없는 id notebook_not_found, Project/강의 requested. 미확인: 앱 종료 상태, Windows, 기본 외 스페이스.
   - 배포(사용자 결정 2026-12-08): O-01·O-02를 0.6.0으로 묶어 배포(D-04·D-05는 사용자가 Windows PC에서 별도 진행). PR #18·#19 병합 → 0.6.0 버전 PR 진행 → 태그 v0.6.0·PyPI·GitHub Release.
+  - 릴리스 게이트 결함(2026-12-09): 태그 v0.6.0(88cc33f)의 release.yml이 'CI 성공' 확인에서 실패. main CI는 재실행(attempt 2)으로 성공했지만 GitHub API의 `status=success` 필터가 재실행 성공을 찾지 못함(필터 없이 조회하면 success). 조회에서 필터를 빼고 기존 jq의 conclusion==success 판정만 유지하는 fix PR → 병합 후 아직 아무 데도 게시되지 않은 태그 v0.6.0을 새 main 커밋으로 다시 지정.
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
