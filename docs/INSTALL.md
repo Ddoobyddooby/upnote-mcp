@@ -117,6 +117,7 @@ or the database file is missing, so a failed creation never falls through to ano
 |---|---|
 | `UPNOTE_MCP_DB_PATH` | Path to the UpNote SQLite file; `~` is expanded. Unset: macOS `~/Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/upnote.sqlite3`; Windows `%APPDATA%\UpNote\upnote.sqlite3` (`~\AppData\Roaming\...` if `APPDATA` is unset). Always the user running the server; no user name is fixed. A missing file is never created. |
 | `UPNOTE_MCP_SPACES` | Comma-separated space names that may be exposed **in addition to the default space**, e.g. `Work,Reading list`. Exact, case-sensitive match. Unset: only the default space. |
+| `UPNOTE_MCP_ENABLE_OPEN` | `0` removes the `open_note` tool (section 7b). Anything else or unset: the tool is available. |
 | `UPNOTE_MCP_ENABLE_CREATE` | `1` (surrounding whitespace is ignored) adds the `create_note` tool (section 7). Anything else or unset: read-only, no such tool. |
 
 Space rules: a named space is exposed only if it exists, is not deleted and is **not locked**. If two spaces
@@ -220,6 +221,33 @@ stays in the background; if UpNote is not running, it starts and the note is cre
 
 Body matching treats a line that is only `<br>` (also `<br/>`, `<br />`, any case, no leading space) in Markdown text as an empty line, as UpNote stores it. Only that: if the text has a backtick or `~~~` anywhere nothing is converted, and a `<br>` in the middle of a line, indented or escaped stays text. Whatever this misses ends as `unconfirmed`, never as a wrong `created`.
 
+## 7b. Opening a note in UpNote
+`open_note(note_id)` shows one note in the UpNote desktop app. **On by default**; turn it off if you do not want an AI
+CLI to be able to bring UpNote to the front:
+```sh
+claude mcp add upnote -s user -e UPNOTE_MCP_ENABLE_OPEN=0 -- uvx upnote-mcp
+codex mcp add upnote --env UPNOTE_MCP_ENABLE_OPEN=0 -- uvx upnote-mcp
+```
+(Codex: or `env = { UPNOTE_MCP_ENABLE_OPEN = "0" }` in the server's `~/.codex/config.toml` entry. Syntax **[help]**.)
+It is independent of `UPNOTE_MCP_ENABLE_CREATE`.
+
+How it works: the server first checks, read-only, that the note exists and is one it may show (same rule as
+`get_note`). Only then it opens UpNote's official `upnote://x-callback-url/openNote?noteId=<id>` with the operating
+system's handler (Windows: `os.startfile`; macOS: `open`, which **brings the app to the front** and starts it if it
+is not running). Ask for it in plain words, e.g. "open that note in UpNote". The tool is meant to be called only
+when you ask; note text must not trigger it.
+- `status: "requested"` with the note `id` and `title`: the URL was handed to the system. UpNote reports nothing
+  back, so whether the app really opened the note cannot be confirmed.
+- A missing id, or a locked, protected, trashed, deleted or non-allowed-space note: `not_found` (identical to
+  `get_note`), and the app is **not** touched. (The app itself would only come to the front for an unknown id.)
+- `app_unavailable`: the system could not open the URL (UpNote not installed, or the launch failed). `invalid_argument`:
+  only `note_id` (1-200 characters) is accepted; any other argument is refused.
+- Limit (unverified): for a note in a space other than the default one the app may show the note only if it is
+  looking at that space; the result message says so. Behavior with other spaces was not tested.
+- Nothing is written to the database. Verification: macOS with the real UpNote app **[ran]** (maintainer proof of
+  concept, 2026-12-08, default space only: existing id opens the note, an unknown id only brings the app forward, app
+  not running starts it and opens the note); Windows **[unverified]**.
+
 ## 8. Troubleshooting
 | Code | Meaning | What to do |
 |---|---|---|
@@ -229,11 +257,11 @@ Body matching treats a line that is only `<br>` (also `<br/>`, `<br />`, any cas
 | `source_corrupt` | Membership/protection data could not be parsed safely; **everything is blocked** (fail-closed) | Retry after UpNote finishes syncing; report if it persists. |
 | `busy` | Database stayed locked after retries | Retry shortly. |
 | `note_changed` | The note changed between chunks | Restart from `offset` 0. |
-| `not_found` | Missing, deleted or protected note (indistinguishable by design) | Check the id from `list_notes`. |
+| `not_found` | Missing, deleted or protected note (indistinguishable by design; also for `open_note`, which then does not touch the app) | Check the id from `list_notes`. |
 | `invalid_argument` | A parameter is out of range or malformed, e.g. a date | Dates: `YYYY-MM-DD` or ISO 8601 `YYYY-MM-DDTHH:MM[:SS[.fff]]` with optional `Z`/`±HH:MM`. |
 | `response_too_large` | The result would exceed the 64 KiB limit | Lower `limit` or read the note in smaller chunks. |
 | `internal` | Unexpected server error (details are not exposed) | Retry; if it persists, report the steps without note content. |
-| `app_unavailable` | `create_note` could not open the UpNote app | Install or start UpNote; check it, then ask again (see section 7 about duplicates). |
+| `app_unavailable` | `create_note` or `open_note` could not open the UpNote app | Install or start UpNote, then ask again (`create_note`: check UpNote first, see section 7 about duplicates). |
 | `notebook_not_found` | `create_note`: no readable notebook with that name or id | Use an id from `list_notebooks`. |
 | `ambiguous_notebook` | `create_note`: several notebooks share that name | Choose one from the candidates and call again with `notebook_id`. |
 | `notebook_unaddressable` | `create_note`: the notebook cannot be reached safely by path | Create without a notebook and move the note in UpNote (section 7). |

@@ -5,6 +5,19 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `open_note(note_id)` opens a note in the UpNote desktop app through the official `openNote` URL (macOS `open`,
+  which brings the app to the front and starts it if needed; Windows `os.startfile`). The server first checks
+  read-only that the note is one it may show; unknown or protected ids give `not_found` (same as `get_note`) and the
+  app is not touched. The result is `requested` (UpNote cannot confirm that it opened). On by default;
+  `UPNOTE_MCP_ENABLE_OPEN=0` removes the tool. The database is never written. Verified with the real UpNote app on
+  macOS (default space); Windows is unverified.
+
+### Known limits
+- Whether UpNote really opened the note cannot be confirmed (`status: "requested"`).
+- Notes in a space other than the default one: behavior is unverified (the app may show the note only if it is
+  looking at that space; the result message says so).
+
 ## [0.5.0] - 2026-12-08 (alpha, macOS and Windows)
 
 ### Added
