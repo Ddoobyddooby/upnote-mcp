@@ -8,6 +8,7 @@ from contextlib import contextmanager
 
 from upnote_mcp.records import (
     NotebookRecord,
+    NotebookState,
     NoteFilter,
     NoteRecord,
     Page,
@@ -64,6 +65,10 @@ class FakeSource:
         self.visible = list(visible)
         self.hidden = list(hidden or [])
         self.notebooks: list[NotebookRecord] | None = None  # None: one default notebook
+        self.other_spaces = False  # C-02 safeguards: a non-default space exists
+        self.app_db = True  # the source is the app's own database
+        self.extra_notebook_ids: set[str] = set()  # rows hidden from list_notebooks
+        self.state_error: Exception | None = None
         self.enter_error: SourceError | Exception | None = None
         self.calls: list[tuple] = []
 
@@ -111,6 +116,12 @@ class FakeSnapshot:
         if self.src.notebooks is not None:
             return list(self.src.notebooks)
         return [NotebookRecord("nb1", "Notebook", None, 1)]
+
+    def notebook_state(self):
+        if self.src.state_error is not None:
+            raise self.src.state_error
+        ids = {n.id for n in self.list_notebooks()} | self.src.extra_notebook_ids
+        return NotebookState(self.src.other_spaces, self.src.app_db, frozenset(ids))
 
     def list_tags(self):
         return [TagRecord("tag", 1)]

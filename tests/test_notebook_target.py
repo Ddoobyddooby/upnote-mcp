@@ -401,3 +401,178 @@ async def test_tool_accepts_the_new_arguments_and_reports_the_errors():
     assert len(app.urls) == 1 and not ok.is_error
     assert ok.structured_content["status"] == "created"
     assert "title, text, markdown, notebook_id and notebook" in _tool_body(extra)["message"]
+
+
+# -- space safeguards (A: refuse up front, B: report notebooks that appeared) ---------------
+
+
+def _db_with(tmp_path: Path, build) -> Path:
+    d = _Db()
+    d.notebook("n1", "Project")
+    build(d)
+    return d.write(tmp_path / "s.sqlite3")
+
+
+def _state(path: Path):
+    from upnote_mcp.db import read_snapshot
+
+    with read_snapshot(path) as con:
+        a = compute_access(con, frozenset())
+    return a.other_spaces, a.notebook_ids
+
+
+@pytest.mark.parametrize(
+    ("build", "other"),
+    [
+        (lambda d: None, False),
+        (lambda d: d.workspace("w", "Work", locked=0), True),
+        (lambda d: d.workspace("w", "Work", locked=1), True),  # locked still exists
+        (lambda d: d.workspace("w", "Work", locked=0, deleted=1), False),  # deleted does not
+        (lambda d: d.notebook("n2", "Other", space="w"), True),
+        (lambda d: d.notebook("n2", "Other", space="w", deleted=1), False),
+        (lambda d: d.notebook("n2", "Other", space=""), False),  # empty means no space
+    ],
+)
+def test_policy_detects_a_non_default_space(tmp_path: Path, build, other):
+    got_other, ids = _state(_db_with(tmp_path, build))
+    assert got_other is other and "n1" in ids
+
+
+def test_policy_lists_every_notebook_row_hidden_and_deleted_too(tmp_path: Path):
+    def build(d):
+        d.notebook("hid", "Hidden", locked=1)
+        d.notebook("gone", "Gone", deleted=1)
+
+    assert _state(_db_with(tmp_path, build))[1] == {"n1", "hid", "gone"}
+
+
+@pytest.mark.parametrize("by", ["id", "name"])
+def test_another_space_refuses_notebook_requests_before_anything_and_hides_names(by):
+    src = _source(_nb("n1", "Project", ["Project"]))
+    src.other_spaces = True
+    app = _App(src)
+    kw = {"notebook_id": "n1"} if by == "id" else {"notebook": "Project"}
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", **kw)
+    assert info.value.code == "space_uncertain" and app.urls == []
+    assert "Project" not in info.value.message and "Work" not in info.value.message
+    # an unknown notebook is not told apart either: the refusal comes first
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", notebook="Nope")
+    assert info.value.code == "space_uncertain"
+
+
+def test_uncategorized_creation_ignores_other_spaces():
+    src = _source(_nb("n1", "Project", ["Project"]))
+    src.other_spaces = True
+    app = _App(src)
+    assert _svc(src, app).create_note("T").status == "created" and len(app.urls) == 1
+
+
+def test_a_database_that_is_not_the_apps_refuses_notebook_requests():
+    src = _source(_nb("n1", "Project", ["Project"]))
+    src.app_db = False
+    app = _App(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", notebook_id="n1")
+    assert info.value.code == "notebook_unaddressable" and app.urls == []
+    assert "/" not in info.value.message and "sqlite" not in info.value.message.lower()
+    assert _svc(src, _App(src)).create_note("T").status == "created"  # uncategorized is fine
+
+
+def test_repository_compares_the_database_with_the_apps_default(tmp_path: Path, monkeypatch):
+    path = _db(tmp_path)
+    for db, default, same in [(path, path, True), (path, tmp_path / "other.sqlite3", False)]:
+        monkeypatch.setattr("upnote_mcp.repository.default_db_path", lambda d=default: d)
+        with UpNoteSource(Settings(db, frozenset())).snapshot() as snap:
+            assert snap.notebook_state().app_db is same
+    monkeypatch.setattr(
+        "upnote_mcp.repository.default_db_path", lambda: tmp_path / "x" / ".." / path.name
+    )
+    with UpNoteSource(Settings(path, frozenset())).snapshot() as snap:
+        assert snap.notebook_state().app_db is True  # normalized before comparing
+
+
+def test_notebooks_that_appear_during_the_call_are_counted_not_named():
+    src = _source(_nb("n1", "Project", ["Project"]))
+    app = _App(src, notebooks=("n1",))
+
+    def opener(url):
+        app(url)
+        src.extra_notebook_ids |= {"new-a", "new-b"}
+
+    out = NoteService(src, opener=opener, wait_s=0.5, poll_s=0.01).create_note(
+        "T", "x", notebook_id="n1"
+    )
+    assert out.status == "created"
+    assert "2 new notebook(s) during this call" in out.message
+    assert "new-a" not in out.message and "Project" not in out.message
+
+
+@pytest.mark.parametrize("creates", [True, False])
+def test_the_notice_is_added_to_every_status(creates):
+    src = _source(_nb("n1", "Project", ["Project"]))
+    app = _App(src, creates=creates, notebooks=("zz",))
+
+    def opener(url):
+        app(url)
+        src.extra_notebook_ids.add("fresh")
+
+    out = NoteService(src, opener=opener, wait_s=0.2, poll_s=0.01).create_note(
+        "T", notebook_id="n1"
+    )
+    assert out.status == ("misplaced" if creates else "unconfirmed")
+    assert "1 new notebook(s)" in out.message
+
+
+def test_no_new_notebook_means_no_notice_and_uncategorized_never_checks():
+    src = _source(_nb("n1", "Project", ["Project"]))
+    out = _svc(src, _App(src, notebooks=("n1",))).create_note("T", notebook_id="n1")
+    assert out.status == "created" and "new notebook" not in out.message
+    src.state_error = RuntimeError("must not be read")
+    assert _svc(src, _App(src)).create_note("Plain").status == "created"
+
+
+def test_a_failed_re_read_keeps_the_status_and_adds_nothing(monkeypatch):
+    src = _source(_nb("n1", "Project", ["Project"]))
+    app = _App(src, notebooks=("n1",))
+    real = FakeSnapshot.notebook_state
+    calls = {"n": 0}
+
+    def flaky(self):
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise RuntimeError("boom upnote://secret")
+        return real(self)
+
+    monkeypatch.setattr(FakeSnapshot, "notebook_state", flaky)
+    out = _svc(src, app).create_note("T", notebook_id="n1")
+    assert out.status == "created" and "secret" not in out.model_dump_json()
+    assert "new notebook" not in out.message and len(app.urls) == 1
+
+
+def test_the_notebook_is_judged_in_the_snapshot_taken_just_before_opening(monkeypatch):
+    # TOCTOU: a notebook renamed after an earlier read is judged by the newest state
+    src = _source(_nb("n1", "Project", ["Project"]))
+    app = _App(src, notebooks=("n1",))
+    real = FakeSource.snapshot
+    opened = {"n": 0}
+
+    def snapshot(self):
+        opened["n"] += 1
+        if opened["n"] == 1:  # the first snapshot sees the notebook renamed
+            src.notebooks = [_nb("n1", "Renamed", ["Renamed"])]
+        return real(self)
+
+    monkeypatch.setattr(FakeSource, "snapshot", snapshot)
+    out = _svc(src, app).create_note("T", notebook_id="n1")
+    assert _params(app.urls[0])["notebook"] == "Renamed" and out.status == "created"
+    assert opened["n"] <= 3  # one decision snapshot, then polling and the re-read
+
+
+def test_a_notebook_made_unaddressable_before_opening_is_refused():
+    src = _source(_nb("n1", "Project", None))  # the newest state has a twin: no path
+    app = _App(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", notebook_id="n1")
+    assert info.value.code == "notebook_unaddressable" and app.urls == []

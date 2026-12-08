@@ -157,3 +157,22 @@ def test_invalid_title_is_rejected(enabled: StdioSession, guard: Guard, title: s
     assert "upnote://" not in text
     enabled.close()
     assert guard.launches == []
+
+
+def test_other_space_refuses_a_notebook_request_over_stdio(tmp_path: Path, guard: Guard):
+    from tests.fixtures.synthetic_db import _Db
+
+    d = _Db()
+    d.notebook("n1", "Project")
+    d.workspace("w", "Secret space name", locked=0)
+    db = d.write(tmp_path / "s.sqlite3")
+    env = guard.env(tmp_path, enable=True)
+    env["UPNOTE_MCP_DB_PATH"] = str(db)
+    s = StdioSession(env)
+    try:
+        is_error, body, text = s.call("create_note", {"title": "T", "notebook_id": "n1"})
+        assert is_error and body["code"] == "space_uncertain"
+        assert "Secret" not in text and "Project" not in text
+    finally:
+        s.close()
+    assert guard.launches == []

@@ -621,3 +621,43 @@ def test_a_template_with_br_is_created_not_unconfirmed():
         "독서 노트", TEMPLATE
     )
     assert out.status == "created" and out.id == "tpl"
+
+
+# -- Q-03 review: <br> inside code or escaped stays text ----------------------------------
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "`alpha<br>beta`",
+        "``alpha<br>beta``",
+        "```\nalpha<br>beta\n```",
+        "~~~\nalpha<br>beta\n~~~",
+        "    alpha<br>beta",
+        "\talpha<br>beta",
+        "alpha\\<br>beta",
+    ],
+)
+def test_br_in_code_or_escaped_is_not_turned_into_a_space(request_text):
+    assert "<br" in body_key(request_text, True) or "br>" in body_key(request_text, True)
+    assert body_key(request_text, True) != "alpha beta"
+
+
+def test_br_outside_code_still_becomes_a_space_next_to_code():
+    assert body_key("`a<br>b` x<br>y", True) == "a<br>b x y"
+    assert body_key("```\nk<br>l\n```\nm<br>n", True) == "k<br>l m n"
+
+
+def test_a_code_span_request_is_not_created_by_a_note_with_the_spaced_text():
+    src = FakeSource([])
+
+    def opener(url):
+        title = _params(url)["title"]
+        src.visible.append(
+            note("o", title, text=f"{title}\nalpha beta", created=time.time() * 1000)
+        )
+
+    out = NoteService(src, opener=opener, wait_s=0.1, poll_s=0.01).create_note(
+        "T", "`alpha<br>beta`"
+    )
+    assert out.status == "unconfirmed" and out.id is None
