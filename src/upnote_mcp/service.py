@@ -26,8 +26,10 @@ Design decisions (T-04):
 - ``SourceError`` messages are never echoed; a fixed message per code is used instead.
 - ``create_note`` (C-01) never writes the database: it opens UpNote's URL scheme, then looks
   for the new note read-only. Not found in time means ``unconfirmed``, never a retry, so a
-  slow app cannot cause duplicates. Notes are created without a notebook (uncategorized):
-  the URL scheme creates a notebook for an unknown title, so none is ever sent (0.3.0).
+  slow app cannot cause duplicates. Without a notebook the note is uncategorized. With
+  ``notebook_id``/``notebook`` (C-02) the server sends the notebook's top-down title path, but
+  only when the app would reach exactly that notebook (it creates every unknown step), and it
+  checks the new note's notebook afterwards: ``misplaced`` when it landed elsewhere.
 """
 
 from __future__ import annotations
@@ -59,6 +61,7 @@ from upnote_mcp.models import (
 )
 from upnote_mcp.records import (
     LocalDates,
+    NotebookRecord,
     NoteFilter,
     NoteRecord,
     NoteSource,
@@ -94,6 +97,8 @@ CREATE_WAIT_S = 10.0
 CREATE_POLL_S = 0.5
 CREATE_WINDOW_MS = 60_000  # notes created this long before the call count as "existing"
 CREATE_SKEW_MS = 2_000  # clock slack: a new note was created at most this long before the call
+MAX_CANDIDATES = 20  # ambiguous_notebook lists at most this many notebooks
+MAX_PATH_DEPTH = 50  # a shown path stops here (visible notebooks cannot loop)
 
 
 ErrorCode = Literal[
@@ -108,6 +113,9 @@ ErrorCode = Literal[
     "source_corrupt",
     "busy",
     "app_unavailable",
+    "notebook_not_found",
+    "ambiguous_notebook",
+    "notebook_unaddressable",
 ]
 
 _SOURCE_MESSAGES: dict[str, str] = {
@@ -718,14 +726,19 @@ class NoteService:
         title: str,
         text: str = "",
         markdown: bool = True,
+        notebook_id: str | None = None,
+        notebook: str | None = None,
     ) -> CreateNoteOut:
         t = _line("title", title, strip=True)
         if not isinstance(text, str):
             raise ServiceError("invalid_argument", "text must be text.")
         if not isinstance(markdown, bool):
             raise ServiceError("invalid_argument", "markdown must be true or false.")
+        if notebook_id is not None and notebook is not None:
+            raise ServiceError("invalid_argument", "Give notebook_id or notebook, not both.")
+        target_id, path = self._resolve_notebook(notebook_id, notebook)
         try:
-            url = note_url(t, text, markdown)
+            url = note_url(t, text, markdown, path)
         except UnicodeEncodeError:  # a lone UTF-16 surrogate (JSON "\ud800") cannot be encoded
             raise ServiceError("invalid_argument", "title and text must be valid text.") from None
         if len(url) > MAX_URL_LEN:
@@ -750,7 +763,19 @@ class NoteService:
         except Exception:  # noqa: BLE001 - unknown opener failure: delivery is unknown
             sent_uncertain = True
         key = body_key(text, markdown)
-        found = self._wait_new(t, key, started - CREATE_SKEW_MS, since, before)
+        found = self._wait_new(t, key, started - CREATE_SKEW_MS, since, before, target_id)
+        if len(found) == 1 and target_id is not None and target_id not in found[0].notebook_ids:
+            rec = found[0]
+            return CreateNoteOut(
+                status="misplaced",
+                id=rec.id,
+                title=_clip(rec.title, MAX_TITLE_LEN),
+                notebookIds=list(rec.notebook_ids),
+                message=(
+                    "The note was created in another notebook than requested (see notebookIds). "
+                    "Move it in UpNote; do not retry, that would create a duplicate."
+                ),
+            )
         if len(found) == 1:
             rec = found[0]
             return CreateNoteOut(
@@ -772,6 +797,8 @@ class NoteService:
                 f"{self._wait_s:g} seconds (UpNote may be closed or slow, or the note went to "
                 "another space)"
             )
+        if target_id is not None:
+            why += " (a notebook was requested: check it too)"
         return CreateNoteOut(
             status="unconfirmed",
             id=None,
@@ -783,13 +810,69 @@ class NoteService:
             ),
         )
 
+    def _resolve_notebook(
+        self, notebook_id: str | None, notebook: str | None
+    ) -> tuple[str | None, str | None]:
+        """(notebook id, URL path) for the requested notebook, ``(None, None)`` if none asked.
+
+        Nothing is opened before this succeeds. A hidden notebook looks like a missing one, and
+        no error names a notebook the caller cannot already see.
+        """
+        if notebook_id is None and notebook is None:
+            return None, None
+        wanted = _check_id("notebook_id", notebook_id) if notebook_id is not None else None
+        name = _line("notebook", notebook, strip=True) if notebook is not None else None
+        with self._snap() as snap:
+            recs = list(snap.list_notebooks())
+        if wanted is not None:
+            hits = [r for r in recs if r.id == wanted]
+        else:
+            hits = [r for r in recs if r.title == name]
+        if not hits:
+            raise ServiceError("notebook_not_found", "Notebook not found; nothing was created.")
+        if len(hits) > 1:
+            by_id = {r.id: r for r in recs}
+
+            def shown(r: NotebookRecord) -> str:
+                names = [r.title]
+                up = by_id.get(r.parent_id or "")
+                while up is not None and len(names) < MAX_PATH_DEPTH:
+                    names.append(up.title)
+                    up = by_id.get(up.parent_id or "")
+                return _clip(" / ".join(reversed(names)), MAX_TITLE_LEN)
+
+            lines = [f"- {r.id}: {shown(r)}" for r in hits[:MAX_CANDIDATES]]
+            more = "\n..." if len(hits) > MAX_CANDIDATES else ""
+            raise ServiceError(
+                "ambiguous_notebook",
+                f"{len(hits)} notebooks have this name; nothing was created. Ask the user which "
+                "one, then call again with notebook_id:\n" + "\n".join(lines) + more,
+            )
+        rec = hits[0]
+        if rec.url_path is None:
+            raise ServiceError(
+                "notebook_unaddressable",
+                "UpNote's URL scheme cannot target this notebook safely (it could create a "
+                "new notebook or pick another one); nothing was created. Create the note "
+                "without a notebook and move it in UpNote.",
+            )
+        return rec.id, "/".join(rec.url_path)
+
     def _wait_new(
-        self, title: str, key: str, created_from: float, since: float, before: set[str]
+        self,
+        title: str,
+        key: str,
+        created_from: float,
+        since: float,
+        before: set[str],
+        notebook_id: str | None = None,
     ) -> list[NoteRecord]:
         """New notes: not in ``before``, created at or after ``created_from``, body key ``key``.
 
         Notes with the same title but another body are other people's notes (or another
-        request's): they are not candidates, so polling goes on.
+        request's): they are not candidates, so polling goes on. A single candidate that is
+        not (yet) in ``notebook_id`` is awaited until the deadline, since the app may write
+        the note before its notebook link; then it is returned as it is.
         """
         deadline = time.monotonic() + self._wait_s
         while True:
@@ -805,10 +888,10 @@ class NoteService:
                     ]
             except Exception:  # noqa: BLE001 - busy or unexpected: keep looking, never fail
                 new = []
-            if new:
+            if new and (len(new) > 1 or notebook_id is None or notebook_id in new[0].notebook_ids):
                 return new
             if time.monotonic() >= deadline:
-                return []
+                return new
 
 
 # ------------------------------------------------------------------------------ utils

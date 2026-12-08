@@ -29,7 +29,7 @@ CREATE_INSTRUCTIONS = (
 )
 
 
-CREATE_ARGS = frozenset({"title", "text", "markdown"})
+CREATE_ARGS = frozenset({"title", "text", "markdown", "notebook_id", "notebook"})
 
 
 class _Server(MCPServer):
@@ -49,7 +49,7 @@ class _Server(MCPServer):
                     {
                         "code": "invalid_argument",
                         "message": "Unsupported argument. create_note accepts only "
-                        "title, text and markdown; nothing was created.",
+                        "title, text, markdown, notebook_id and notebook; nothing was created.",
                     }
                 )
             )

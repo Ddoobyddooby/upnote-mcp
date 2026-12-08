@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import unicodedata
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -94,6 +96,9 @@ class Access:
     notebooks: dict[str, NotebookInfo]  # visible notebooks
     notebook_notes: dict[str, frozenset[str]]  # visible notebook -> visible notes
     tag_counts: dict[str, int]  # visible tag title (no '#') -> visible notes
+    # visible notebook -> titles from the top level down when UpNote's URL scheme reaches
+    # exactly this notebook by that path, else None (see ``_url_path``)
+    notebook_paths: dict[str, tuple[str, ...] | None]
 
 
 @dataclass(slots=True)
@@ -150,6 +155,43 @@ def _chain(nb_id: str, nbs: dict[str, _Nb]) -> tuple[list[str], bool]:
         seen.append(cur)
         cur = nbs[cur].parent
     return seen, False
+
+
+def _bad_step(title: str) -> bool:
+    """A title the URL path cannot carry: empty, padded, holding '/' or a control/line char."""
+    return (
+        not title
+        or title != title.strip()
+        or "/" in title
+        or any(unicodedata.category(c) in ("Cc", "Zl", "Zp") for c in title)
+    )
+
+
+def _url_path(
+    nb_id: str,
+    nbs: dict[str, _Nb],
+    chain: list[str],
+    clean: Callable[[str], bool],
+    twins: Counter[tuple[str | None, str]],
+) -> tuple[str, ...] | None:
+    """Top-down titles for the URL ``notebook`` value, or None when the app could pick or
+    create another notebook (C-02, PLAN section 3 item 12).
+
+    The app walks the path and reuses a notebook with the same title under the same parent,
+    else creates one. So every step must exist, be usable and be the ONLY undeleted notebook
+    (hidden ones and other spaces included) with that title (case-folded) under its parent.
+    """
+    path: list[str] = []
+    for x in reversed(chain):
+        nb = nbs[x]
+        if (
+            not clean(x)
+            or _bad_step(nb.title)
+            or twins[(nb.parent, nb.title.strip().casefold())] != 1
+        ):
+            return None
+        path.append(nb.title)
+    return tuple(path)
 
 
 def _tag_key(title: str) -> str:
@@ -306,6 +348,12 @@ def compute_access(con: sqlite3.Connection, allowed_spaces: frozenset[str]) -> A
     tag_counts: Counter[str] = Counter()
     for tags in note_tags.values():
         tag_counts.update(tags)
+    twins: Counter[tuple[str | None, str]] = Counter(
+        (nb.parent, nb.title.strip().casefold()) for nb in nbs.values() if not nb.deleted
+    )
+    paths = {
+        i: _url_path(i, nbs, chains[i][0], lambda x: x in visible_nbs, twins) for i in visible_nbs
+    }
     infos = {
         i: NotebookInfo(nbs[i].title, nbs[i].parent if nbs[i].parent in visible_nbs else None)
         for i in visible_nbs
@@ -317,4 +365,5 @@ def compute_access(con: sqlite3.Connection, allowed_spaces: frozenset[str]) -> A
         notebooks=infos,
         notebook_notes={k: frozenset(v) for k, v in nb_notes.items()},
         tag_counts=dict(tag_counts),
+        notebook_paths=paths,
     )

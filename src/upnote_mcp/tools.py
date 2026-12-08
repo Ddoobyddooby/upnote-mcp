@@ -150,9 +150,16 @@ def register_tools(server: MCPServer, service: NoteService, *, create: bool = Fa
             "Create a new note in the UpNote desktop app. Only use this when the user explicitly "
             "asks to create a note. title: one line, 1-200 characters. text: the body, Markdown "
             "by default (markdown=false keeps plain text; single line breaks then collapse). "
-            "The note is created uncategorized (no notebook can be chosen). "
-            "Returns status 'created' with the new "
-            "note id, or 'unconfirmed' when the note was not found in time: do not retry "
+            "Without notebook_id/notebook (give at most one) the note is created uncategorized; "
+            "an existing visible notebook can be named by notebook_id (from list_notebooks) or "
+            "by exact, case-sensitive name. If several notebooks share that name, nothing is "
+            "created and the candidates (id and path) come back as ambiguous_notebook: show "
+            "them to the user, let them choose, then call again with notebook_id. Notebooks "
+            "are never created; one UpNote cannot target safely is refused with "
+            "notebook_unaddressable. "
+            "Returns status 'created' with the new note id, 'misplaced' when the note was "
+            "created in another notebook than requested (tell the user to move it in UpNote, do "
+            "not retry), or 'unconfirmed' when the note was not found in time: do not retry "
             "without checking, to avoid duplicates. Editing and deleting are not supported."
         )
     )
@@ -160,5 +167,7 @@ def register_tools(server: MCPServer, service: NoteService, *, create: bool = Fa
         title: StrictStr,
         text: StrictStr = "",
         markdown: StrictBool = True,
+        notebook_id: StrictStr | None = None,
+        notebook: StrictStr | None = None,
     ) -> CreateNoteOut:
-        return _run(lambda: service.create_note(title, text, markdown))
+        return _run(lambda: service.create_note(title, text, markdown, notebook_id, notebook))

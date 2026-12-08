@@ -54,7 +54,7 @@ Full instructions (scopes, configuration, removal, macOS permissions, Windows no
 | `list_notebooks` | Accessible notebooks with the verified hierarchy |
 | `list_tags` | Accessible tags with note counts |
 | `get_source_status` | Connection/schema state and read time (no paths, no account data) |
-| `create_note` | **Only with `UPNOTE_MCP_ENABLE_CREATE=1`.** Ask UpNote to create a note (title and Markdown text; created uncategorized, no notebook choice yet; confirmed by matching title and text, other arguments are refused); see [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7-creating-notes-optional) |
+| `create_note` | **Only with `UPNOTE_MCP_ENABLE_CREATE=1`.** Ask UpNote to create a note (title and Markdown text; optional `notebook_id` or `notebook` name of an existing notebook, otherwise uncategorized; confirmed by matching title and text, other arguments are refused); see [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7-creating-notes-optional) |
 
 Limits: `limit` default 20, max 100; query 1-200 characters; note text chunks of at most
 10,000 characters; preview 300 characters. The serialized result (UTF-8 JSON DTO) is at most 64 KiB; the MCP

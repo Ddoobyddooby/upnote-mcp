@@ -5,6 +5,25 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `create_note` accepts `notebook_id` or `notebook` (name, exact and case-sensitive; not both) to create the note
+  in an existing notebook. The server sends UpNote the notebook's path from the top level and refuses, before
+  anything is opened, paths that could reach another notebook or create a new one (`notebook_unaddressable`:
+  empty, padded or `/`-containing titles, or a title shared with another undeleted notebook under the same parent,
+  hidden ones included). Unknown or hidden ids and unmatched names are `notebook_not_found`; a name shared by several
+  visible notebooks is `ambiguous_notebook` with up to 20 candidates (id and path) so the user can choose and call
+  again with `notebook_id`. After creating, the new note's notebook is checked: `created`, or the new status
+  `misplaced` (the note exists in another notebook; move it in UpNote, do not retry). New error codes
+  `notebook_not_found`, `ambiguous_notebook`, `notebook_unaddressable`.
+
+### Fixed
+- A Markdown body containing `<br>` (also `<br/>`, `<br />`) was created by UpNote but reported `unconfirmed`;
+  `<br>` now counts as whitespace when the new note is matched.
+
+### Known limits
+- The server cannot see which space UpNote currently shows; with a non-default space open, UpNote may resolve the
+  notebook path there and create a notebook (reported as `misplaced` or `unconfirmed`, not undone).
+
 ## [0.4.0] - 2026-12-08 (alpha, macOS and Windows)
 
 ### Added

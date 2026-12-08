@@ -28,9 +28,12 @@ class OpenError(Exception):
         self.uncertain = uncertain
 
 
-def note_url(title: str, text: str, markdown: bool) -> str:
+def note_url(title: str, text: str, markdown: bool, notebook: str | None = None) -> str:
+    """``notebook``: the top-down path ``Parent/Child`` (the app creates missing steps)."""
     params = {"title": title, "text": text}
     params["markdown"] = "true" if markdown else "false"
+    if notebook is not None:
+        params["notebook"] = notebook
     # safe="" (urlencode default): '/', '&', '#', '+', '?' and '=' are all percent-encoded.
     return "upnote://x-callback-url/note/new?" + urlencode(params, quote_via=quote)
 

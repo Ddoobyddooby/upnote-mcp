@@ -171,6 +171,7 @@ class _UpNoteSnapshot:
                 title=info.title,
                 parent_id=info.parent_id,
                 note_count=len(a.notebook_notes[nb_id]),
+                url_path=a.notebook_paths[nb_id],
             )
             for nb_id, info in sorted(a.notebooks.items(), key=lambda kv: (kv[1].title, kv[0]))
         ]

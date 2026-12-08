@@ -60,6 +60,9 @@ class NotebookRecord:
     title: str
     parent_id: str | None  # None for roots or when the parent is not visible
     note_count: int  # visible notes only
+    # C-02: titles from the top level down that UpNote's URL ``notebook`` value resolves to
+    # exactly this notebook; None when the app could pick or create another one (never shown)
+    url_path: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
