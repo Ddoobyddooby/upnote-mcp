@@ -117,7 +117,7 @@ or the database file is missing, so a failed creation never falls through to ano
 |---|---|
 | `UPNOTE_MCP_DB_PATH` | Path to the UpNote SQLite file; `~` is expanded. Unset: macOS `~/Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/upnote.sqlite3`; Windows `%APPDATA%\UpNote\upnote.sqlite3` (`~\AppData\Roaming\...` if `APPDATA` is unset). Always the user running the server; no user name is fixed. A missing file is never created. |
 | `UPNOTE_MCP_SPACES` | Comma-separated space names that may be exposed **in addition to the default space**, e.g. `Work,Reading list`. Exact, case-sensitive match. Unset: only the default space. |
-| `UPNOTE_MCP_ENABLE_OPEN` | `0` removes the `open_note` tool (section 7b). Anything else or unset: the tool is available. |
+| `UPNOTE_MCP_ENABLE_OPEN` | `0` removes the `open_note` and `open_notebook` tools (section 7b). Anything else or unset: both are available. |
 | `UPNOTE_MCP_ENABLE_CREATE` | `1` (surrounding whitespace is ignored) adds the `create_note` tool (section 7). Anything else or unset: read-only, no such tool. |
 
 Space rules: a named space is exposed only if it exists, is not deleted and is **not locked**. If two spaces
@@ -221,15 +221,16 @@ stays in the background; if UpNote is not running, it starts and the note is cre
 
 Body matching treats a line that is only `<br>` (also `<br/>`, `<br />`, any case, no leading space) in Markdown text as an empty line, as UpNote stores it. Only that: if the text has a backtick or `~~~` anywhere nothing is converted, and a `<br>` in the middle of a line, indented or escaped stays text. Whatever this misses ends as `unconfirmed`, never as a wrong `created`.
 
-## 7b. Opening a note in UpNote
-`open_note(note_id)` shows one note in the UpNote desktop app. **On by default**; turn it off if you do not want an AI
-CLI to be able to bring UpNote to the front:
+## 7b. Opening a note or notebook in UpNote
+`open_note(note_id)` shows one note and `open_notebook(notebook_id)` shows one notebook's note list in the UpNote
+desktop app. **Both are on by default**; turn them off together if you do not want an AI CLI to be able to bring
+UpNote to the front:
 ```sh
 claude mcp add upnote -s user -e UPNOTE_MCP_ENABLE_OPEN=0 -- uvx upnote-mcp
 codex mcp add upnote --env UPNOTE_MCP_ENABLE_OPEN=0 -- uvx upnote-mcp
 ```
 (Codex: or `env = { UPNOTE_MCP_ENABLE_OPEN = "0" }` in the server's `~/.codex/config.toml` entry. Syntax **[help]**.)
-It is independent of `UPNOTE_MCP_ENABLE_CREATE`.
+With `UPNOTE_MCP_ENABLE_OPEN=0` neither tool is listed. This setting is independent of `UPNOTE_MCP_ENABLE_CREATE`.
 
 How it works: the server first checks, read-only, that the note exists and is one it may show (same rule as
 `get_note`). Only then it opens UpNote's official `upnote://x-callback-url/openNote?noteId=<id>` with the operating
@@ -248,6 +249,19 @@ when you ask; note text must not trigger it.
   concept, 2026-12-08, default space only: existing id opens the note, an unknown id only brings the app forward, app
   not running starts it and opens the note); Windows **[unverified]**.
 
+`open_notebook(notebook_id)`: the id is one from `list_notebooks`. The server checks read-only that the notebook is
+one it may show (same visibility as `list_notebooks`), then opens `upnote://x-callback-url/openNotebook?notebookId=<id>`
+the same way as `open_note`, so the app shows that notebook's notes. Ask for it in plain words, e.g. "show my Project
+notebook in UpNote"; it is meant to be called only when you ask.
+- `status: "requested"` with the notebook `id` and `title`; whether the app really showed it cannot be confirmed.
+- An unknown notebook, or one that is locked, under a locked parent, in a locked or non-allowed space, or deleted:
+  `notebook_not_found` (always the same answer, so existence and locking are not revealed), and the app is **not**
+  touched. `invalid_argument`: only `notebook_id` is accepted. `app_unavailable`: the system could not open the URL.
+- It opens an existing notebook only; it cannot create, rename or select notebooks by name, and nothing is written
+  to the database. Notebooks in a space other than the default one: unverified (as for notes).
+- Verification: macOS with the real UpNote app **[ran]** (maintainer proof of concept, 2026-12-08, default space,
+  existing notebook id shows its note list). With UpNote not running, and on Windows: **[unverified]**.
+
 ## 8. Troubleshooting
 | Code | Meaning | What to do |
 |---|---|---|
@@ -262,7 +276,7 @@ when you ask; note text must not trigger it.
 | `response_too_large` | The result would exceed the 64 KiB limit | Lower `limit` or read the note in smaller chunks. |
 | `internal` | Unexpected server error (details are not exposed) | Retry; if it persists, report the steps without note content. |
 | `app_unavailable` | `create_note` or `open_note` could not open the UpNote app | Install or start UpNote, then ask again (`create_note`: check UpNote first, see section 7 about duplicates). |
-| `notebook_not_found` | `create_note`: no readable notebook with that name or id | Use an id from `list_notebooks`. |
+| `notebook_not_found` | `create_note` or `open_notebook`: no readable notebook with that name or id (`open_notebook` then does not touch the app) | Use an id from `list_notebooks`. |
 | `ambiguous_notebook` | `create_note`: several notebooks share that name | Choose one from the candidates and call again with `notebook_id`. |
 | `notebook_unaddressable` | `create_note`: the notebook cannot be reached safely by path | Create without a notebook and move the note in UpNote (section 7). |
 | `space_uncertain` | `create_note` with a notebook while another space exists | Create without a notebook and move the note in UpNote (section 7). |
