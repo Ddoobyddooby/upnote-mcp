@@ -360,7 +360,9 @@ guard = Guard(ROOT)
 ctl_env = guard.env(ROOT, enable=False)
 ctl_code = ("import os, subprocess\n"
             "try:\n"
-            "    (os.startfile('upnote://x') if os.name == 'nt' else subprocess.run(['open', '-g', 'upnote://x']))\n"
+            # a missing file, not an upnote:// URL: if the guard did not load, nothing is opened
+            "    p = os.path.join(os.getcwd(), 'd03-no-such-file.txt')\n"
+            "    (os.startfile(p) if os.name == 'nt' else subprocess.run(['open', '-g', p]))\n"
             "    print('LAUNCHED')\n"
             "except PermissionError:\n"
             "    print('BLOCKED')\n")
