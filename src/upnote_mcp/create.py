@@ -43,6 +43,11 @@ def open_note_url(note_id: str) -> str:
     return "upnote://x-callback-url/openNote?noteId=" + quote(note_id, safe="")
 
 
+def open_notebook_url(notebook_id: str) -> str:
+    """URL that makes UpNote list the notes of the notebook with this id."""
+    return "upnote://x-callback-url/openNotebook?notebookId=" + quote(notebook_id, safe="")
+
+
 _BLOCK_MARK = re.compile(r"^\s*(?:#+|>+|[-*+]|\d+[.)]|\[[ xX]\])(?:\s+|$)")
 _LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)]*\)")  # [text](url) keeps "text"; images are left
 _TABLE_RULE = re.compile(r"^[\s|:\-]*\|[\s|:\-]*$")  # |---|:-:| (needs a pipe: "---" is not one)
