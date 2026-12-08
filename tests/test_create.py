@@ -577,3 +577,42 @@ async def test_read_tools_keep_ignoring_unknown_arguments():
     async with Client(create_server(FakeSource([]), create=True)) as c:
         r = await c.call_tool("list_notebooks", {"extra": 1})
     assert not r.is_error
+
+
+# -- Q-03: <br> in a Markdown body --------------------------------------------------------
+
+# UpNote keeps <br> as an empty line; rules, empty list items and bold headings leave no text
+# of their own (hand-written, independent of body_key).
+TEMPLATE = "### **[ 개 요 ]**\n<br>\n- \n* * *\n- 저자: <br />\n<BR/>끝"
+TEMPLATE_STORED = "[ 개 요 ]\n\n\n저자:\n\n끝"
+
+
+@pytest.mark.parametrize("br", ["<br>", "<br/>", "<br />", "<BR>", "<Br  / >".replace("/ >", "/>")])
+def test_body_key_treats_br_as_whitespace_in_markdown(br):
+    assert body_key(f"a{br}b", True) == "a b"
+    assert body_key(f"a{br}b", True) == stored_body_key("T\na\n\nb")
+    assert body_key(f"a {br} b", True) == "a b"
+
+
+def test_body_key_keeps_br_as_text_in_plain_mode():
+    assert body_key("a<br>b", False) == "a<br>b"
+
+
+def test_body_key_matches_the_template_with_br_rules_and_empty_items():
+    assert (
+        body_key(TEMPLATE, True) == stored_body_key("T\n" + TEMPLATE_STORED) == "[ 개 요 ] 저자: 끝"
+    )
+
+
+def test_a_template_with_br_is_created_not_unconfirmed():
+    src = FakeSource([])
+
+    def opener(url):
+        title = _params(url)["title"]
+        stored = f"{title}\n{TEMPLATE_STORED}"
+        src.visible.append(note("tpl", title, text=stored, created=time.time() * 1000))
+
+    out = NoteService(src, opener=opener, wait_s=0.5, poll_s=0.01).create_note(
+        "독서 노트", TEMPLATE
+    )
+    assert out.status == "created" and out.id == "tpl"

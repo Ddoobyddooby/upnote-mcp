@@ -39,6 +39,7 @@ _BLOCK_MARK = re.compile(r"^\s*(?:#+|>+|[-*+]|\d+[.)]|\[[ xX]\])(?:\s+|$)")
 _LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)]*\)")  # [text](url) keeps "text"; images are left
 _TABLE_RULE = re.compile(r"^[\s|:\-]*\|[\s|:\-]*$")  # |---|:-:| (needs a pipe: "---" is not one)
 _DROPPED = re.compile("[|​*_`~]")  # table pipes, zero-width space, inline markers
+_BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)  # UpNote stores <br> as an empty line
 _SPACES = re.compile(r"\s+")  # any whitespace run (incl. U+00A0 and line breaks) = one space
 
 
@@ -57,7 +58,7 @@ def body_key(text: str, markdown: bool) -> str:
     """
     if markdown:
         lines = []
-        for line in _LINK.sub(r"\1", text).splitlines():
+        for line in _LINK.sub(r"\1", _BREAK.sub(" ", text)).splitlines():
             if _TABLE_RULE.match(line):  # UpNote drops the header separator row
                 continue
             while m := _BLOCK_MARK.match(line):
