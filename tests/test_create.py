@@ -584,23 +584,30 @@ async def test_read_tools_keep_ignoring_unknown_arguments():
     assert not r.is_error
 
 
-# -- Q-03: <br> in a Markdown body --------------------------------------------------------
+# -- Q-03: a line that is only <br> in a Markdown body --------------------------------------
 
-# UpNote keeps <br> as an empty line; rules, empty list items and bold headings leave no text
-# of their own (hand-written, independent of body_key).
-TEMPLATE = "### **[ 개 요 ]**\n<br>\n- \n* * *\n- 저자: <br />\n<BR/>끝"
-TEMPLATE_STORED = "[ 개 요 ]\n\n\n저자:\n\n끝"
+# UpNote keeps such a line as an empty line; rules, empty list items and bold headings leave no
+# text of their own (hand-written, independent of body_key). The rule is deliberately narrow.
+TEMPLATE = "<br>\n### **[ 개 요 ]**\n<br>\n<br>\n- \n* * *\n- 저자:\n<BR/>  \n끝\n<br />"
+TEMPLATE_STORED = "\n[ 개 요 ]\n\n\n\n저자:\n\n끝\n"
 
 
-@pytest.mark.parametrize("br", ["<br>", "<br/>", "<br />", "<BR>", "<Br  / >".replace("/ >", "/>")])
-def test_body_key_treats_br_as_whitespace_in_markdown(br):
-    assert body_key(f"a{br}b", True) == "a b"
-    assert body_key(f"a{br}b", True) == stored_body_key("T\na\n\nb")
-    assert body_key(f"a {br} b", True) == "a b"
+@pytest.mark.parametrize("br", ["<br>", "<br/>", "<br />", "<BR>", "<Br\t/>", "<br>   "])
+def test_a_line_that_is_only_br_becomes_an_empty_line(br):
+    assert body_key(f"a\n{br}\nb", True) == "a b" == stored_body_key("T\na\n\nb")
+    assert body_key(f"{br}\n{br}\na\n{br}", True) == "a"  # first, last and consecutive
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    ["a<br>b", "a <br> b", "  <br>", "\t<br>", r"a\<br>b", r"\<br>", "<br>x", "<br><br>", "- <br>"],
+)
+def test_any_other_br_is_left_as_text(request_text):
+    assert "br" in body_key(request_text, True)
 
 
 def test_body_key_keeps_br_as_text_in_plain_mode():
-    assert body_key("a<br>b", False) == "a<br>b"
+    assert body_key("a\n<br>\nb", False) == "a <br> b"
 
 
 def test_body_key_matches_the_template_with_br_rules_and_empty_items():
@@ -623,32 +630,30 @@ def test_a_template_with_br_is_created_not_unconfirmed():
     assert out.status == "created" and out.id == "tpl"
 
 
-# -- Q-03 review: <br> inside code or escaped stays text ----------------------------------
+# -- Q-03 re-review: anything that may be code is not touched ------------------------------
 
 
 @pytest.mark.parametrize(
     "request_text",
     [
         "`alpha<br>beta`",
+        "`alpha\n<br>\nbeta`",  # a multi-line code span
         "``alpha<br>beta``",
-        "```\nalpha<br>beta\n```",
-        "~~~\nalpha<br>beta\n~~~",
-        "    alpha<br>beta",
-        "\talpha<br>beta",
-        "alpha\\<br>beta",
+        "```\nalpha\n<br>\nbeta\n```",
+        "~~~\nalpha\n<br>\nbeta\n~~~",
+        "````\n```\n<br>\n```\n````",  # a closing fence shorter than the opening one
+        "a\n<br>\nb `c`",  # one backtick anywhere switches the conversion off
+        "a\n<br>\nb ~~~",
     ],
 )
-def test_br_in_code_or_escaped_is_not_turned_into_a_space(request_text):
-    assert "<br" in body_key(request_text, True) or "br>" in body_key(request_text, True)
-    assert body_key(request_text, True) != "alpha beta"
+def test_with_a_code_mark_nothing_is_converted(request_text):
+    assert "br>" in body_key(request_text, True)
 
 
-def test_br_outside_code_still_becomes_a_space_next_to_code():
-    assert body_key("`a<br>b` x<br>y", True) == "a<br>b x y"
-    assert body_key("```\nk<br>l\n```\nm<br>n", True) == "k<br>l m n"
-
-
-def test_a_code_span_request_is_not_created_by_a_note_with_the_spaced_text():
+@pytest.mark.parametrize(
+    "request_text", ["`alpha\n<br>beta`", "`alpha<br>beta`", "```\nalpha\n<br>\nbeta\n```"]
+)
+def test_a_note_with_the_spaced_text_is_not_taken_for_a_code_request(request_text):
     src = FakeSource([])
 
     def opener(url):
@@ -657,7 +662,5 @@ def test_a_code_span_request_is_not_created_by_a_note_with_the_spaced_text():
             note("o", title, text=f"{title}\nalpha beta", created=time.time() * 1000)
         )
 
-    out = NoteService(src, opener=opener, wait_s=0.1, poll_s=0.01).create_note(
-        "T", "`alpha<br>beta`"
-    )
+    out = NoteService(src, opener=opener, wait_s=0.1, poll_s=0.01).create_note("T", request_text)
     assert out.status == "unconfirmed" and out.id is None
