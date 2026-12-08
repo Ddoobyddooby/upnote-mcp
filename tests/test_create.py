@@ -41,7 +41,7 @@ def test_note_url_round_trips_every_character():
     assert " " not in url and "\n" not in url and "+" not in url.split("?", 1)[1]
 
 
-def test_note_url_never_has_a_notebook_and_sends_markdown_false():
+def test_note_url_without_a_notebook_has_no_notebook_key_and_sends_markdown_false():
     p = _params(note_url("T", "", markdown=False))
     assert p == {"title": "T", "text": "", "markdown": "false"}  # no "notebook" key
 
@@ -120,8 +120,9 @@ def _convert(text: str, markdown: bool) -> str:
 class _App:
     """Fake UpNote: records URLs and, unless told otherwise, adds the note to the source."""
 
-    def __init__(self, src: FakeSource, *, creates=True, hidden=False, copies=1):
+    def __init__(self, src: FakeSource, *, creates=True, hidden=False, copies=1, notebooks=()):
         self.src, self.creates, self.hidden, self.copies = src, creates, hidden, copies
+        self.notebooks = notebooks  # where the fake app files the new note
         self.urls: list[str] = []
 
     def __call__(self, url: str) -> None:
@@ -134,6 +135,7 @@ class _App:
                     p["title"],
                     text=p["title"] + "\n" + _convert(p["text"], p["markdown"] == "true"),
                     created=time.time() * 1000,
+                    notebooks=self.notebooks,
                 )
                 (self.src.hidden if self.hidden else self.src.visible).append(rec)
 
@@ -393,11 +395,14 @@ def test_unexpected_error_while_polling_is_unconfirmed_not_internal(monkeypatch)
 
 
 @pytest.mark.anyio
-async def test_tool_schema_has_no_notebook_argument():
+async def test_tool_schema_lists_the_notebook_arguments():
     async with Client(create_server(FakeSource([]), create=True)) as c:
         tool = next(t for t in (await c.list_tools()).tools if t.name == "create_note")
-        assert set(tool.input_schema["properties"]) == {"title", "text", "markdown"}
-        assert "notebook" not in (tool.description or "").lower().replace("no notebook", "")
+        props = set(tool.input_schema["properties"])
+        assert props == {"title", "text", "markdown", "notebook_id", "notebook"}
+        assert tool.input_schema["required"] == ["title"]
+        desc = tool.description or ""
+        assert "ambiguous_notebook" in desc and "notebook_id" in desc and "misplaced" in desc
 
 
 # -- request/result linking by body (C-01-fix2) --------------------------------------------
@@ -557,7 +562,7 @@ def test_a_requested_note_hidden_by_policy_is_unconfirmed_even_if_another_body_s
 # -- unsupported arguments (C-01-fix2) -----------------------------------------------------
 
 
-@pytest.mark.parametrize("extra", ["notebook", "space", "titel", "Title"])
+@pytest.mark.parametrize("extra", ["notebook_name", "space", "titel", "Title"])
 @pytest.mark.anyio
 async def test_create_note_rejects_unknown_arguments_before_opening_the_app(extra):
     src = FakeSource([])

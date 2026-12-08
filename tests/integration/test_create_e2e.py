@@ -117,7 +117,7 @@ def test_enabled_without_database_fails_before_opening_the_app(enabled: StdioSes
     assert guard.launches == []
 
 
-@pytest.mark.parametrize("extra", ["notebook", "space", "titel"])
+@pytest.mark.parametrize("extra", ["notebook_name", "space", "titel"])
 def test_unknown_argument_is_rejected_before_anything_else(
     enabled: StdioSession, guard: Guard, extra: str
 ):
@@ -125,6 +125,27 @@ def test_unknown_argument_is_rejected_before_anything_else(
     is_error, body, text = enabled.call("create_note", {"title": "T", extra: "Secret value"})
     assert is_error and body["code"] == "invalid_argument"
     assert "Secret" not in text
+    enabled.close()
+    assert guard.launches == []
+
+
+@pytest.mark.parametrize("arg", ["notebook_id", "notebook"])
+def test_notebook_arguments_are_accepted_but_nothing_starts_without_a_database(
+    enabled: StdioSession, guard: Guard, arg: str
+):
+    # allowed by the argument list (not invalid_argument); resolving the notebook needs the
+    # source, which is missing here, so the app is never launched
+    is_error, body, text = enabled.call("create_note", {"title": "T", arg: "Secret notebook"})
+    assert is_error and body["code"] == "source_missing"
+    assert "Secret" not in text
+    enabled.close()
+    assert guard.launches == []
+
+
+def test_both_notebook_arguments_are_refused_over_stdio(enabled: StdioSession, guard: Guard):
+    args = {"title": "T", "notebook_id": "a", "notebook": "b"}
+    is_error, body, _ = enabled.call("create_note", args)
+    assert is_error and body["code"] == "invalid_argument"
     enabled.close()
     assert guard.launches == []
 

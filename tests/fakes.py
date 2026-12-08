@@ -63,6 +63,7 @@ class FakeSource:
     def __init__(self, visible: list[NoteRecord], hidden: list[NoteRecord] | None = None) -> None:
         self.visible = list(visible)
         self.hidden = list(hidden or [])
+        self.notebooks: list[NotebookRecord] | None = None  # None: one default notebook
         self.enter_error: SourceError | Exception | None = None
         self.calls: list[tuple] = []
 
@@ -107,6 +108,8 @@ class FakeSnapshot:
         return next((n for n in self.src.visible if n.id == note_id), None)
 
     def list_notebooks(self):
+        if self.src.notebooks is not None:
+            return list(self.src.notebooks)
         return [NotebookRecord("nb1", "Notebook", None, 1)]
 
     def list_tags(self):
