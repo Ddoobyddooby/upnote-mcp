@@ -120,6 +120,7 @@ def test_tool_contract_is_unchanged_except_for_search_snippets(
         "list_notebooks",
         "list_tags",
         "get_source_status",
+        "open_note",
     }
     desc = tools["search_notes"]["description"]
     for hint in ("snippets", "matchCount", "journal-style", "2024.08.21", "8월 21일", "Aug 21"):

@@ -25,7 +25,9 @@ async def test_in_memory_initialize_and_list_tools() -> None:
         assert client.server_info is not None
         assert client.server_info.name == SERVER_NAME
         tools = await client.list_tools()
-        assert len(tools.tools) == 6  # tool contracts are covered in test_tools.py
+        assert (
+            len(tools.tools) == 7
+        )  # 6 read tools + open_note (default on)  # tool contracts are covered in test_tools.py
 
 
 async def test_stdio_handshake_keeps_stdout_protocol_only() -> None:

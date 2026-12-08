@@ -45,7 +45,7 @@ def _src() -> FakeSource:
 
 
 async def test_lists_exactly_the_six_read_only_tools_with_data_notice():
-    async with Client(create_server(_src())) as c:
+    async with Client(create_server(_src(), open_note=False)) as c:
         tools = (await c.list_tools()).tools
     assert {t.name for t in tools} == TOOLS
     for t in tools:
