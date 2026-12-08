@@ -191,8 +191,10 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 완료: 검증 5종(ruff는 `.` 기준), CI 7개, 리뷰 통과, AC-13, Windows 실제 앱 1회. 배포(0.6.0)는 별도 사용자 승인.
   - 진행(2026-12-08): 구현 claude-1 5ea0bbb·0e7fe0b(test_open_note 41, test_open_e2e 12, 앱 실행 가드·음성 대조), 문서 claude-2 42ca9a0. 리뷰(claude-main 대행): 계약 일치, 지적 1(문서의 note_id 한도 200 → 구현·get_note와 같은 128로 정정). 검증 5종 통과(pytest 1136). macOS 실제 앱(소스, 실DB 읽기): 없는 id not_found·앱 미접촉, 실제 메모 requested. 미확인: Windows 실제 앱, 기본 외 스페이스.
 
+- [ ] **O-02** claude-main 계약·POC, claude-1 구현, claude-2 문서, 리뷰 claude-main — `open_notebook`(SPEC F-14, AC-14, PLAN 3절 14). 브랜치 feat/O-02-open-notebook. 사용자 결정(2026-12-08): 0.6.0에 O-01과 묶어 배포.
+
 ## 5. 후속 범위(미승인)
-- 후속 후보: 노트북 열기/생성, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
+- 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
 - Linux, Markdown 소스, 첨부파일, 4.4절 범위 외 외부 배포: 각각 별도 SPEC 변경 및 QA 필요. Semantic search/RAG는 별도 지식 플랫폼의 책임을 우선하며 이 저장소에 도입하려면 별도 범위 승인 필요.
 

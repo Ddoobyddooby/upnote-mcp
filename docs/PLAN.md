@@ -70,6 +70,11 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
    - 위치: URL 조립·실행기 `src/upnote_mcp/create.py`, 검증·확인 흐름 service, Tool 등록 tools(설정 플래그로 조건부).
    - macOS 실제 앱(2026-12-07 사용자 확인): 생성·markdown·표 created, `open -g` 창 전환 없음, 노트북 요청 invalid_argument, 앱 미실행 시 앱이 열리며 생성.
    - 미확인: 생성 메모의 스페이스 결정 규칙, macOS 길이 한도, Windows 앱 미실행 시 첫 URL 처리.
+14. 노트북 열기(O-02, F-14, v0.6.0).
+   - 공식 문서: "View notes in a notebook" `upnote://x-callback-url/openNotebook?notebookId=[notebookId]`. POC(macOS, 사용자 확인 2026-12-08): 기존 노트북 id → 앱에서 그 노트북의 메모 목록 표시. 앱 종료 상태·없는 id는 미확인(서버가 먼저 확인하므로 없는 id는 앱에 가지 않음).
+   - 계약: `open_notebook(notebook_id)`. `notebook_id` 검증은 기존 list_notes의 `notebook_id` 인자와 같은 `_check_id`. 가시성은 list_notebooks와 같은 판정(새 SQL 없음): 보이는 노트북만. 그 밖(없음·잠금·잠금 상위·비허용/잠금 스페이스·삭제)은 앱 실행 없이 `notebook_not_found`(C-02의 기존 코드, 메시지는 모두 동일). URL은 quote(safe=""), 실행은 open_note와 같은 전경 실행기(open_url_foreground), OpenError → app_unavailable(open_note와 같은 문구 규칙).
+   - 반환: `OpenNotebookOut{status="requested", id, title, message}`(title은 노트북 제목, 기본 외 스페이스 안내는 open_note와 같은 기준).
+   - 설정: `UPNOTE_MCP_ENABLE_OPEN`이 두 Tool을 함께 제어. 인자 허용 목록 `OPEN_NOTEBOOK_ARGS={"notebook_id"}`. 설명·instructions: 사용자가 노트북을 앱에서 열어 달라고 할 때만.
 13. 메모 열기(O-01, F-13, v0.6.0).
    - 공식 문서(help.getupnote.com x-callback-url endpoints, 2026-12-08 확인): "View a note" `upnote://x-callback-url/openNote?noteId=[noteId]&new_window=[true|false]`. 동적 `view?noteId=&spaceId=` 도 있으나 이번 범위는 `openNote`만.
    - POC 사실(macOS, 사용자 승인·확인, 2026-12-08, 기본 스페이스만 존재): 앱에서 '링크 복사'한 값이 같은 `openNote?noteId=<DB notes.id>` 형식. 존재하는 id → 앱이 앞으로 오고 메모가 편집기에 열림. **없는 id → 앱만 앞으로 오고 오류 없음**(서버가 먼저 존재·노출을 확인해야 함). 앱 종료 상태 → 앱이 시작되며 메모까지 열림. `view?noteId=`(mode·spaceId 포함)도 없는 id에서 동일하게 무반응이라 열림 여부로 구분 불가.

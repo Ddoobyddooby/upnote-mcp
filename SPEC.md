@@ -26,7 +26,7 @@ UpNote는 기록의 원천, upnote-mcp는 범용 데이터 접근 인터페이�
 - 지원 OS: macOS, Windows(2026-12-07 사용자 결정, W-01). 기본 DB 경로는 실행 사용자 기준으로 계산하며 사용자명을 고정하지 않는다(macOS 앱 컨테이너, Windows `%APPDATA%\UpNote\upnote.sqlite3`). Linux는 미지원.
 - v0.3: 공식 URL Scheme으로 메모 **생성만** 추가(F-10, 2026-12-07 사용자 승인). 열기·노트북 생성·수정·삭제는 제외. 원본 DB 직접 쓰기는 계속 금지한다(생성은 UpNote 앱이 한다).
 - v0.5: 생성 메모의 노트북 지정 추가(F-12, 2026-12-08 사용자 승인). 노트북 ID 또는 이름으로 지정, 노트북 생성은 여전히 제외.
-- v0.6: 메모 열기 추가(F-13, 2026-12-08 사용자 승인). 공식 URL Scheme `openNote`로 앱에서 메모를 연다. 기본 켜짐, 노트북 열기는 제외.
+- v0.6: 메모 열기(F-13)·노트북 열기(F-14) 추가(2026-12-08 사용자 승인, 0.6.0에 함께 배포). 공식 URL Scheme `openNote`·`openNotebook`으로 앱에서 연다. 기본 켜짐.
 
 ### 장기 책임과 경계
 - upnote-mcp: 조회·검색, 검증된 인터페이스 기반 CRUD 및 노트북/태그 관리, 표준 메타데이터·링크·첨부 정보, Markdown Export 및 변경 조회 지원을 단계적으로 검토한다. 현재 Tool 목록과 중복되는 기능은 재정의하지 않는다.
@@ -105,6 +105,12 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 | F-13 | open_note | `open_note(note_id)`: 서버가 노출 가능한 메모인지 읽기 전용으로 확인한 뒤 `upnote://x-callback-url/openNote?noteId=<id>`를 OS 기본 처리기로 열어 UpNote 앱에서 그 메모를 연다(Windows `os.startfile`, macOS `open`, 앱을 앞으로 가져옴). 결과는 `status="requested"`(앱이 실제로 열었는지는 확인할 수 없음). **기본 켜짐**, `UPNOTE_MCP_ENABLE_OPEN=0`이면 Tool 미노출 | 없는 id·보호 메모는 앱을 열지 않고 `not_found`(get_note와 동일, 존재 비노출). 앱 실행 실패 `app_unavailable`. 사용자가 열어 달라고 할 때만 호출(Tool 설명). DB 쓰기 없음. 노트북·태그·검색 열기 제외 |
 
 - [x] AC-13: 합성 데이터로 열 수 있는 메모는 URL 1회(정확한 인코딩), 없는 id·잠금/잠금 상위/비허용 스페이스/휴지통·삭제 메모는 앱 실행 0회 `not_found`(get_note와 같은 응답), 인자 검증(`note_id`만 허용, 빈 값·과다 길이 `invalid_argument`), 기본 노출·`UPNOTE_MCP_ENABLE_OPEN=0` 미노출, 실행 실패 `app_unavailable`, 원본 불변. 실제 앱: macOS(사용자 승인 POC·구현 확인 2026-12-08 통과), Windows 미확인(0.6.0 배포 전 또는 사용자 확인).
+
+| ID | 기능 | 요구사항 | 경계 |
+|---|---|---|---|
+| F-14 | open_notebook | `open_notebook(notebook_id)`: list_notebooks에 보이는 노트북인지 읽기 전용으로 확인한 뒤 `upnote://x-callback-url/openNotebook?notebookId=<id>`를 열어 앱에서 그 노트북의 메모 목록을 보여 준다. 결과 `requested`. open_note와 같은 `UPNOTE_MCP_ENABLE_OPEN` 설정(기본 켜짐)으로 함께 노출/숨김 | 없는·잠금·잠금 상위·비허용 스페이스·삭제 노트북은 앱 실행 없이 `notebook_not_found`(존재 비노출, 잠금 여부 구분 안 함). 이름 지정·노트북 생성 없음 |
+
+- [ ] AC-14: 합성 데이터로 보이는 노트북은 URL 1회(정확한 인코딩), 없는/숨김(잠금·잠금 상위·비허용 스페이스·삭제) 노트북은 앱 실행 0회 같은 `notebook_not_found` 응답, 인자 검증(`notebook_id`만, 빈 값·과다 길이 `invalid_argument`), `UPNOTE_MCP_ENABLE_OPEN=0`이면 open_note와 함께 미노출, 실행 실패 `app_unavailable`, 원본 불변. 실제 앱: macOS(POC 2026-12-08 통과).
 
 상세 계약과 검증 후보는 docs/KNOWLEDGE_INTEGRATION.md에 둔다. 기존 F-01~08과 AC-01~08은 변경하지 않는다.
 
