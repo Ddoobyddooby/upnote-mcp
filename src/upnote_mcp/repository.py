@@ -8,17 +8,20 @@ values are always bound parameters.
 from __future__ import annotations
 
 import math
+import os
 import sqlite3
 import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from pathlib import Path
 
-from upnote_mcp.config import Settings, load_settings
+from upnote_mcp.config import Settings, default_db_path, load_settings
 from upnote_mcp.db import DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_RETRIES, read_snapshot
 from upnote_mcp.policy import Access, compute_access
 from upnote_mcp.records import (
     LocalDates,
     NotebookRecord,
+    NotebookState,
     NoteFilter,
     NoteRecord,
     NoteSource,
@@ -81,6 +84,14 @@ def _time_match(created: object, updated: object, note_filter: NoteFilter | None
         and (f.created_dates is None or _in_dates(created, f.created_dates))
         and (f.updated_dates is None or _in_dates(updated, f.updated_dates))
     )
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """Same location after resolving links; Windows ignores case."""
+    try:
+        return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+    except (OSError, ValueError):
+        return False
 
 
 class _UpNoteSnapshot:
@@ -179,6 +190,14 @@ class _UpNoteSnapshot:
     def list_tags(self) -> Sequence[TagRecord]:
         counts = self._access.tag_counts
         return [TagRecord(title=t, note_count=counts[t]) for t in sorted(counts)]
+
+    def notebook_state(self) -> NotebookState:
+        a = self._access
+        return NotebookState(
+            other_spaces=a.other_spaces,
+            app_db=_same_file(self._settings.db_path, default_db_path()),
+            ids=a.notebook_ids,
+        )
 
     def source_status(self) -> SourceStatus:
         return SourceStatus(

@@ -175,26 +175,33 @@ Rules, checked before UpNote is opened (`invalid_argument`, nothing created):
   - no match, or an id that does not exist or is hidden: `notebook_not_found` (the two are not told apart);
   - several notebooks with that name (for example `독서` under both `Project` and `Area`): `ambiguous_notebook`
     lists up to 20 candidates (`id` and path). Nothing is created; let the user choose, then call again with `notebook_id`;
-  - notebooks are never created and notes are never moved. The server sends UpNote the notebook's path from the top
-    level (`Project/독서`), because the URL scheme takes a path, not an id, and creates every step it cannot find.
-    So a notebook is refused with `notebook_unaddressable` (nothing created) when the path could reach another
-    notebook or create a new one: its path steps are empty, padded with spaces, contain `/` or control characters,
-    or share their title (ignoring case) with another undeleted notebook under the same parent, hidden notebooks
-    and other spaces included. The message never says why in a way that reveals hidden notebooks. Create the note
-    without a notebook and move it in UpNote instead.
+  - Notes are never moved and no notebook is asked for by name or id alone, but UpNote's URL takes a *path* from the
+    top level (`Project/독서`) and creates every step it cannot find, so the server checks first and refuses
+    (`notebook_unaddressable`, nothing created) when the path could reach another notebook or create a new one:
+    its path steps are empty, padded with spaces, contain `/` or control characters, or share their title (ignoring
+    case) with another undeleted notebook under the same parent (hidden notebooks and other spaces included).
+    It is also refused when the server reads a database other than the UpNote app's own default file
+    (`UPNOTE_MCP_DB_PATH` set to another file). The message does not reveal hidden notebooks. Create the note without
+    a notebook and move it in UpNote instead.
+  - `space_uncertain` (nothing created): the database shows a space besides the default one (any undeleted space, or a
+    notebook that belongs to one). The app's current space is not stored anywhere, so the path could be resolved in
+    the wrong space. Notes without a notebook are not affected. The notebook, its path and this check are all decided
+    in the same read just before the app is opened.
   - After creating, the server checks the new note's notebook: `created` when it is in the requested one,
     `misplaced` when it is somewhere else.
-  - Known limit: the server cannot see which space the UpNote app currently shows. If it is not the default space,
-    UpNote resolves the path in that space and may create a new notebook there (then `misplaced` or `unconfirmed`).
-    Keep the default space open when using notebooks.
+  - Remaining risk, detected but not prevented: if the notebooks change between that read and the app handling the
+    URL (another device syncing, a rename), UpNote may create a notebook. The server re-reads after the result and, when
+    notebook rows appeared during the call, adds "UpNote created N new notebook(s) during this call ..." to the
+    message (no names); the status is unchanged. Delete such notebooks in UpNote if unwanted. If that re-read fails,
+    nothing is added.
 - Length: the encoded URL may be at most 32,000 characters (a Windows limit): about 30,000 ASCII characters or
   3,500 Korean characters of text.
 
 Editing, deleting, moving notes and creating notebooks are not supported. Verified with a real UpNote app on
-Windows 11 and on macOS (C-01, user-run on macOS: Markdown, tables, refused notebook request). On macOS a running UpNote
+Windows 11 and on macOS (C-01, user-run on macOS: Markdown, tables, refused notebook request); notebook targeting (C-02) was checked on Windows only, not on macOS. On macOS a running UpNote
 stays in the background; if UpNote is not running, it starts and the note is created.
 
-Body matching treats `<br>` (also `<br/>`, `<br />`, any case) in Markdown text as a blank line, as UpNote stores it.
+Body matching treats `<br>` (also `<br/>`, `<br />`, any case) in Markdown text as a blank line, as UpNote stores it. Inside code spans, fenced or indented code blocks and after a backslash it stays text (how UpNote stores it there is unmeasured, so such a note may end as `unconfirmed`).
 
 ## 8. Troubleshooting
 | Code | Meaning | What to do |

@@ -99,6 +99,11 @@ class Access:
     # visible notebook -> titles from the top level down when UpNote's URL scheme reaches
     # exactly this notebook by that path, else None (see ``_url_path``)
     notebook_paths: dict[str, tuple[str, ...] | None]
+    # C-02 space safeguards (server-internal, never shown): a non-default space may exist
+    # (an undeleted workspaces row, or an undeleted notebook row with a space), and every
+    # notebook row id, hidden and deleted ones included
+    other_spaces: bool
+    notebook_ids: frozenset[str]
 
 
 @dataclass(slots=True)
@@ -366,4 +371,7 @@ def compute_access(con: sqlite3.Connection, allowed_spaces: frozenset[str]) -> A
         notebook_notes={k: frozenset(v) for k, v in nb_notes.items()},
         tag_counts=dict(tag_counts),
         notebook_paths=paths,
+        other_spaces=any(not deleted for _, deleted, _ in workspaces.values())
+        or any(nb.space and not nb.deleted for nb in nbs.values()),
+        notebook_ids=frozenset(nbs),
     )

@@ -14,15 +14,24 @@ versioning: [SemVer](https://semver.org/).
   visible notebooks is `ambiguous_notebook` with up to 20 candidates (id and path) so the user can choose and call
   again with `notebook_id`. After creating, the new note's notebook is checked: `created`, or the new status
   `misplaced` (the note exists in another notebook; move it in UpNote, do not retry). New error codes
-  `notebook_not_found`, `ambiguous_notebook`, `notebook_unaddressable`.
+  `notebook_not_found`, `ambiguous_notebook`, `notebook_unaddressable`, `space_uncertain`.
 
 ### Fixed
 - A Markdown body containing `<br>` (also `<br/>`, `<br />`) was created by UpNote but reported `unconfirmed`;
-  `<br>` now counts as whitespace when the new note is matched.
+  `<br>` now counts as whitespace when the new note is matched (not inside code spans or code blocks, nor after a
+  backslash).
+
+### Safeguards
+- Notebook requests are refused before anything is opened with `space_uncertain` when the database shows a space
+  besides the default one (the app's current space is not stored anywhere), and with `notebook_unaddressable` when
+  the server reads a database other than the app's own default file. Notes without a notebook are not affected.
+- The notebook, its path and these checks are decided in the same read that precedes opening the app.
+- If notebook rows appear during the call (UpNote created one, or another device synced), the message gets a notice
+  with the count only; the status is unchanged and a failed re-read adds nothing.
 
 ### Known limits
-- The server cannot see which space UpNote currently shows; with a non-default space open, UpNote may resolve the
-  notebook path there and create a notebook (reported as `misplaced` or `unconfirmed`, not undone).
+- Detected, not prevented: a change to the notebooks between the read and UpNote handling the URL can still make
+  UpNote create a notebook (see the notice above). Notebook targeting was checked on Windows only.
 
 ## [0.4.0] - 2026-12-08 (alpha, macOS and Windows)
 

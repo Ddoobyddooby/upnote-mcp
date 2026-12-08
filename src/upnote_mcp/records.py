@@ -66,6 +66,20 @@ class NotebookRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class NotebookState:
+    """Server-internal facts behind the ``create_note`` notebook safeguards (C-02). Never shown.
+
+    ``other_spaces``: a space besides the default one exists, so the app's current space (not
+    stored anywhere) may differ. ``app_db``: this source is the UpNote app's own default
+    database file. ``ids``: every notebook row id, hidden and deleted ones included.
+    """
+
+    other_spaces: bool
+    app_db: bool
+    ids: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
 class TagRecord:
     title: str  # without leading '#'
     note_count: int  # visible notes only
@@ -183,6 +197,8 @@ class Snapshot(Protocol):
 
     def list_tags(self) -> Sequence[TagRecord]: ...
 
+    def notebook_state(self) -> NotebookState: ...
+
     def source_status(self) -> SourceStatus: ...
 
 
@@ -198,6 +214,7 @@ __all__ = [
     "NoteRecord",
     "NoteSource",
     "NotebookRecord",
+    "NotebookState",
     "Page",
     "Snapshot",
     "SourceError",

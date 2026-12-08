@@ -42,13 +42,36 @@ _BLOCK_MARK = re.compile(r"^\s*(?:#+|>+|[-*+]|\d+[.)]|\[[ xX]\])(?:\s+|$)")
 _LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)]*\)")  # [text](url) keeps "text"; images are left
 _TABLE_RULE = re.compile(r"^[\s|:\-]*\|[\s|:\-]*$")  # |---|:-:| (needs a pipe: "---" is not one)
 _DROPPED = re.compile("[|​*_`~]")  # table pipes, zero-width space, inline markers
-_BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)  # UpNote stores <br> as an empty line
+# <br> that is not escaped (a backslash before it); a one-line code span matches first, so a
+# <br> inside it is returned unchanged
+_BREAK = re.compile(r"(?P<code>(`+).+?\2)|(?<!\\)<br\s*/?>", re.IGNORECASE)
 _SPACES = re.compile(r"\s+")  # any whitespace run (incl. U+00A0 and line breaks) = one space
 
 
 def _squash(text: str) -> str:
     """Drop markers first, then keep words apart: ``A B`` and ``AB`` must stay different."""
     return _SPACES.sub(" ", _DROPPED.sub("", text)).strip()
+
+
+def _breaks_to_space(text: str) -> str:
+    """UpNote stores a real ``<br>`` as an empty line (measured 2026-12-08). Code spans,
+    fenced and indented code blocks and an escaped ``\\<br>`` are left alone: how UpNote
+    stores ``<br>`` there is unmeasured, so such a body may stay unconfirmed (the safe side)."""
+    out: list[str] = []
+    fence = ""
+    for line in text.splitlines():
+        bare = line.lstrip()
+        if fence:
+            out.append(line)
+            fence = "" if bare.startswith(fence) else fence
+        elif bare[:3] in ("```", "~~~") and len(line) - len(bare) < 4:
+            fence = bare[:3]
+            out.append(line)
+        elif line.startswith(("    ", "\t")):  # indented code block
+            out.append(line)
+        else:
+            out.append(_BREAK.sub(lambda m: m.group() if m.group("code") else " ", line))
+    return "\n".join(out)
 
 
 def body_key(text: str, markdown: bool) -> str:
@@ -61,7 +84,7 @@ def body_key(text: str, markdown: bool) -> str:
     """
     if markdown:
         lines = []
-        for line in _LINK.sub(r"\1", _BREAK.sub(" ", text)).splitlines():
+        for line in _LINK.sub(r"\1", _breaks_to_space(text)).splitlines():
             if _TABLE_RULE.match(line):  # UpNote drops the header separator row
                 continue
             while m := _BLOCK_MARK.match(line):
