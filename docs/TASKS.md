@@ -195,6 +195,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 진행(2026-12-08): 구현 claude-1 8a13583·f1a1bc7(test_open_notebook 36, stdio e2e 9 추가, 음성 대조, open_note와 실행 헬퍼 공유), 문서 claude-2. 리뷰(claude-main 대행) 지적 없음. 검증 5종 통과(pytest 1178). macOS 실제 앱(소스, 실DB 읽기): 없는 id notebook_not_found, Project/강의 requested. 미확인: 앱 종료 상태, Windows, 기본 외 스페이스.
   - 배포(사용자 결정 2026-12-08): O-01·O-02를 0.6.0으로 묶어 배포(D-04·D-05는 사용자가 Windows PC에서 별도 진행). PR #18·#19 병합 → 0.6.0 버전 PR 진행 → 태그 v0.6.0·PyPI·GitHub Release.
   - 릴리스 게이트 결함(2026-12-09): 태그 v0.6.0(88cc33f)의 release.yml이 'CI 성공' 확인에서 실패. main CI는 재실행(attempt 2)으로 성공했지만 GitHub API의 `status=success` 필터가 재실행 성공을 찾지 못함(필터 없이 조회하면 success). 조회에서 필터를 빼고 기존 jq의 conclusion==success 판정만 유지하는 fix PR → 병합 후 아직 아무 데도 게시되지 않은 태그 v0.6.0을 새 main 커밋으로 다시 지정.
+  - 배포 완료(2026-12-09): PR #20(88cc33f) 버전 반영, PR #21(4d1e1df) 게이트 수정, 태그 v0.6.0을 4d1e1df로 재지정. release run 48106466088은 승인 대기 중 승인 요청이 사라져(pending_deployments 빈 응답) 취소 후 재실행 → 사용자 pypi 승인 → PyPI 0.6.0(wheel·sdist) 게시, GitHub pre-release v0.6.0 생성. 게시본 검증(합성 DB, `uvx upnote-mcp==0.6.0`): 기본 Tool 8개(open_note·open_notebook 포함), 없는 id는 not_found·notebook_not_found(앱 미실행), `UPNOTE_MCP_ENABLE_OPEN=0` 6개, `UPNOTE_MCP_ENABLE_CREATE=1` 9개. 미확인: Windows에서 open_note·open_notebook, 기본 외 스페이스, 앱 종료 상태의 open_notebook.
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
