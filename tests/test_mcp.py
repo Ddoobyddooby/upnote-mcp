@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import json
-import subprocess
+import os
 import sys
 
 import pytest
 from mcp.client.client import Client
 from mcp.client.stdio import StdioServerParameters
+
+from tests.integration.conftest import StdioSession
 
 pytestmark = pytest.mark.anyio
 
@@ -26,22 +27,18 @@ async def test_stdio_lists_tools_and_validates_before_touching_any_source():
 
 
 def test_stdio_invalid_input_not_echoed_in_result_or_stderr():
+    # stdin stays open until both tool replies arrived: closing it right after writing lets the
+    # server see EOF and exit before it answers (intermittent CI failure, Q-02)
     mark = "SYNTH-STDIO-ECHO-5555"
-    msgs = [
-        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-            "protocolVersion": "2025-06-18", "capabilities": {},
-            "clientInfo": {"name": "t", "version": "0"}}},
-        {"jsonrpc": "2.0", "method": "notifications/initialized"},
-        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
-            "name": "search_notes", "arguments": {"query": mark, "limit": {"x": mark}}}},
-        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
-            "name": "get_note", "arguments": {"note_id": [mark]}}},
-    ]  # fmt: skip
-    proc = subprocess.run(  # noqa: S603
-        [sys.executable, "-m", "upnote_mcp.server"],
-        input="".join(json.dumps(m) + "\n" for m in msgs),
-        capture_output=True, text=True, timeout=30, check=False,
-    )  # fmt: skip
-    assert "invalid_argument" in proc.stdout
-    assert mark not in proc.stdout and mark not in proc.stderr
-    assert "input_value" not in proc.stdout
+    s = StdioSession(dict(os.environ))
+    try:
+        s.rpc(
+            "tools/call",
+            {"name": "search_notes", "arguments": {"query": mark, "limit": {"x": mark}}},
+        )
+        s.rpc("tools/call", {"name": "get_note", "arguments": {"note_id": [mark]}})
+    finally:
+        stderr = s.close()
+    assert s.wire.count("invalid_argument") == 2  # both replies are errors, one per call
+    assert mark not in s.wire and mark not in stderr
+    assert "input_value" not in s.wire
