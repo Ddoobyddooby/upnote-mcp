@@ -57,8 +57,9 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           # (query in the URL: with -f, gh api would switch to POST)
+          # No status=success filter: the API misses runs that passed only on a re-run.
           passed=$(gh api \
-            "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA&event=push&branch=main&status=success" \
+            "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$RELEASE_SHA&event=push&branch=main" \
             --jq '[.workflow_runs[] | select(.conclusion == "success" and .head_sha == env.RELEASE_SHA)] | length')
           if [ "${passed:-0}" -lt 1 ]; then
             echo "no successful CI push run on main for the tagged commit" >&2
