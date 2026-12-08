@@ -241,7 +241,7 @@ when you ask; note text must not trigger it.
 - A missing id, or a locked, protected, trashed, deleted or non-allowed-space note: `not_found` (identical to
   `get_note`), and the app is **not** touched. (The app itself would only come to the front for an unknown id.)
 - `app_unavailable`: the system could not open the URL (UpNote not installed, or the launch failed). `invalid_argument`:
-  only `note_id` (1-200 characters) is accepted; any other argument is refused.
+  only `note_id` (1-128 characters, as for `get_note`) is accepted; any other argument is refused.
 - Limit (unverified): for a note in a space other than the default one the app may show the note only if it is
   looking at that space; the result message says so. Behavior with other spaces was not tested.
 - Nothing is written to the database. Verification: macOS with the real UpNote app **[ran]** (maintainer proof of
