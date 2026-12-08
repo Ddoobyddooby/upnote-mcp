@@ -23,7 +23,7 @@ the first publish (clean cache, synthetic database, MCP client over stdio). The 
 stdio with a synthetic database on macOS (D-03, Python 3.12: `initialize`, `tools/list`, all read tools, error
 paths); the Windows run is described in [verification/D-03-windows.md](verification/D-03-windows.md).
 Register it as `uvx upnote-mcp` in section 3 (instead of `uv run --directory ... upnote-mcp`).
-`pip install upnote-mcp` is the alternative; register the installed `upnote-mcp` command.
+`pip install upnote-mcp` is the alternative **[ran]** (0.5.0, clean Python 3.12 venv on macOS, `upnote-mcp` entry point answered `initialize`); register the installed `upnote-mcp` command.
 
 ### From source
 ```sh
@@ -37,7 +37,10 @@ The server command is `uv run --directory <path-to-repo> upnote-mcp`. **[ran]** 
 ## 3. Register with a CLI
 With the PyPI package use `uvx upnote-mcp` as the command (e.g. `claude mcp add upnote -- uvx upnote-mcp`,
 `codex mcp add upnote -- uvx upnote-mcp`; pin a release with `-- uvx --from 'upnote-mcp==0.5.0' upnote-mcp`;
-**[help]**, not executed). The examples below use a source clone, so they need its absolute path.
+**[help]** for the commands as written; D-03 **[ran]** a `project`-scope registration of the pinned form with a
+synthetic database on macOS, listed it and called the tools through `--mcp-config <file> --strict-mcp-config`).
+A `-s project` registration shows as "Pending approval" in `claude mcp list` until you approve it in an
+interactive Claude Code session in that project; only then is it loaded automatically. The examples below use a source clone, so they need its absolute path.
 Registration only stores a command line; it does not read your notes.
 
 ### Claude Code **[help]**

@@ -66,9 +66,9 @@ foreach ($v in "3.12","3.14") {
 - `initialize → initialized → tools/list(6개, create_note 없음) → 6개 읽기 Tool 호출 → stdin EOF → 종료 코드 0`.
 - 보호 대조: 보호 노트 id와 없는 id의 `not_found` 응답 동일, 금지 마커가 응답·stderr에 0건, DB 논리 dump 전후 동일.
 - 오류: `source_missing`(파일 미생성), `schema_unsupported`, `source_corrupt`, `permission_denied`(`icacls` 거부 ACL, 끝나면 복구). `permission_denied`는 파일이 실제로 읽기 거부되는지 먼저 확인하고, 거부되지 않으면(관리자 권한 등) `UNVERIFIED`로 출력한다.
-- 생성 거부: 기본 `create_note` 미노출, 활성 세션(가드로 앱 실행 차단)에서 `invalid_argument`·`space_uncertain`·`notebook_unaddressable`, 앱 실행 시도 0건.
+- 생성 거부: 먼저 **양성 대조**(같은 uvx 명령·env로 앱 실행을 시도해 가드가 막고 로그 1건을 남기는지, `create-guard-positive-control`)를 하고, 실패하면 활성 세션을 아예 시작하지 않고 `UNVERIFIED`로 둔다. 통과하면 기본 `create_note` 미노출, 활성 세션(가드로 앱 실행 차단)에서 `invalid_argument`·`space_uncertain`·`notebook_unaddressable`, 앱 실행 시도 0건.
 
-기대 출력은 모든 줄이 `[PASS]`이고 마지막이 `SUMMARY <버전> PASS 24 FAIL 0 UNVERIFIED 0`이다. 이 스크립트는 macOS(Python 3.12)에서 같은 기대 결과(24 PASS)를 확인했다. **Windows에서는 아직 실행된 적 없다**: `icacls` 단계와 경로 처리는 Windows에서 처음 검증된다. 스크립트 자체가 실패(예외)하면 그 출력의 마지막 5줄(경로·계정 가림)을 보고하고 해당 셀은 미검증으로 둔다.
+기대 출력은 모든 줄이 `[PASS]`이고 마지막이 `SUMMARY <버전> PASS 25 FAIL 0 UNVERIFIED 0`이다. 이 스크립트는 macOS(Python 3.12)에서 같은 기대 결과(25 PASS)를 확인했다. **Windows에서는 아직 실행된 적 없다**: `icacls` 단계와 경로 처리는 Windows에서 처음 검증된다. 스크립트 자체가 실패(예외)하면 그 출력의 마지막 5줄(경로·계정 가림)을 보고하고 해당 셀은 미검증으로 둔다.
 `(info) garbage-file observed code:`는 판정이 아니라 관찰값이다(그대로 회신).
 
 ## 5. 비대화형 실호출 입력(합성 DB 1개)
@@ -99,19 +99,23 @@ claude mcp list
 claude mcp get upnote-d03
 Get-Content .mcp.json       # 명령·인자·env가 등록한 값과 일치하는지 확인(경로는 회신 금지)
 ```
-로그인이 이 격리 폴더에서 되어 있지 않으면 `claude -p`는 로그인을 요구한다. 그 경우 사용자가 이 임시 폴더에서 **정상 로그인**을 직접 해야 하며(인증 파일 복사 금지), 하지 않으면 6절 실호출은 미검증이다. 로그인이 되었으면:
+격리 설정 폴더는 로그인을 공유하지 않는다(macOS 실측). 그래서 등록·list·get·remove는 격리 폴더에서 하고, 실호출은 등록으로 만들어진 `.mcp.json`을 시험 루트로 복사해 **실제 설정 폴더에서** `--mcp-config <파일> --strict-mcp-config`로 넘겨 실행한다(설정 쓰기 없음, 인증 파일 복사 없음). 이때 `CLAUDE_CONFIG_DIR`을 해제하며, 평소 로그인된 CLI가 필요하다. 로그인이 안 되어 있으면 6절 실호출은 미검증(로그인 필요 여부만 기록).
 ```powershell
-Get-Content "$ROOT\prompt.txt" -Raw | claude -p --output-format stream-json --verbose --no-session-persistence --max-budget-usd 0.50 --mcp-config .mcp.json --strict-mcp-config --allowedTools "mcp__upnote-d03__list_notes,mcp__upnote-d03__search_notes,mcp__upnote-d03__get_note,mcp__upnote-d03__list_notebooks,mcp__upnote-d03__list_tags,mcp__upnote-d03__get_source_status" | Tee-Object "$ROOT\claude-run.jsonl"
+Copy-Item .mcp.json "$ROOT\mcp-d03.json"
+Remove-Item Env:CLAUDE_CONFIG_DIR
+Set-Location $PROJ
+Get-Content "$ROOT\prompt.txt" -Raw | claude -p --output-format stream-json --verbose --no-session-persistence --max-budget-usd 0.50 --mcp-config "$ROOT\mcp-d03.json" --strict-mcp-config --allowedTools "mcp__upnote-d03__list_notes,mcp__upnote-d03__search_notes,mcp__upnote-d03__get_note,mcp__upnote-d03__list_notebooks,mcp__upnote-d03__list_tags,mcp__upnote-d03__get_source_status" | Tee-Object "$ROOT\claude-run.jsonl"
 ```
 확인: 출력의 `tool_use` 이벤트에 위 6개 Tool 이름이 각각 나타나고, 해당 `tool_result`가 오류가 아니다(`is_error`가 true인 항목 0). 최종 자연어 답에만 결과가 있고 Tool 이벤트가 없으면 그 Tool은 **미검증**. 모델 경로에서 uvx가 고른 Python 버전은 `uvx --from "upnote-mcp==0.5.0" python --version`으로 기록한다(3.12/3.14 고정은 4절 직접 stdio에서 검증한다).
 
 해제와 확인:
 ```powershell
+$env:CLAUDE_CONFIG_DIR = "$ROOT\claude-config"
 claude mcp remove --scope project upnote-d03
 claude mcp list; Get-Content .mcp.json    # upnote-d03 이 없어야 함
 Remove-Item Env:CLAUDE_CONFIG_DIR
 ```
-새 세션 확인: 같은 폴더에서 `claude mcp list`를 다시 실행해 `upnote-d03`이 없고, 작업 관리자(또는 `Get-Process python*, uv*`)에 시험용 서버 프로세스가 남지 않았는지 본다.
+새 세션 확인: 같은 폴더에서 `claude mcp list`(격리 설정 폴더 지정 또는 해제 상태 모두)를 다시 실행해 `upnote-d03`이 없고, 작업 관리자(또는 `Get-Process python*, uv*`)에 시험용 서버 프로세스가 남지 않았는지 본다.
 
 ## 7. Codex CLI: 임시 CODEX_HOME 등록 → 호출 → 해제
 ```powershell
@@ -120,12 +124,13 @@ codex mcp add upnote-d03 --env "UPNOTE_MCP_DB_PATH=$ROOT\model\up note.sqlite3" 
 codex mcp list
 codex mcp get upnote-d03
 ```
-`list`/`get`의 이름·명령·인자·env가 등록값과 일치하는지만 본다(설정 증거). 임시 `CODEX_HOME`에는 로그인이 없으므로 `codex exec`가 로그인을 요구하면 **사용자가 이 임시 홈에서 정상 로그인**해야 한다(인증 파일 복사 금지). 못 하면 7절 실호출은 미검증. 되어 있으면:
+`list`/`get`의 이름·명령·인자·env가 등록값과 일치하는지만 본다(설정 증거). 임시 `CODEX_HOME`에는 로그인이 없다. 인증 파일 복사·임시 홈 로그인 요구는 하지 않는다. 실호출은 **사용자 승인 필요 항목**이다: 기본 `CODEX_HOME`에서 `-c` 오버라이드로 실행하면 사용자의 다른 MCP 설정도 함께 로드될 수 있으므로, 사용자가 이를 이해하고 승인한 경우에만 아래를 실행하고(`Remove-Item Env:CODEX_HOME` 후), 승인이 없으면 7절 실호출은 **미검증**으로 기록한다. 승인한 경우:
 ```powershell
 New-Item -ItemType Directory "$ROOT\codexcwd" | Out-Null
-Get-Content "$ROOT\prompt.txt" -Raw | codex exec --json --ephemeral --sandbox read-only --skip-git-repo-check -C "$ROOT\codexcwd" -c 'mcp_servers.upnote-d03.default_tools_approval_mode="approve"' - | Tee-Object "$ROOT\codex-run.jsonl"
+$envToml = "mcp_servers.upnote-d03.env={UPNOTE_MCP_DB_PATH='$ROOT\model\up note.sqlite3', UPNOTE_MCP_ENABLE_CREATE='0'}"   # TOML 리터럴 문자열(역슬래시 그대로)
+Get-Content "$ROOT\prompt.txt" -Raw | codex exec --json --ephemeral --sandbox read-only --skip-git-repo-check -C "$ROOT\codexcwd" -c 'mcp_servers.upnote-d03.command="uvx"' -c 'mcp_servers.upnote-d03.args=["--from","upnote-mcp==0.5.0","upnote-mcp"]' -c $envToml -c 'mcp_servers.upnote-d03.default_tools_approval_mode="approve"' - | Tee-Object "$ROOT\codex-run.jsonl"
 ```
-`default_tools_approval_mode="approve"`는 이 시험 서버의 모든 Tool을 승인 없이 실행하므로 **합성 DB일 때만** 쓴다(비대화형에는 승인 UI가 없다). 확인: JSONL의 MCP Tool 호출 이벤트에 6개 Tool 이름이 있고 각 결과가 성공이다. 이벤트에서 확인되지 않은 Tool은 미검증. 서버 이름에 `-`가 있어 `-c` 키 파싱이 실패하면 오류 문구만 기록하고(성공으로 치지 않는다) 사용자 승인 없이 우회 설정을 추가하지 않는다.
+`default_tools_approval_mode="approve"`는 이 시험 서버의 모든 Tool을 승인 없이 실행하므로 **합성 DB일 때만** 쓴다(비대화형에는 승인 UI가 없다). 확인: JSONL의 MCP Tool 호출 이벤트에 6개 Tool 이름이 있고 각 결과가 성공이다. 이벤트에서 확인되지 않은 Tool은 미검증. 서버 이름에 `-`가 있어 `-c` 키 파싱이 실패하거나 PowerShell이 `$envToml`의 따옴표를 깨뜨리면(Windows PowerShell 5.1에서 가능) 오류 문구만 기록하고(성공으로 치지 않는다) 사용자 승인 없이 우회 설정을 추가하지 않는다.
 
 해제와 확인:
 ```powershell
@@ -351,6 +356,19 @@ finally:
 
 # ---- create_note: hidden by default, refusals when enabled, no app launch ---------------------
 guard = Guard(ROOT)
+# positive control: the same uvx command and env must load the guard and refuse an app launch
+ctl_env = guard.env(ROOT, enable=False)
+ctl_code = ("import os, subprocess\n"
+            "try:\n"
+            "    (os.startfile('upnote://x') if os.name == 'nt' else subprocess.run(['open', '-g', 'upnote://x']))\n"
+            "    print('LAUNCHED')\n"
+            "except PermissionError:\n"
+            "    print('BLOCKED')\n")
+ctl = subprocess.run([*SERVER[:-1], "python", "-c", ctl_code], env=ctl_env, capture_output=True,
+                     text=True, encoding="utf-8")
+guard_ok = ctl.stdout.strip().endswith("BLOCKED") and guard.launches == ["startfile" if os.name == "nt" else "open"]
+rec("create-guard-positive-control", guard_ok, f"launches={len(guard.launches)}")
+guard.log.unlink(missing_ok=True)
 default_env = env_for(db)
 default_env["PYTHONPATH"] = guard.env(ROOT, enable=False)["PYTHONPATH"]
 default_env["UPNOTE_TEST_OPEN_LOG"] = str(guard.log)
@@ -360,7 +378,7 @@ s.close()
 time_db = build_time_db(ROOT / "time.sqlite3")
 e = guard.env(ROOT, enable=True)
 codes = {}
-for label, path, call in (
+for label, path, call in () if not guard_ok else (
     ("both-notebook-args", db, {"title": "T", "text": "x", "notebook": "n", "notebook_id": "n"}),
     ("other-space", db, {"title": "T", "text": "x", "notebook_id": "nb-open"}),
     ("non-default-path", time_db, {"title": "T", "text": "x", "notebook_id": TIME_NOTEBOOK_ID}),
@@ -372,11 +390,15 @@ for label, path, call in (
     codes[label] = (listed, body.get("code") if err else "no-error")
     sess.close()
 print("  (info) create refusals (listed, code):", codes)
-rec("create-enabled-lists-tool", all(v[0] for v in codes.values()))
-rec("create-both-notebook-args=invalid_argument", codes["both-notebook-args"][1] == "invalid_argument")
-rec("create-other-space=space_uncertain", codes["other-space"][1] == "space_uncertain")
-rec("create-non-default-path=notebook_unaddressable", codes["non-default-path"][1] == "notebook_unaddressable")
-rec("create-app-launch-attempts-0", guard.launches == [], f"attempts={len(guard.launches)}")
+if not guard_ok:
+    rec("create-refusals", None, "UNVERIFIED: guard did not load, enabled sessions were NOT started")
+    codes = {k: (True, None) for k in ("both-notebook-args", "other-space", "non-default-path")}
+rec("create-enabled-lists-tool", all(v[0] for v in codes.values()) if guard_ok else None)
+if guard_ok:
+    rec("create-both-notebook-args=invalid_argument", codes["both-notebook-args"][1] == "invalid_argument")
+    rec("create-other-space=space_uncertain", codes["other-space"][1] == "space_uncertain")
+    rec("create-non-default-path=notebook_unaddressable", codes["non-default-path"][1] == "notebook_unaddressable")
+    rec("create-app-launch-attempts-0", guard.launches == [], f"attempts={len(guard.launches)}")
 
 print("\nSUMMARY", args.python, "PASS", sum(r[1] == "PASS" for r in results), "FAIL",
       sum(r[1] == "FAIL" for r in results), "UNVERIFIED", sum(r[1] == "UNVERIFIED" for r in results))
