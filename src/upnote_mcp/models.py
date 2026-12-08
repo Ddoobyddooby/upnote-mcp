@@ -103,6 +103,13 @@ class OpenNoteOut(_Dto):
     message: str
 
 
+class OpenNotebookOut(_Dto):
+    status: str  # always "requested": the app's reaction cannot be observed
+    id: str
+    title: str
+    message: str
+
+
 class SourceStatusOut(_Dto):
     connected: bool
     schemaOk: bool  # noqa: N815

@@ -208,13 +208,13 @@ async def test_tool_is_listed_by_default_and_follows_the_environment(monkeypatch
     assert "open_note" in await _names(create_server(FakeSource([])))
     monkeypatch.setenv(ENV_ENABLE_OPEN, "0")
     names = await _names(create_server(FakeSource([])))
-    assert "open_note" not in names and len(names) == 6
+    assert not {"open_note", "open_notebook"} & names and len(names) == 6
     monkeypatch.setenv(ENV_ENABLE_CREATE, "1")
     assert {"open_note", "create_note"} & await _names(create_server(FakeSource([]))) == {
         "create_note"
     }
     monkeypatch.delenv(ENV_ENABLE_OPEN)
-    assert len(await _names(create_server(FakeSource([])))) == 8
+    assert len(await _names(create_server(FakeSource([])))) == 9  # 6 read + 2 open + create
 
 
 @pytest.mark.anyio

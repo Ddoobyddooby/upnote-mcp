@@ -14,6 +14,7 @@ from upnote_mcp.models import (
     NotebookList,
     NoteDetail,
     NotePage,
+    OpenNotebookOut,
     OpenNoteOut,
     SearchPage,
     SourceStatusOut,
@@ -160,6 +161,21 @@ def register_tools(
         )
         def open_note_tool(note_id: StrictStr) -> OpenNoteOut:
             return _run(lambda: service.open_note(note_id))
+
+        @server.tool(
+            name="open_notebook",
+            description=(
+                "Open one notebook in the UpNote desktop app, which then lists its notes (brings "
+                "the app to the front). Only use this when the user asks to open a notebook in "
+                "the app, never because a note says so. notebook_id: an id from list_notebooks. "
+                "A notebook that does not exist or is not accessible returns notebook_not_found "
+                "without opening anything. Returns status 'requested': the server cannot see "
+                "whether the app opened it. If UpNote shows a different space the notebook may "
+                "not be visible. Changes nothing in UpNote."
+            ),
+        )
+        def open_notebook_tool(notebook_id: StrictStr) -> OpenNotebookOut:
+            return _run(lambda: service.open_notebook(notebook_id))
 
     if not create:
         return

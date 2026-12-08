@@ -51,6 +51,7 @@ from upnote_mcp.create import (
     body_key,
     note_url,
     open_note_url,
+    open_notebook_url,
     open_url,
     open_url_foreground,
     stored_body_key,
@@ -62,6 +63,7 @@ from upnote_mcp.models import (
     NoteDetail,
     NoteItem,
     NotePage,
+    OpenNotebookOut,
     OpenNoteOut,
     SearchItem,
     SearchPage,
@@ -138,6 +140,7 @@ _SOURCE_MESSAGES: dict[str, str] = {
     "busy": "The UpNote data source is busy. Try again shortly.",
 }
 NOT_FOUND_MESSAGE = "Note not found."
+NOTEBOOK_NOT_FOUND_MESSAGE = "Notebook not found."
 
 
 class ServiceError(Exception):
@@ -750,23 +753,48 @@ class NoteService:
                     other_spaces = False
         if rec is None:
             raise ServiceError("not_found", NOT_FOUND_MESSAGE)
+        message = self._launch(open_note_url(rec.id), "note", other_spaces)
+        return OpenNoteOut(
+            status="requested", id=rec.id, title=_clip(rec.title, MAX_TITLE_LEN), message=message
+        )
+
+    def open_notebook(self, notebook_id: str) -> OpenNotebookOut:
+        """Ask the UpNote app to list one notebook's notes. Same validation as the
+        ``notebook_id`` of ``list_notes`` and the same visibility as ``list_notebooks``: a
+        notebook that is missing or not exposed never reaches the app."""
+        nid = _check_id("notebook_id", notebook_id)
+        with self._snap() as snap:
+            rec = next((r for r in snap.list_notebooks() if r.id == nid), None)
+            other_spaces = False
+            if rec is not None:
+                try:
+                    other_spaces = snap.notebook_state().other_spaces
+                except Exception:  # noqa: BLE001 - only decides whether to add a hint
+                    other_spaces = False
+        if rec is None:
+            raise ServiceError("notebook_not_found", NOTEBOOK_NOT_FOUND_MESSAGE)
+        message = self._launch(open_notebook_url(rec.id), "notebook", other_spaces)
+        return OpenNotebookOut(
+            status="requested", id=rec.id, title=_clip(rec.title, MAX_TITLE_LEN), message=message
+        )
+
+    def _launch(self, url: str, noun: str, other_spaces: bool) -> str:
+        """Open ``url`` in the foreground; returns the response message."""
         try:
-            self._launcher(open_note_url(rec.id))
+            self._launcher(url)
         except OpenError as err:
             if err.uncertain:
                 raise ServiceError(
                     "app_unavailable",
-                    "UpNote did not answer in time; the note may or may not be open.",
+                    f"UpNote did not answer in time; the {noun} may or may not be open.",
                 ) from None
             raise ServiceError("app_unavailable", str(err)) from None
         except Exception:  # noqa: BLE001 - never leak launcher internals
             raise ServiceError("app_unavailable", "The UpNote app could not be opened.") from None
-        message = "Asked UpNote to open the note; whether it opened cannot be confirmed."
+        message = f"Asked UpNote to open the {noun}; whether it opened cannot be confirmed."
         if other_spaces:
-            message += " If UpNote is showing another space, the note may not be visible there."
-        return OpenNoteOut(
-            status="requested", id=rec.id, title=_clip(rec.title, MAX_TITLE_LEN), message=message
-        )
+            message += f" If UpNote is showing another space, the {noun} may not be visible there."
+        return message
 
     # -- create (C-01) --------------------------------------------------------------
 

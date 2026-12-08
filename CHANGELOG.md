@@ -12,10 +12,15 @@ versioning: [SemVer](https://semver.org/).
   app is not touched. The result is `requested` (UpNote cannot confirm that it opened). On by default;
   `UPNOTE_MCP_ENABLE_OPEN=0` removes the tool. The database is never written. Verified with the real UpNote app on
   macOS (default space); Windows is unverified.
+- `open_notebook(notebook_id)` shows a notebook's note list in the UpNote app through the official `openNotebook`
+  URL. The id comes from `list_notebooks`; the server checks read-only that the notebook is visible, and an unknown
+  or hidden notebook (locked, under a locked parent, locked or non-allowed space, deleted) gives `notebook_not_found`
+  with no app launch. Result `requested`. `UPNOTE_MCP_ENABLE_OPEN=0` removes both open tools. Verified with the real
+  UpNote app on macOS (default space, existing notebook); not verified with UpNote closed or on Windows.
 
 ### Known limits
-- Whether UpNote really opened the note cannot be confirmed (`status: "requested"`).
-- Notes in a space other than the default one: behavior is unverified (the app may show the note only if it is
+- Whether UpNote really opened the note or notebook cannot be confirmed (`status: "requested"`).
+- Notes and notebooks in a space other than the default one: behavior is unverified (the app may show the note only if it is
   looking at that space; the result message says so).
 
 ## [0.5.0] - 2026-12-08 (alpha, macOS and Windows)

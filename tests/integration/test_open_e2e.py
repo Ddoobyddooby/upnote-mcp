@@ -19,6 +19,7 @@ import pytest
 from tests.fixtures.synthetic_db import (
     ALLOWED_NONE,
     DEFAULT_EXPECTED_HIDDEN_BY_ALLOWED,
+    DEFAULT_EXPECTED_NOTEBOOK_NOTES_BY_ALLOWED,
     DEFAULT_EXPECTED_VISIBLE_BY_ALLOWED,
     build_synthetic_db,
     default_protected_markers,
@@ -180,7 +181,7 @@ def test_unknown_arguments_are_refused_without_launching(
 def test_setting_zero_removes_the_tool_and_it_cannot_be_called(h: Harness) -> None:
     s = StdioSession(h.env(mode="ok", enable_open="0"))
     try:
-        assert "open_note" not in _names(s) and len(_names(s)) == 6
+        assert not {"open_note", "open_notebook"} & _names(s) and len(_names(s)) == 6
         reply = s.rpc("tools/call", {"name": "open_note", "arguments": {"note_id": OPEN_ID}})
         assert "error" in reply or reply["result"]["isError"]
     finally:
@@ -193,7 +194,8 @@ def test_create_and_open_settings_are_independent_over_stdio(h: Harness) -> None
     env["UPNOTE_MCP_ENABLE_CREATE"] = "1"
     s = StdioSession(env)
     try:
-        assert {"open_note", "create_note"} <= _names(s) and len(_names(s)) == 8
+        assert {"open_note", "open_notebook", "create_note"} <= _names(s)
+        assert len(_names(s)) == 9
     finally:
         s.close()
     env["UPNOTE_MCP_ENABLE_OPEN"] = "0"
@@ -211,6 +213,111 @@ def test_opening_never_changes_the_database(h: Harness) -> None:
     try:
         s.call("open_note", {"note_id": OPEN_ID})
         s.call("open_note", {"note_id": HIDDEN[0]})
+    finally:
+        s.close()
+    assert _dump(h.db) == before
+
+
+# -- open_notebook (O-02, AC-14) -------------------------------------------------------------
+
+VISIBLE_NOTEBOOKS = sorted(DEFAULT_EXPECTED_NOTEBOOK_NOTES_BY_ALLOWED[ALLOWED_NONE])
+
+
+def _hidden_notebooks(db: Path) -> list[str]:
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        every = [r[0] for r in con.execute("SELECT id FROM notebooks ORDER BY id")]
+    finally:
+        con.close()
+    return [i for i in every if i not in VISIBLE_NOTEBOOKS]
+
+
+def _notebook_url(notebook_id: str) -> str:
+    from urllib.parse import quote
+
+    return "upnote://x-callback-url/openNotebook?notebookId=" + quote(notebook_id, safe="")
+
+
+@LAUNCHES_HERE
+def test_visible_notebook_launches_exactly_one_exact_url(session: StdioSession, h: Harness) -> None:
+    assert {"open_note", "open_notebook"} <= _names(session)
+    nb = VISIBLE_NOTEBOOKS[0]
+    err, body, _ = session.call("open_notebook", {"notebook_id": nb})
+    assert not err and body["status"] == "requested" and body["id"] == nb and body["title"]
+    session.close()
+    (launch,) = h.launches
+    url = _notebook_url(nb)
+    if launch["kind"] == "open":
+        assert launch["args"] == ["open", url]
+    else:
+        assert launch["kind"] == "startfile" and launch["args"] == [url]
+
+
+@LAUNCHES_HERE
+def test_every_visible_notebook_opens_once_each(session: StdioSession, h: Harness) -> None:
+    for nb in VISIBLE_NOTEBOOKS:
+        err, body, _ = session.call("open_notebook", {"notebook_id": nb})
+        assert not err and body["id"] == nb
+    session.close()
+    assert [launch["args"][-1] for launch in h.launches] == [
+        _notebook_url(nb) for nb in VISIBLE_NOTEBOOKS
+    ]
+
+
+@LAUNCHES_HERE
+def test_notebook_launch_failure_is_app_unavailable(h: Harness) -> None:
+    s = StdioSession(h.env(mode="block"))
+    try:
+        err, body, text = s.call("open_notebook", {"notebook_id": VISIBLE_NOTEBOOKS[0]})
+    finally:
+        s.close()
+    assert err and body["code"] == "app_unavailable" and "upnote://" not in text
+    assert len(h.launches) == 1
+
+
+def test_hidden_and_missing_notebooks_launch_nothing_with_one_identical_error(
+    session: StdioSession, h: Harness
+) -> None:
+    hidden = _hidden_notebooks(h.db)
+    assert len(hidden) >= 8  # locked, locked parent chain, deleted, inactive, other spaces, ...
+    markers = list(default_protected_markers().values())
+    seen = set()
+    for nb in [*hidden, "no-such-notebook-id"]:
+        err, body, text = session.call("open_notebook", {"notebook_id": nb})
+        assert err and body["code"] == "notebook_not_found", nb
+        seen.add(json.dumps(body, sort_keys=True))
+        assert not any(m in text for m in markers) and nb not in text
+    assert len(seen) == 1  # the response never tells a hidden notebook from a missing one
+    session.close()
+    assert h.launches == []
+
+
+@pytest.mark.parametrize("bad", ["", "x" * 129, "a\nb"])
+def test_invalid_notebook_ids_are_refused_without_launching(
+    session: StdioSession, h: Harness, bad: str
+) -> None:
+    err, body, _ = session.call("open_notebook", {"notebook_id": bad})
+    assert err and body["code"] == "invalid_argument"
+    session.close()
+    assert h.launches == []
+
+
+@pytest.mark.parametrize("extra", ["note_id", "new_window", "space"])
+def test_notebook_unknown_arguments_are_refused_without_launching(
+    session: StdioSession, h: Harness, extra: str
+) -> None:
+    err, body, _ = session.call("open_notebook", {"notebook_id": VISIBLE_NOTEBOOKS[0], extra: "x"})
+    assert err and body["code"] == "invalid_argument"
+    session.close()
+    assert h.launches == []
+
+
+def test_opening_a_notebook_never_changes_the_database(h: Harness) -> None:
+    before = _dump(h.db)
+    s = StdioSession(h.env(mode="ok"))
+    try:
+        s.call("open_notebook", {"notebook_id": VISIBLE_NOTEBOOKS[0]})
+        s.call("open_notebook", {"notebook_id": _hidden_notebooks(h.db)[0]})
     finally:
         s.close()
     assert _dump(h.db) == before
