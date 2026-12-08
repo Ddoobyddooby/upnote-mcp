@@ -55,6 +55,7 @@ TOOLS = {
     "list_notebooks",
     "list_tags",
     "get_source_status",
+    "open_note",
 }
 
 
@@ -73,7 +74,7 @@ def _all_ids(s: StdioSession, **args: object) -> list[str]:
         offset = page["nextOffset"]
 
 
-def test_server_lists_the_six_tools(session: StdioSession) -> None:
+def test_server_lists_the_seven_tools(session: StdioSession) -> None:
     tools = session.rpc("tools/list")["result"]["tools"]
     assert {t["name"] for t in tools} == TOOLS
 

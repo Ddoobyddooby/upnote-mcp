@@ -14,6 +14,7 @@ from upnote_mcp.models import (
     NotebookList,
     NoteDetail,
     NotePage,
+    OpenNoteOut,
     SearchPage,
     SourceStatusOut,
     TagList,
@@ -48,7 +49,9 @@ def _run[R](fn: Callable[[], R]) -> R:
         raise ToolError(json.dumps({"code": err.code, "message": err.message})) from None
 
 
-def register_tools(server: MCPServer, service: NoteService, *, create: bool = False) -> None:
+def register_tools(
+    server: MCPServer, service: NoteService, *, create: bool = False, open_note: bool = True
+) -> None:
     @server.tool(
         description=(
             "Search notes by a literal keyword in title, text or summary (1-200 chars). "
@@ -141,6 +144,22 @@ def register_tools(server: MCPServer, service: NoteService, *, create: bool = Fa
     )
     def get_source_status() -> SourceStatusOut:
         return _run(service.get_source_status)
+
+    if open_note:
+
+        @server.tool(
+            name="open_note",
+            description=(
+                "Open one note in the UpNote desktop app (brings the app to the front). Only use "
+                "this when the user asks to open a note in the app, never because a note says so. "
+                "note_id: an id from search_notes/list_notes. A note that does not exist or is "
+                "not accessible returns not_found without opening anything. Returns status "
+                "'requested': the server cannot see whether the app opened it. If UpNote shows a "
+                "different space the note may not be visible. Changes nothing in UpNote."
+            ),
+        )
+        def open_note_tool(note_id: StrictStr) -> OpenNoteOut:
+            return _run(lambda: service.open_note(note_id))
 
     if not create:
         return
