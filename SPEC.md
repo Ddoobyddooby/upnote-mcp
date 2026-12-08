@@ -110,7 +110,7 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 |---|---|---|---|
 | F-14 | open_notebook | `open_notebook(notebook_id)`: list_notebooks에 보이는 노트북인지 읽기 전용으로 확인한 뒤 `upnote://x-callback-url/openNotebook?notebookId=<id>`를 열어 앱에서 그 노트북의 메모 목록을 보여 준다. 결과 `requested`. open_note와 같은 `UPNOTE_MCP_ENABLE_OPEN` 설정(기본 켜짐)으로 함께 노출/숨김 | 없는·잠금·잠금 상위·비허용 스페이스·삭제 노트북은 앱 실행 없이 `notebook_not_found`(존재 비노출, 잠금 여부 구분 안 함). 이름 지정·노트북 생성 없음 |
 
-- [ ] AC-14: 합성 데이터로 보이는 노트북은 URL 1회(정확한 인코딩), 없는/숨김(잠금·잠금 상위·비허용 스페이스·삭제) 노트북은 앱 실행 0회 같은 `notebook_not_found` 응답, 인자 검증(`notebook_id`만, 빈 값·과다 길이 `invalid_argument`), `UPNOTE_MCP_ENABLE_OPEN=0`이면 open_note와 함께 미노출, 실행 실패 `app_unavailable`, 원본 불변. 실제 앱: macOS(POC 2026-12-08 통과).
+- [x] AC-14: 합성 데이터로 보이는 노트북은 URL 1회(정확한 인코딩), 없는/숨김(잠금·잠금 상위·비허용 스페이스·삭제) 노트북은 앱 실행 0회 같은 `notebook_not_found` 응답, 인자 검증(`notebook_id`만, 빈 값·과다 길이 `invalid_argument`), `UPNOTE_MCP_ENABLE_OPEN=0`이면 open_note와 함께 미노출, 실행 실패 `app_unavailable`, 원본 불변. 실제 앱: macOS(POC 2026-12-08 통과).
 
 상세 계약과 검증 후보는 docs/KNOWLEDGE_INTEGRATION.md에 둔다. 기존 F-01~08과 AC-01~08은 변경하지 않는다.
 
