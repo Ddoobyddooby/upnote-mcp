@@ -156,6 +156,11 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 진행(2026-12-07~08): 구현 claude-1 f27ebde(service 발췌), claude-2 7d76056·b1a2977·34a0b68(tools·DATE_HELP '날짜 필터 없이' 본문 검색 안내·stdio e2e·문서). 리뷰(.codex-out/I-02-review.md) High 1(큰 결합 묶음 뒤 검색어 누락)·Medium 2(NUL 뒤 본문, 한글 확장 초성)·Low 1(lone surrogate) → 9919e4a. 재리뷰 1 Medium 2(발췌 불가 첫 일치가 그룹 누락, 스냅 후 중복 발췌) → 0ce5df0. 재리뷰 2 Medium 1(불가 일치 누적 포기) → 사용자 예외 승인 수정+확인 1회 → 0f14816. 예외 확인에서 묶음 가운데 9개 이상 일치 시 같은 누락 잔존 → 사용자 위험 수용(2026-12-08), 반영 보류 해제. pytest 1001, St_Johns 통합 55. 성능(FakeSource 100건×50KB) 일반 p50 53ms·병적 50ms. 미확인: 실DB에서 모델이 안내대로 날짜 본문 검색을 하는지(사용자 실사용 확인 예정).
   - 배포(사용자 승인 2026-12-08): PR #8 병합(19a6b07, CI 7개 성공 — macOS 3.14 러너 미기동 취소 3회 후 재실행 성공, Windows 3.12 기존 stdio EOF 간헐 실패 1회 재실행 성공). 0.4.0 버전 PR #9 병합(073b947, main CI 7개 성공 — ubuntu 3.13 기존 stdio EOF 간헐 실패 1회 재실행). 태그 v0.4.0 → release.yml(사용자 pypi 승인) 성공, PyPI 0.4.0(wheel·sdist), GitHub Release(pre-release). uvx 0.4.0(캐시 없음, 합성 DB) 6개 Tool·날짜 본문 검색 발췌·발췌 3개 제한 확인. 남은 것: 사용자 MCP 재등록(`uvx upnote-mcp@0.4.0`), 실DB 날짜 질문 실사용 확인. 후속 후보: stdio EOF 간헐 실패 테스트 보강.
 
+## 4.8 테스트 안정화 (사용자 지시 2026-12-08)
+- [ ] **Q-02** claude-main 조정, claude-1 구현 — stdio 간헐 실패 `tests/test_mcp.py::test_stdio_invalid_input_not_echoed_in_result_or_stderr`(main CI 47919616756 ubuntu 3.14, PR #8 Windows 3.12, PR #9 ubuntu 3.13: stdout에 initialize 응답만). 브랜치 fix/Q-02-stdio-eof-flake.
+  - 원인(추정): 메시지 4개를 쓰고 곧바로 stdin을 닫아, 서버가 EOF로 tools/call 응답 전에 종료되는 경쟁 상태. 로컬 Windows 420회 재현 실패(0/420), 서버 코드 미변경.
+  - 수정 claude-1 4f6c2f6: 테스트만, `tests/integration/conftest.StdioSession`으로 두 응답을 받은 뒤 close, `invalid_argument` 정확히 2회 단언(기존보다 엄격). 같은 패턴은 이 테스트뿐.
+  - 검증(claude-main): 5종 통과(pytest 987 passed / 14 skipped), 해당 테스트 50회 반복 0 실패. 남은 것: PR CI, 병합 승인, 이후 CI에서 재발 여부 관찰. 좁고 저위험(테스트 1개)이라 codex-main 리뷰 생략(CLAUDE.md 작업 흐름 예외 조항).
 ## 5. 후속 범위(미승인)
 - 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 노트북·스페이스 지정(앱 대상 스페이스 POC 선행, C-01 리뷰 지적 1).
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
