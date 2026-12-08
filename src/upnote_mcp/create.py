@@ -38,6 +38,11 @@ def note_url(title: str, text: str, markdown: bool, notebook: str | None = None)
     return "upnote://x-callback-url/note/new?" + urlencode(params, quote_via=quote)
 
 
+def open_note_url(note_id: str) -> str:
+    """URL that makes UpNote show the note with this id (``notes.id``)."""
+    return "upnote://x-callback-url/openNote?noteId=" + quote(note_id, safe="")
+
+
 _BLOCK_MARK = re.compile(r"^\s*(?:#+|>+|[-*+]|\d+[.)]|\[[ xX]\])(?:\s+|$)")
 _LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)]*\)")  # [text](url) keeps "text"; images are left
 _TABLE_RULE = re.compile(r"^[\s|:\-]*\|[\s|:\-]*$")  # |---|:-:| (needs a pipe: "---" is not one)
@@ -89,20 +94,29 @@ def stored_body_key(stored: str) -> str:
     return _squash(stored.partition("\n")[2])
 
 
-def open_url(url: str, platform: str | None = None) -> None:
-    """Hand ``url`` to the OS handler for ``upnote://`` (the UpNote desktop app)."""
+def open_url(url: str, platform: str | None = None, *, foreground: bool = False) -> None:
+    """Hand ``url`` to the OS handler for ``upnote://`` (the UpNote desktop app).
+
+    macOS: ``open -g`` keeps the app in the background (creating notes); ``foreground=True``
+    drops ``-g`` so the app comes to the front (opening a note). Windows ignores the flag.
+    """
     plat = platform or sys.platform
     try:
         if plat == "win32":
             os.startfile(url)  # type: ignore[attr-defined]  # noqa: S606 - fixed upnote:// URL
         elif plat == "darwin":
-            # -g: do not bring UpNote to the front
-            subprocess.run(["open", "-g", url], check=True, timeout=10, capture_output=True)  # noqa: S603, S607
+            cmd = ["open", url] if foreground else ["open", "-g", url]
+            subprocess.run(cmd, check=True, timeout=10, capture_output=True)  # noqa: S603, S607
         else:
-            raise OpenError("Creating notes is supported on Windows and macOS only.")
+            raise OpenError("Opening UpNote is supported on Windows and macOS only.")
     except OpenError:
         raise
     except subprocess.TimeoutExpired:
         raise OpenError("UpNote did not answer in time.", uncertain=True) from None
     except (OSError, ValueError, subprocess.SubprocessError):
         raise OpenError("The UpNote app could not be opened. Is it installed?") from None
+
+
+def open_url_foreground(url: str) -> None:
+    """``open_url`` that brings the app to the front (``open_note``)."""
+    open_url(url, foreground=True)

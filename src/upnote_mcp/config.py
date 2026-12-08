@@ -16,6 +16,10 @@ Environment variables
     Optional. ``1`` (surrounding whitespace is ignored) adds the ``create_note`` Tool, which
     asks the UpNote app to create a note through its URL scheme. Anything else (default)
     keeps the server read-only.
+``UPNOTE_MCP_ENABLE_OPEN``
+    Optional, on by default. Exactly ``0`` (surrounding whitespace ignored) removes the
+    ``open_note`` Tool, which asks the UpNote app to show one readable note. Independent of
+    ``UPNOTE_MCP_ENABLE_CREATE``.
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ from pathlib import Path
 ENV_DB_PATH = "UPNOTE_MCP_DB_PATH"
 ENV_SPACES = "UPNOTE_MCP_SPACES"
 ENV_ENABLE_CREATE = "UPNOTE_MCP_ENABLE_CREATE"
+ENV_ENABLE_OPEN = "UPNOTE_MCP_ENABLE_OPEN"
 
 _DEFAULT_RELATIVE = Path(
     "Library/Containers/com.getupnote.desktop/Data/Library/Application Support/UpNote/"
@@ -42,6 +47,7 @@ class Settings:
     db_path: Path
     allowed_spaces: frozenset[str]
     create_enabled: bool = False
+    open_enabled: bool = True
 
 
 def default_db_path(platform: str | None = None, env: Mapping[str, str] | None = None) -> Path:
@@ -67,4 +73,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         db_path=db_path,
         allowed_spaces=parse_spaces(source.get(ENV_SPACES)),
         create_enabled=source.get(ENV_ENABLE_CREATE, "").strip() == "1",
+        open_enabled=source.get(ENV_ENABLE_OPEN, "").strip() != "0",
     )

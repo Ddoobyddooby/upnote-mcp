@@ -45,7 +45,16 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 from itertools import islice
 from typing import Literal
 
-from upnote_mcp.create import MAX_URL_LEN, OpenError, body_key, note_url, open_url, stored_body_key
+from upnote_mcp.create import (
+    MAX_URL_LEN,
+    OpenError,
+    body_key,
+    note_url,
+    open_note_url,
+    open_url,
+    open_url_foreground,
+    stored_body_key,
+)
 from upnote_mcp.models import (
     CreateNoteOut,
     NotebookItem,
@@ -53,6 +62,7 @@ from upnote_mcp.models import (
     NoteDetail,
     NoteItem,
     NotePage,
+    OpenNoteOut,
     SearchItem,
     SearchPage,
     SourceStatusOut,
@@ -477,17 +487,20 @@ class NoteService:
         opener: Callable[[str], None] = open_url,
         wait_s: float = CREATE_WAIT_S,
         poll_s: float = CREATE_POLL_S,
+        launcher: Callable[[str], None] = open_url_foreground,
     ) -> None:
         """``tz``: zone for date filters and response times; None = the computer's local zone.
 
         ``opener``/``wait_s``/``poll_s``: how ``create_note`` opens the URL and how long it
-        looks for the result (tests inject them so no real app is opened).
+        looks for the result; ``launcher``: how ``open_note`` opens its URL in the foreground
+        (tests inject them so no real app is opened).
         """
         self._source = source
         self._tz = tz if tz is not None else system_zone()
         self._opener = opener
         self._wait_s = wait_s
         self._poll_s = poll_s
+        self._launcher = launcher
 
     def _t(self, ms: float | None) -> str | None:
         return format_time(ms, self._tz)
@@ -719,6 +732,40 @@ class NoteService:
             ],
             checkedAt=self._t(st.checked_at_ms),
             note="Reflects the local database at read time; cloud sync is not guaranteed complete.",
+        )
+
+    # -- open (O-01) ----------------------------------------------------------------
+
+    def open_note(self, note_id: str) -> OpenNoteOut:
+        """Ask the UpNote app to show one note. Same validation and visibility as ``get_note``:
+        a note that is missing or not exposed never reaches the app (``not_found``)."""
+        nid = _check_id("note_id", note_id)
+        with self._snap() as snap:
+            rec = snap.get_note(nid)
+            other_spaces = False
+            if rec is not None:
+                try:
+                    other_spaces = snap.notebook_state().other_spaces
+                except Exception:  # noqa: BLE001 - only decides whether to add a hint
+                    other_spaces = False
+        if rec is None:
+            raise ServiceError("not_found", NOT_FOUND_MESSAGE)
+        try:
+            self._launcher(open_note_url(rec.id))
+        except OpenError as err:
+            if err.uncertain:
+                raise ServiceError(
+                    "app_unavailable",
+                    "UpNote did not answer in time; the note may or may not be open.",
+                ) from None
+            raise ServiceError("app_unavailable", str(err)) from None
+        except Exception:  # noqa: BLE001 - never leak launcher internals
+            raise ServiceError("app_unavailable", "The UpNote app could not be opened.") from None
+        message = "Asked UpNote to open the note; whether it opened cannot be confirmed."
+        if other_spaces:
+            message += " If UpNote is showing another space, the note may not be visible there."
+        return OpenNoteOut(
+            status="requested", id=rec.id, title=_clip(rec.title, MAX_TITLE_LEN), message=message
         )
 
     # -- create (C-01) --------------------------------------------------------------
