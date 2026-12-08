@@ -170,7 +170,8 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 완료: 검증 5종, CI 7개, codex-main 리뷰 통과, AC-12, Windows 실제 앱 확인. 배포(0.5.0)는 병합 전 사용자 보고.
   - 진행(2026-12-08): 리뷰 1 보류(높음 3·낮음 1) → 스페이스 안전장치 A+B(사용자 결정)와 함께 수정(505295e·0c18443). 재리뷰 1: C-02 지적 해소, Q-03 보류. 재리뷰 2: Q-03 오인 확정 해소, AC 범위 문제만 남음 → 사용자 결정으로 AC-12 Q-03 범위 축소. 재리뷰 한도는 이 작업에 한해 1회 추가(사용자 예외 승인 2026-12-08).
   - Windows 실제 앱(claude-main, 실DB 읽기 전용): id·이름 지정 created, 실데이터 동명 `📕 독서` ambiguous(앱 0회), 없는 id not_found(앱 0회), 단독 줄 `<br>` 템플릿 created. 사용자 삭제 대상: `[upnote-mcp C-02]` 메모(0 setup·1 by id·2 by name·3 br template ×2), 노트북 `upnote-mcp C-02 test`(하위 `📕 test 독서`), 남은 `upnote-mcp POC 5a/5b` 메모.
-  - 배포(사용자 승인 2026-12-08): PR #13 병합(351e7b2, CI 7개 성공, codex-main 재리뷰 3 통과). 0.5.0 버전 PR #14 병합(0de1122, CI 7개·main CI 성공) → 태그 v0.5.0, Release 워크플로 PyPI 게시 성공(wheel·sdist), GitHub Release 작성 완료. 미확인: macOS 실제 앱 C-02.
+  - 배포(사용자 승인 2026-12-08): PR #13 병합(351e7b2, CI 7개 성공, codex-main 재리뷰 3 통과). 0.5.0 버전 PR #14 병합(0de1122, CI 7개·main CI 성공) → 태그 v0.5.0, Release 워크플로 PyPI 게시 성공(wheel·sdist), GitHub Release 작성 완료.
+  - macOS 실제 앱(2026-12-08, 실DB, PyPI 0.5.0): 동명 `👨‍🎓 강의`(Project·Area)가 있어 Project 쪽 `notebook_id` 지정 → created, 소속 Project/강의 확인, 사용자 앱에서 정상 확인. 참고: Claude Code 세션은 `/mcp` 재연결 후에도 이전 Tool 스키마(0.4.0)를 유지해 새 세션이 필요했음(이번 확인은 0.5.0 서버 직접 호출). 사용자 정리 대상: 미분류 'UpNote MCP' 메모(0.4.0 시험 생성).
 - [x] **Q-03** claude-1 구현(C-02 브랜치에 함께) — `<br>`이 든 Markdown 본문이 생성됐는데 `unconfirmed`로 보고되는 오판(PLAN 3절 12 끝). 재현: 사용자 독서노트 템플릿(2026-12-08). 범위(사용자 결정 2026-12-08): 단독 줄 `<br>`만, 코드 표시가 있으면 변환 안 함, 나머지는 `unconfirmed`(bc11ae4·4683635).
 ## 5. 후속 범위(미승인)
 - 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
