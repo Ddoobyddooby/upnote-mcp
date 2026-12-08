@@ -95,10 +95,20 @@
 ## 4.4 공개 배포 Phase 4~5 확장 (제품 목표 승인 2026-12-07)
 Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한다. 아래는 승인된 배포 목표에 대한 신규 실행 계획이며 claude-main이 착수 시 세부 계약/담당 파일과 검증 명령을 확정한다. 실제 외부 게시·새 릴리스·제출은 별도 사용자 승인. Core 및 KI 범위 변경 금지. SPEC DA-01~05, PLAN 6.1절 참조.
 
-- [ ] **D-03** claude-main 조정, 구현 탭 배정, codex-main 테스트 전략/독립 리뷰 — v0.2.0 실제 설치 및 CLI 호환성 최종 검증 (Phase 3 보강).
+- [x] **D-03** claude-main 조정, 구현 탭 배정, codex-main 테스트 전략/독립 리뷰 — v0.2.0 실제 설치 및 CLI 호환성 최종 검증 (Phase 3 보강).
   - 선행: D-02. 대상 후보: docs/INSTALL.md, README.md, tests/integration/ 설치 검증, 정제된 QA 증거.
   - 검증: 깨끗한 uvx 환경에서 0.2.0 설치, 양 CLI의 정식 MCP 등록·대화형 호출·해제, 날짜 필터, 합성 DB 및 사용자 승인 실제 macOS 데이터 UI 대조, TCC·권한·보호 데이터·경로 오류 및 원본 논리 데이터 불변.
   - 완료(DA-01): 지원 버전/환경별 실제 호출 증거와 미검증 범위 기록, 문서 예시 검증. 핵심 실패는 해결 및 재검증 전 후속 게시 보류.
+  - 착수(사용자 지시 2026-12-08): 대상 버전을 배포 최신 **0.5.0**으로 변경(0.2.0 → 0.5.0, 이후 create_note·발췌·노트북 지정 포함). 브랜치 docs/D-03-install-verify(worktree ../upnote-mcp-wt/D-03).
+    - codex-main: 테스트 전략 .codex-out/D-03-test-plan.md → 결과 독립 리뷰 .codex-out/D-03-review.md.
+    - claude-1: macOS 자동 증거 — 캐시 없는 uvx 0.5.0, Claude Code·Codex CLI의 격리 등록(임시 디렉터리 project scope / 임시 CODEX_HOME)·호출·해제, 합성 DB 기반 기능·오류 경로·원본 불변. 사용자 전역 CLI 설정 변경 금지, create_note는 앱을 열지 않는 거부 경로만.
+    - claude-2: README/INSTALL 명령·버전 표기를 실제 확인 결과에 맞춤, Windows PC용 자기완결 검증 지시서(사용자 Windows 세션 수행).
+    - 사용자: 실데이터 앱 대조(체크리스트 제공), Windows 결과 회신.
+  - 진행(2026-12-08): codex-main 전략(a3f7a9b) 후 사용량 한도 소진(12-10 해제) → 사용자 지시로 claude-main이 리뷰 대행(.codex-out/D-03-review.md).
+    - macOS(claude-1, PyPI 0.5.0·합성 DB, Python 3.12.16/3.14.2, uv 0.13.7, Claude Code 2.1.339, Codex 0.174.0): 직접 stdio smoke 6·읽기 29·오류 6·생성 거부 6(가드 양성 대조, 앱 실행 0) 3.12/3.14 합격. Claude Code 등록(project scope, 격리 config dir)·실호출(`--mcp-config --strict-mcp-config`, 6 Tool 8회 성공, 보호 마커 0, $0.265)·해제 합격, project scope 자동 로드는 승인 대기로 미검증. Codex 등록·해제 합격, 실호출 미검증(빈 CODEX_HOME 로그인 없음·계정 한도). 사용자 설정 불변. pip 설치(venv 3.12) 0.5.0 진입점 확인(claude-main).
+    - 문서(claude-2 05170d6·c91b45a, claude-main 가드 대조 대상 수정): README/INSTALL 0.5.0 정합·[ran] 표기·project scope 승인 안내·오류 코드 표, Windows 지시서 docs/verification/D-03-windows.md(하네스 macOS 3.12·3.14 25 PASS).
+    - 남은 것: Windows 실행·회신, 대화형 승인 화면(양 CLI), macOS TCC·실데이터 앱 대조(사용자), Codex 실호출(사용자 승인·한도 해제 후 또는 미검증 수용).
+  - 완료(사용자 결정 2026-12-08): claude-main 대행 리뷰 기준으로 마무리. 미검증 수용: Windows 실행(지시서만 제공), 양 CLI 대화형 승인 화면·project scope 자동 로드, Codex 실호출, macOS TCC·실데이터 앱 대조. 이후 사용자가 수행하면 결과를 추가 기록. PR #17.
 
 - [ ] **D-04** claude-main 등록 조정, claude-1/2 메타데이터/검증 배정, codex-main 독립 리뷰 — Official MCP Registry (Phase 4).
   - 선행: D-03. 공식 quickstart/package-types 재확인, 이름·namespace 소유권/충돌 및 현재 PyPI 설명 검사.

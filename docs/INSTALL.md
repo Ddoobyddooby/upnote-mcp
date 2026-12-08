@@ -1,8 +1,10 @@
 # Install, register, configure, remove
 
-Verification legend: **[ran]** = executed during T-05 with a synthetic database;
-**[help]** = syntax checked in `--help` only, not executed; **[unverified]** = not tested.
-Versions used: Claude Code 2.1.337, Codex CLI 0.174.0, uv from Homebrew.
+Verification legend: **[ran]** = executed with a synthetic database (T-05 for the source-clone steps, D-03 for the
+pinned PyPI start); **[help]** = syntax checked in `--help` only, not executed; **[unverified]** = not tested.
+Versions used: T-05 Claude Code 2.1.337, Codex CLI 0.174.0; the command syntax below was re-read in `--help` for
+0.5.0 with Claude Code 2.1.339, Codex CLI 0.174.0 and uv 0.13.7 (D-03, 2026-12-08). Everything a tool returns is sent
+to the model provider behind your CLI (see [SECURITY.md](SECURITY.md)); register this server only if you accept that.
 
 ## 1. Requirements
 - macOS or Windows and the UpNote desktop app (it creates the local database). Linux: unsupported, unverified.
@@ -11,13 +13,17 @@ Versions used: Claude Code 2.1.337, Codex CLI 0.174.0, uv from Homebrew.
 
 ## 2. Install
 ### From PyPI
-Published: [upnote-mcp on PyPI](https://pypi.org/project/upnote-mcp/). `uvx upnote-mcp==0.1.0` **[ran]** after
-publishing (clean cache, synthetic database, MCP client over stdio: `tools/list`, `get_source_status`, `list_notes`).
+Published: [upnote-mcp on PyPI](https://pypi.org/project/upnote-mcp/) (current: 0.5.0, Python >=3.12).
 ```sh
-uvx upnote-mcp            # runs the server over stdio; normally started by your CLI, not by hand
+uvx upnote-mcp                                    # latest release; normally started by your CLI, not by hand
+uvx --from 'upnote-mcp==0.5.0' upnote-mcp         # pinned to one release (reproducible)
 ```
+Both start a stdio server that waits silently for MCP messages. History: `uvx upnote-mcp==0.1.0` **[ran]** right after
+the first publish (clean cache, synthetic database, MCP client over stdio). The pinned 0.5.0 form **[ran]** over
+stdio with a synthetic database on macOS (D-03, Python 3.12: `initialize`, `tools/list`, all read tools, error
+paths); the Windows run is described in [verification/D-03-windows.md](verification/D-03-windows.md).
 Register it as `uvx upnote-mcp` in section 3 (instead of `uv run --directory ... upnote-mcp`).
-`pip install upnote-mcp` is the alternative; register the installed `upnote-mcp` command.
+`pip install upnote-mcp` is the alternative **[ran]** (0.5.0, clean Python 3.12 venv on macOS, `upnote-mcp` entry point answered `initialize`); register the installed `upnote-mcp` command.
 
 ### From source
 ```sh
@@ -30,14 +36,19 @@ The server command is `uv run --directory <path-to-repo> upnote-mcp`. **[ran]** 
 
 ## 3. Register with a CLI
 With the PyPI package use `uvx upnote-mcp` as the command (e.g. `claude mcp add upnote -- uvx upnote-mcp`,
-`codex mcp add upnote -- uvx upnote-mcp`; **[help]**, not executed). The examples below use a source
-clone, so they need its absolute path. Registration only stores a command line; it does not read your notes.
+`codex mcp add upnote -- uvx upnote-mcp`; pin a release with `-- uvx --from 'upnote-mcp==0.5.0' upnote-mcp`;
+**[help]** for the commands as written; D-03 **[ran]** a `project`-scope registration of the pinned form with a
+synthetic database on macOS, listed it and called the tools through `--mcp-config <file> --strict-mcp-config`).
+A `-s project` registration shows as "Pending approval" in `claude mcp list` until you approve it in an
+interactive Claude Code session in that project; only then is it loaded automatically. The examples below use a source clone, so they need its absolute path.
+Registration only stores a command line; it does not read your notes.
 
 ### Claude Code **[help]**
 ```sh
 claude mcp add upnote -- uv run --directory /absolute/path/to/upnote-mcp upnote-mcp
 claude mcp add upnote -s user -e UPNOTE_MCP_SPACES="Work" -- uv run --directory /absolute/path/to/upnote-mcp upnote-mcp
 claude mcp list
+claude mcp get upnote
 claude mcp remove upnote            # add -s <scope> if the same name exists in several scopes
 ```
 Scopes (`-s`): `local` (default; this project, private to you), `project` (shared `.mcp.json`; do not
@@ -48,6 +59,7 @@ allow `mcp__upnote__*` in your permissions.
 ```sh
 codex mcp add upnote --env UPNOTE_MCP_SPACES="Work" -- uv run --directory /absolute/path/to/upnote-mcp upnote-mcp
 codex mcp list
+codex mcp get upnote
 codex mcp remove upnote
 ```
 Equivalent `~/.codex/config.toml` entry:
@@ -133,8 +145,11 @@ terminal (or IDE) that runs the CLI, because the server is its child process.
   `UV_SYSTEM_CERTS=1` so uv uses the Windows certificate store.
 
 ## 6. Remove
-1. `claude mcp remove upnote` and/or `codex mcp remove upnote` (or delete the `[mcp_servers.upnote]` block).
-2. Delete the cloned directory (uv's virtual environment is in `.venv` inside it).
+1. `claude mcp remove upnote` (add `-s local|project|user` if you registered in several scopes; a `project`
+   registration lives in the project's `.mcp.json`) and/or `codex mcp remove upnote` (or delete the
+   `[mcp_servers.upnote]` block). Check with `claude mcp list` / `codex mcp list`.
+2. Source install: delete the cloned directory (uv's virtual environment is in `.venv` inside it). PyPI via
+   `uvx`: nothing else to delete; `uv cache clean upnote-mcp` drops the cached copy **[help]**.
 3. Revoke any macOS permission you granted to the terminal app.
 The server keeps no state and writes nothing to the UpNote database. Notes made with `create_note` are ordinary
 UpNote notes: delete them in the app if you no longer want them.
@@ -144,7 +159,9 @@ Off by default. Turn it on only if you want the AI CLI to be able to add notes:
 ```sh
 claude mcp add upnote -s user -e UPNOTE_MCP_ENABLE_CREATE=1 -- uvx upnote-mcp
 ```
-(Codex CLI: add `UPNOTE_MCP_ENABLE_CREATE = "1"` to the server's `env` in `~/.codex/config.toml`.) Keep the CLI's
+(Codex CLI: `codex mcp add upnote --env UPNOTE_MCP_ENABLE_CREATE=1 -- uvx upnote-mcp` **[help]**, or add
+`UPNOTE_MCP_ENABLE_CREATE = "1"` to the server's `env` in `~/.codex/config.toml`. To turn it off again, remove and
+re-add the registration without that variable.) Keep the CLI's
 tool approval prompt on for `create_note`: a note you read could contain text that asks the model to create notes.
 
 How it works: the server opens `upnote://x-callback-url/note/new?...` with the operating system's handler for
@@ -214,7 +231,17 @@ Body matching treats a line that is only `<br>` (also `<br/>`, `<br />`, any cas
 | `note_changed` | The note changed between chunks | Restart from `offset` 0. |
 | `not_found` | Missing, deleted or protected note (indistinguishable by design) | Check the id from `list_notes`. |
 | `invalid_argument` | A parameter is out of range or malformed, e.g. a date | Dates: `YYYY-MM-DD` or ISO 8601 `YYYY-MM-DDTHH:MM[:SS[.fff]]` with optional `Z`/`±HH:MM`. |
+| `response_too_large` | The result would exceed the 64 KiB limit | Lower `limit` or read the note in smaller chunks. |
+| `internal` | Unexpected server error (details are not exposed) | Retry; if it persists, report the steps without note content. |
+| `app_unavailable` | `create_note` could not open the UpNote app | Install or start UpNote; check it, then ask again (see section 7 about duplicates). |
+| `notebook_not_found` | `create_note`: no readable notebook with that name or id | Use an id from `list_notebooks`. |
+| `ambiguous_notebook` | `create_note`: several notebooks share that name | Choose one from the candidates and call again with `notebook_id`. |
+| `notebook_unaddressable` | `create_note`: the notebook cannot be reached safely by path | Create without a notebook and move the note in UpNote (section 7). |
+| `space_uncertain` | `create_note` with a notebook while another space exists | Create without a notebook and move the note in UpNote (section 7). |
 Results reflect the local database at read time; cloud sync completion is not guaranteed.
+`uvx` not found (`command not found` / `is not recognized`): install [uv](https://docs.astral.sh/uv/), open a new
+terminal, and check `uvx --version`. If the CLI still cannot start the server, register the absolute path of `uvx`
+(macOS/Linux `which uvx`; Windows PowerShell `(Get-Command uvx).Source`) instead of the bare name.
 If the server does not start, run `uv run --directory <repo> upnote-mcp` in a terminal: it should wait silently
 for MCP messages (stdout is reserved for the protocol, logs go to stderr).
 
