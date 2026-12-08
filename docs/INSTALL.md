@@ -198,7 +198,7 @@ Rules, checked before UpNote is opened (`invalid_argument`, nothing created):
   3,500 Korean characters of text.
 
 Editing, deleting, moving notes and creating notebooks are not supported. Verified with a real UpNote app on
-Windows 11 and on macOS (C-01, user-run on macOS: Markdown, tables, refused notebook request); notebook targeting (C-02) was checked on Windows only, not on macOS. On macOS a running UpNote
+Windows 11 and on macOS (C-01, user-run on macOS: Markdown, tables, refused notebook request); notebook targeting (C-02) was checked on Windows 11 and on macOS (by notebook id, into a nested notebook whose name also exists under another parent). On macOS a running UpNote
 stays in the background; if UpNote is not running, it starts and the note is created.
 
 Body matching treats a line that is only `<br>` (also `<br/>`, `<br />`, any case, no leading space) in Markdown text as an empty line, as UpNote stores it. Only that: if the text has a backtick or `~~~` anywhere nothing is converted, and a `<br>` in the middle of a line, indented or escaped stays text. Whatever this misses ends as `unconfirmed`, never as a wrong `created`.
