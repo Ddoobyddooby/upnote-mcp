@@ -218,19 +218,37 @@ def rec(cell: str, ok: bool | None, detail: str = "") -> None:
 
 
 def run(cmd: list[str]) -> str:
-    return subprocess.run(cmd, capture_output=True, text=True, check=True, encoding="utf-8").stdout.strip()
+    return subprocess.run(
+        cmd, capture_output=True, text=True, check=True, encoding="utf-8"
+    ).stdout.strip()
 
 
 py = run(["uv", "python", "find", args.python])
 py_version = run([py, "--version"])
 rec(f"py{args.python}-pinned", py_version.split()[1].startswith(args.python), py_version)
-SERVER = ["uvx", "--no-cache", "--python", py, "--from", f"upnote-mcp=={args.version}", "upnote-mcp"]
-probe = run([*SERVER[:-1], "python", "-c",
-             "import sys, importlib.metadata as m; print(sys.version.split()[0], m.version('upnote-mcp'))"])
+SERVER = [
+    "uvx",
+    "--no-cache",
+    "--python",
+    py,
+    "--from",
+    f"upnote-mcp=={args.version}",
+    "upnote-mcp",
+]
+probe = run(
+    [
+        *SERVER[:-1],
+        "python",
+        "-c",
+        "import sys, importlib.metadata as m; print(sys.version.split()[0], m.version('upnote-mcp'))",
+    ]
+)
 rec("installed-package-version", probe.split()[1] == args.version, probe)
 
 
-def env_for(db: Path, *, create: bool = False, extra: dict[str, str] | None = None) -> dict[str, str]:
+def env_for(
+    db: Path, *, create: bool = False, extra: dict[str, str] | None = None
+) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("UPNOTE_MCP_")}
     env["UPNOTE_MCP_DB_PATH"] = str(db)
     env["UPNOTE_MCP_ENABLE_CREATE"] = "1" if create else "0"
@@ -240,8 +258,14 @@ def env_for(db: Path, *, create: bool = False, extra: dict[str, str] | None = No
 
 def start(db: Path, **kw) -> tuple[StdioSession, dict]:
     s = StdioSession(env_for(db, **kw), SERVER, handshake=False)
-    init = s.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                "clientInfo": {"name": "d03", "version": "0"}})
+    init = s.rpc(
+        "initialize",
+        {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "d03", "version": "0"},
+        },
+    )
     s._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
     return s, init["result"]
 
@@ -271,11 +295,19 @@ db_dir.mkdir()
 db = build_synthetic_db(db_dir / "up note.sqlite3")
 before = dump(db)
 s, init = start(db)
-rec("initialize-serverInfo", init["serverInfo"]["version"] == args.version, init["serverInfo"]["version"])
+rec(
+    "initialize-serverInfo",
+    init["serverInfo"]["version"] == args.version,
+    init["serverInfo"]["version"],
+)
 names = {t["name"] for t in s.rpc("tools/list")["result"]["tools"]}
 rec("tools-list-six-no-create", names == SIX, f"count={len(names)}")
 ids = all_ids(s)
-rec("list_notes-all-paged", set(ids) == set(VISIBLE) and len(ids) == len(set(ids)), f"count={len(ids)}")
+rec(
+    "list_notes-all-paged",
+    set(ids) == set(VISIBLE) and len(ids) == len(set(ids)),
+    f"count={len(ids)}",
+)
 err, res, _ = s.call("search_notes", {"query": "소속"})
 rec("search_notes", not err and res["total"] >= 1, f"total={res['total']}")
 err, one, _ = s.call("list_notes", {"limit": 1})
@@ -292,8 +324,11 @@ rec("list_notebooks", not err)
 err, _, _ = s.call("list_tags")
 rec("list_tags", not err)
 err, status, _ = s.call("get_source_status")
-rec("get_source_status", not err and status["connected"] and status["schemaOk"],
-    f"visible={status.get('visibleNoteCount')}")
+rec(
+    "get_source_status",
+    not err and status["connected"] and status["schemaOk"],
+    f"visible={status.get('visibleNoteCount')}",
+)
 _, _, missing = s.call("get_note", {"note_id": "n-definitely-missing"})
 same = all(s.call("get_note", {"note_id": h})[2] == missing for h in HIDDEN)
 rec("protected-equals-missing-not_found", same, f"checked={len(HIDDEN)}")
@@ -303,7 +338,11 @@ for m in markers:
 stderr = s.close()
 code = s.proc.returncode
 leaks = [m for m in markers if m in s.wire or m in stderr]
-rec("no-protected-marker-on-wire-or-stderr", not leaks and "Traceback" not in stderr, f"leaks={len(leaks)}")
+rec(
+    "no-protected-marker-on-wire-or-stderr",
+    not leaks and "Traceback" not in stderr,
+    f"leaks={len(leaks)}",
+)
 rec("stdin-eof-clean-exit", code == 0, f"exit={code}")
 rec("db-logical-unchanged", dump(db) == before)
 
@@ -327,7 +366,11 @@ con.execute("create table unrelated(x)")
 con.commit()
 con.close()
 rec("error-schema_unsupported", first_error(bare) == "schema_unsupported")
-rec("error-source_corrupt", first_error(build_error_db(ROOT / "corrupt.sqlite3", "notebook_notes_invalid_json")) == "source_corrupt")
+rec(
+    "error-source_corrupt",
+    first_error(build_error_db(ROOT / "corrupt.sqlite3", "notebook_notes_invalid_json"))
+    == "source_corrupt",
+)
 garbage = ROOT / "garbage.sqlite3"
 garbage.write_bytes(b"this is not sqlite" * 100)
 print(f"  (info) garbage-file observed code: {first_error(garbage)}")
@@ -358,32 +401,52 @@ finally:
 guard = Guard(ROOT)
 # positive control: the same uvx command and env must load the guard and refuse an app launch
 ctl_env = guard.env(ROOT, enable=False)
-ctl_code = ("import os, subprocess\n"
-            "try:\n"
-            # a missing file, not an upnote:// URL: if the guard did not load, nothing is opened
-            "    p = os.path.join(os.getcwd(), 'd03-no-such-file.txt')\n"
-            "    (os.startfile(p) if os.name == 'nt' else subprocess.run(['open', '-g', p]))\n"
-            "    print('LAUNCHED')\n"
-            "except PermissionError:\n"
-            "    print('BLOCKED')\n")
-ctl = subprocess.run([*SERVER[:-1], "python", "-c", ctl_code], env=ctl_env, capture_output=True,
-                     text=True, encoding="utf-8")
-guard_ok = ctl.stdout.strip().endswith("BLOCKED") and guard.launches == ["startfile" if os.name == "nt" else "open"]
+ctl_code = (
+    "import os, subprocess\n"
+    "try:\n"
+    # a missing file, not an upnote:// URL: if the guard did not load, nothing is opened
+    "    p = os.path.join(os.getcwd(), 'd03-no-such-file.txt')\n"
+    "    (os.startfile(p) if os.name == 'nt' else subprocess.run(['open', '-g', p]))\n"
+    "    print('LAUNCHED')\n"
+    "except PermissionError:\n"
+    "    print('BLOCKED')\n"
+)
+ctl = subprocess.run(
+    [*SERVER[:-1], "python", "-c", ctl_code],
+    env=ctl_env,
+    capture_output=True,
+    text=True,
+    encoding="utf-8",
+)
+guard_ok = ctl.stdout.strip().endswith("BLOCKED") and guard.launches == [
+    "startfile" if os.name == "nt" else "open"
+]
 rec("create-guard-positive-control", guard_ok, f"launches={len(guard.launches)}")
 guard.log.unlink(missing_ok=True)
 default_env = env_for(db)
 default_env["PYTHONPATH"] = guard.env(ROOT, enable=False)["PYTHONPATH"]
 default_env["UPNOTE_TEST_OPEN_LOG"] = str(guard.log)
 s = StdioSession(default_env, SERVER)
-rec("create_note-hidden-by-default", "create_note" not in {t["name"] for t in s.rpc("tools/list")["result"]["tools"]})
+rec(
+    "create_note-hidden-by-default",
+    "create_note" not in {t["name"] for t in s.rpc("tools/list")["result"]["tools"]},
+)
 s.close()
 time_db = build_time_db(ROOT / "time.sqlite3")
 e = guard.env(ROOT, enable=True)
 codes = {}
-for label, path, call in () if not guard_ok else (
-    ("both-notebook-args", db, {"title": "T", "text": "x", "notebook": "n", "notebook_id": "n"}),
-    ("other-space", db, {"title": "T", "text": "x", "notebook_id": "nb-open"}),
-    ("non-default-path", time_db, {"title": "T", "text": "x", "notebook_id": TIME_NOTEBOOK_ID}),
+for label, path, call in (
+    ()
+    if not guard_ok
+    else (
+        (
+            "both-notebook-args",
+            db,
+            {"title": "T", "text": "x", "notebook": "n", "notebook_id": "n"},
+        ),
+        ("other-space", db, {"title": "T", "text": "x", "notebook_id": "nb-open"}),
+        ("non-default-path", time_db, {"title": "T", "text": "x", "notebook_id": TIME_NOTEBOOK_ID}),
+    )
 ):
     e["UPNOTE_MCP_DB_PATH"] = str(path)
     sess = StdioSession(e, SERVER)
@@ -393,17 +456,33 @@ for label, path, call in () if not guard_ok else (
     sess.close()
 print("  (info) create refusals (listed, code):", codes)
 if not guard_ok:
-    rec("create-refusals", None, "UNVERIFIED: guard did not load, enabled sessions were NOT started")
+    rec(
+        "create-refusals", None, "UNVERIFIED: guard did not load, enabled sessions were NOT started"
+    )
     codes = {k: (True, None) for k in ("both-notebook-args", "other-space", "non-default-path")}
 rec("create-enabled-lists-tool", all(v[0] for v in codes.values()) if guard_ok else None)
 if guard_ok:
-    rec("create-both-notebook-args=invalid_argument", codes["both-notebook-args"][1] == "invalid_argument")
+    rec(
+        "create-both-notebook-args=invalid_argument",
+        codes["both-notebook-args"][1] == "invalid_argument",
+    )
     rec("create-other-space=space_uncertain", codes["other-space"][1] == "space_uncertain")
-    rec("create-non-default-path=notebook_unaddressable", codes["non-default-path"][1] == "notebook_unaddressable")
+    rec(
+        "create-non-default-path=notebook_unaddressable",
+        codes["non-default-path"][1] == "notebook_unaddressable",
+    )
     rec("create-app-launch-attempts-0", guard.launches == [], f"attempts={len(guard.launches)}")
 
-print("\nSUMMARY", args.python, "PASS", sum(r[1] == "PASS" for r in results), "FAIL",
-      sum(r[1] == "FAIL" for r in results), "UNVERIFIED", sum(r[1] == "UNVERIFIED" for r in results))
+print(
+    "\nSUMMARY",
+    args.python,
+    "PASS",
+    sum(r[1] == "PASS" for r in results),
+    "FAIL",
+    sum(r[1] == "FAIL" for r in results),
+    "UNVERIFIED",
+    sum(r[1] == "UNVERIFIED" for r in results),
+)
 print("root kept for inspection; delete it yourself:", "<root>")
 sys.exit(1 if any(r[1] == "FAIL" for r in results) else 0)
 ```
