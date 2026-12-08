@@ -5,6 +5,8 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08 (alpha, macOS and Windows)
+
 ### Added
 - `create_note` accepts `notebook_id` or `notebook` (name, exact and case-sensitive; not both) to create the note
   in an existing notebook. The server sends UpNote the notebook's path from the top level and refuses, before
@@ -134,6 +136,7 @@ First release. Unofficial; not affiliated with UpNote.
 Everything a tool returns, including note text as written, is sent by your AI CLI to its model provider.
 See [SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md).
 
+[0.5.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.3.0
 [0.2.1]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.2.1
