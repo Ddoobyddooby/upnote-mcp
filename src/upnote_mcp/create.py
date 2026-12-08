@@ -42,9 +42,7 @@ _BLOCK_MARK = re.compile(r"^\s*(?:#+|>+|[-*+]|\d+[.)]|\[[ xX]\])(?:\s+|$)")
 _LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)]*\)")  # [text](url) keeps "text"; images are left
 _TABLE_RULE = re.compile(r"^[\s|:\-]*\|[\s|:\-]*$")  # |---|:-:| (needs a pipe: "---" is not one)
 _DROPPED = re.compile("[|​*_`~]")  # table pipes, zero-width space, inline markers
-# <br> that is not escaped (a backslash before it); a one-line code span matches first, so a
-# <br> inside it is returned unchanged
-_BREAK = re.compile(r"(?P<code>(`+).+?\2)|(?<!\\)<br\s*/?>", re.IGNORECASE)
+_BREAK_LINE = re.compile(r"<br\s*/?>\s*", re.IGNORECASE)  # a whole line, no leading space
 _SPACES = re.compile(r"\s+")  # any whitespace run (incl. U+00A0 and line breaks) = one space
 
 
@@ -54,24 +52,16 @@ def _squash(text: str) -> str:
 
 
 def _breaks_to_space(text: str) -> str:
-    """UpNote stores a real ``<br>`` as an empty line (measured 2026-12-08). Code spans,
-    fenced and indented code blocks and an escaped ``\\<br>`` are left alone: how UpNote
-    stores ``<br>`` there is unmeasured, so such a body may stay unconfirmed (the safe side)."""
-    out: list[str] = []
-    fence = ""
-    for line in text.splitlines():
-        bare = line.lstrip()
-        if fence:
-            out.append(line)
-            fence = "" if bare.startswith(fence) else fence
-        elif bare[:3] in ("```", "~~~") and len(line) - len(bare) < 4:
-            fence = bare[:3]
-            out.append(line)
-        elif line.startswith(("    ", "\t")):  # indented code block
-            out.append(line)
-        else:
-            out.append(_BREAK.sub(lambda m: m.group() if m.group("code") else " ", line))
-    return "\n".join(out)
+    """UpNote stores a line that is only ``<br>`` as an empty line (measured 2026-12-08).
+
+    Deliberately not a Markdown parser: with a backtick or ``~~~`` anywhere (code may be
+    involved) nothing changes, and a ``<br>`` that is not a whole line stays text. Whatever
+    this misses ends as ``unconfirmed`` (the safe side), never as a wrong ``created``.
+    """
+    if "`" in text or "~~~" in text:
+        return text
+    lines = ["" if _BREAK_LINE.fullmatch(ln) else ln for ln in text.splitlines()]
+    return "\n".join(lines)
 
 
 def body_key(text: str, markdown: bool) -> str:

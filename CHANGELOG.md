@@ -17,9 +17,10 @@ versioning: [SemVer](https://semver.org/).
   `notebook_not_found`, `ambiguous_notebook`, `notebook_unaddressable`, `space_uncertain`.
 
 ### Fixed
-- A Markdown body containing `<br>` (also `<br/>`, `<br />`) was created by UpNote but reported `unconfirmed`;
-  `<br>` now counts as whitespace when the new note is matched (not inside code spans or code blocks, nor after a
-  backslash).
+- A Markdown body with lines that are only `<br>` (also `<br/>`, `<br />`) was created by UpNote but reported
+  `unconfirmed`; such a line now counts as an empty line when the new note is matched. Conservative: nothing is
+  converted when the text has a backtick or `~~~`, and a `<br>` that is not a whole line stays text (those cases may
+  still end as `unconfirmed`).
 
 ### Safeguards
 - Notebook requests are refused before anything is opened with `space_uncertain` when the database shows a space

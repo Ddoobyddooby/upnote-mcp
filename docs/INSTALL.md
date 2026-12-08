@@ -201,7 +201,7 @@ Editing, deleting, moving notes and creating notebooks are not supported. Verifi
 Windows 11 and on macOS (C-01, user-run on macOS: Markdown, tables, refused notebook request); notebook targeting (C-02) was checked on Windows only, not on macOS. On macOS a running UpNote
 stays in the background; if UpNote is not running, it starts and the note is created.
 
-Body matching treats `<br>` (also `<br/>`, `<br />`, any case) in Markdown text as a blank line, as UpNote stores it. Inside code spans, fenced or indented code blocks and after a backslash it stays text (how UpNote stores it there is unmeasured, so such a note may end as `unconfirmed`).
+Body matching treats a line that is only `<br>` (also `<br/>`, `<br />`, any case, no leading space) in Markdown text as an empty line, as UpNote stores it. Only that: if the text has a backtick or `~~~` anywhere nothing is converted, and a `<br>` in the middle of a line, indented or escaped stays text. Whatever this misses ends as `unconfirmed`, never as a wrong `created`.
 
 ## 8. Troubleshooting
 | Code | Meaning | What to do |
