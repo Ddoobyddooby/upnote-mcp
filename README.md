@@ -33,9 +33,11 @@ claude mcp add upnote -- uvx upnote-mcp
 # Codex CLI
 codex mcp add upnote -- uvx upnote-mcp
 ```
+Pin a release with `uvx --from 'upnote-mcp==0.5.0' upnote-mcp` as the command. Remove with
+`claude mcp remove upnote` / `codex mcp remove upnote` (add `-s <scope>` for Claude Code if needed).
 (`pip install upnote-mcp` also works; register the `upnote-mcp` command.)
 
-From source (works today):
+From source (for development or unreleased changes):
 ```sh
 git clone https://github.com/Ddoobyddooby/upnote-mcp.git upnote-mcp && cd upnote-mcp
 uv sync --locked
@@ -94,7 +96,8 @@ around each match; `…` marks a cut end; `matchCount` counts matches in the tex
 Errors are returned as `{"code": ..., "message": ...}`:
 `invalid_argument`, `not_found` (missing and protected notes look identical), `note_changed`,
 `response_too_large`, `internal`, `app_unavailable` (`create_note` could not open UpNote), and source errors `source_missing`, `permission_denied`,
-`schema_unsupported`, `source_corrupt`, `busy`.
+`schema_unsupported`, `source_corrupt`, `busy`; `create_note` only: `notebook_not_found`, `ambiguous_notebook`,
+`notebook_unaddressable`, `space_uncertain`. Meanings and fixes: [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#8-troubleshooting).
 
 ## Development
 ```sh
