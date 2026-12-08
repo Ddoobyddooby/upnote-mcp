@@ -41,7 +41,7 @@ def test_note_url_round_trips_every_character():
     assert " " not in url and "\n" not in url and "+" not in url.split("?", 1)[1]
 
 
-def test_note_url_never_has_a_notebook_and_sends_markdown_false():
+def test_note_url_without_a_notebook_has_no_notebook_key_and_sends_markdown_false():
     p = _params(note_url("T", "", markdown=False))
     assert p == {"title": "T", "text": "", "markdown": "false"}  # no "notebook" key
 
@@ -120,8 +120,9 @@ def _convert(text: str, markdown: bool) -> str:
 class _App:
     """Fake UpNote: records URLs and, unless told otherwise, adds the note to the source."""
 
-    def __init__(self, src: FakeSource, *, creates=True, hidden=False, copies=1):
+    def __init__(self, src: FakeSource, *, creates=True, hidden=False, copies=1, notebooks=()):
         self.src, self.creates, self.hidden, self.copies = src, creates, hidden, copies
+        self.notebooks = notebooks  # where the fake app files the new note
         self.urls: list[str] = []
 
     def __call__(self, url: str) -> None:
@@ -134,6 +135,7 @@ class _App:
                     p["title"],
                     text=p["title"] + "\n" + _convert(p["text"], p["markdown"] == "true"),
                     created=time.time() * 1000,
+                    notebooks=self.notebooks,
                 )
                 (self.src.hidden if self.hidden else self.src.visible).append(rec)
 
@@ -393,11 +395,14 @@ def test_unexpected_error_while_polling_is_unconfirmed_not_internal(monkeypatch)
 
 
 @pytest.mark.anyio
-async def test_tool_schema_has_no_notebook_argument():
+async def test_tool_schema_lists_the_notebook_arguments():
     async with Client(create_server(FakeSource([]), create=True)) as c:
         tool = next(t for t in (await c.list_tools()).tools if t.name == "create_note")
-        assert set(tool.input_schema["properties"]) == {"title", "text", "markdown"}
-        assert "notebook" not in (tool.description or "").lower().replace("no notebook", "")
+        props = set(tool.input_schema["properties"])
+        assert props == {"title", "text", "markdown", "notebook_id", "notebook"}
+        assert tool.input_schema["required"] == ["title"]
+        desc = tool.description or ""
+        assert "ambiguous_notebook" in desc and "notebook_id" in desc and "misplaced" in desc
 
 
 # -- request/result linking by body (C-01-fix2) --------------------------------------------
@@ -557,7 +562,7 @@ def test_a_requested_note_hidden_by_policy_is_unconfirmed_even_if_another_body_s
 # -- unsupported arguments (C-01-fix2) -----------------------------------------------------
 
 
-@pytest.mark.parametrize("extra", ["notebook", "space", "titel", "Title"])
+@pytest.mark.parametrize("extra", ["notebook_name", "space", "titel", "Title"])
 @pytest.mark.anyio
 async def test_create_note_rejects_unknown_arguments_before_opening_the_app(extra):
     src = FakeSource([])
@@ -577,3 +582,85 @@ async def test_read_tools_keep_ignoring_unknown_arguments():
     async with Client(create_server(FakeSource([]), create=True)) as c:
         r = await c.call_tool("list_notebooks", {"extra": 1})
     assert not r.is_error
+
+
+# -- Q-03: a line that is only <br> in a Markdown body --------------------------------------
+
+# UpNote keeps such a line as an empty line; rules, empty list items and bold headings leave no
+# text of their own (hand-written, independent of body_key). The rule is deliberately narrow.
+TEMPLATE = "<br>\n### **[ 개 요 ]**\n<br>\n<br>\n- \n* * *\n- 저자:\n<BR/>  \n끝\n<br />"
+TEMPLATE_STORED = "\n[ 개 요 ]\n\n\n\n저자:\n\n끝\n"
+
+
+@pytest.mark.parametrize("br", ["<br>", "<br/>", "<br />", "<BR>", "<Br\t/>", "<br>   "])
+def test_a_line_that_is_only_br_becomes_an_empty_line(br):
+    assert body_key(f"a\n{br}\nb", True) == "a b" == stored_body_key("T\na\n\nb")
+    assert body_key(f"{br}\n{br}\na\n{br}", True) == "a"  # first, last and consecutive
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    ["a<br>b", "a <br> b", "  <br>", "\t<br>", r"a\<br>b", r"\<br>", "<br>x", "<br><br>", "- <br>"],
+)
+def test_any_other_br_is_left_as_text(request_text):
+    assert "br" in body_key(request_text, True)
+
+
+def test_body_key_keeps_br_as_text_in_plain_mode():
+    assert body_key("a\n<br>\nb", False) == "a <br> b"
+
+
+def test_body_key_matches_the_template_with_br_rules_and_empty_items():
+    assert (
+        body_key(TEMPLATE, True) == stored_body_key("T\n" + TEMPLATE_STORED) == "[ 개 요 ] 저자: 끝"
+    )
+
+
+def test_a_template_with_br_is_created_not_unconfirmed():
+    src = FakeSource([])
+
+    def opener(url):
+        title = _params(url)["title"]
+        stored = f"{title}\n{TEMPLATE_STORED}"
+        src.visible.append(note("tpl", title, text=stored, created=time.time() * 1000))
+
+    out = NoteService(src, opener=opener, wait_s=0.5, poll_s=0.01).create_note(
+        "독서 노트", TEMPLATE
+    )
+    assert out.status == "created" and out.id == "tpl"
+
+
+# -- Q-03 re-review: anything that may be code is not touched ------------------------------
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "`alpha<br>beta`",
+        "`alpha\n<br>\nbeta`",  # a multi-line code span
+        "``alpha<br>beta``",
+        "```\nalpha\n<br>\nbeta\n```",
+        "~~~\nalpha\n<br>\nbeta\n~~~",
+        "````\n```\n<br>\n```\n````",  # a closing fence shorter than the opening one
+        "a\n<br>\nb `c`",  # one backtick anywhere switches the conversion off
+        "a\n<br>\nb ~~~",
+    ],
+)
+def test_with_a_code_mark_nothing_is_converted(request_text):
+    assert "br>" in body_key(request_text, True)
+
+
+@pytest.mark.parametrize(
+    "request_text", ["`alpha\n<br>beta`", "`alpha<br>beta`", "```\nalpha\n<br>\nbeta\n```"]
+)
+def test_a_note_with_the_spaced_text_is_not_taken_for_a_code_request(request_text):
+    src = FakeSource([])
+
+    def opener(url):
+        title = _params(url)["title"]
+        src.visible.append(
+            note("o", title, text=f"{title}\nalpha beta", created=time.time() * 1000)
+        )
+
+    out = NoteService(src, opener=opener, wait_s=0.1, poll_s=0.01).create_note("T", request_text)
+    assert out.status == "unconfirmed" and out.id is None

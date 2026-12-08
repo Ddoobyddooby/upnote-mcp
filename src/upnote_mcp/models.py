@@ -89,7 +89,7 @@ class TagList(_Dto):
 
 
 class CreateNoteOut(_Dto):
-    status: str  # "created" | "unconfirmed"
+    status: str  # "created" | "unconfirmed" | "misplaced"
     id: str | None  # the new note, when it was found among the readable notes
     title: str
     notebookIds: list[str]  # noqa: N815

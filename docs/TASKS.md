@@ -161,8 +161,18 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 원인(추정): 메시지 4개를 쓰고 곧바로 stdin을 닫아, 서버가 EOF로 tools/call 응답 전에 종료되는 경쟁 상태. 로컬 Windows 420회 재현 실패(0/420), 서버 코드 미변경.
   - 수정 claude-1 4f6c2f6: 테스트만, `tests/integration/conftest.StdioSession`으로 두 응답을 받은 뒤 close, `invalid_argument` 정확히 2회 단언(기존보다 엄격). 같은 패턴은 이 테스트뿐.
   - 검증(claude-main): 5종 통과(pytest 987 passed / 14 skipped), 해당 테스트 50회 반복 0 실패. PR #11 CI 7개 성공, 사용자 지시(2026-12-08)로 병합(c51e3a9), 병합 후 main CI 성공. worktree·브랜치 정리. 재발 여부는 이후 CI에서 관찰(로컬 재현 불가로 원인은 추정). 좁고 저위험(테스트 1개)이라 codex-main 리뷰 생략(CLAUDE.md 작업 흐름 예외 조항).
+
+## 4.9 v0.5.0 생성 메모의 노트북 지정 (사용자 승인 2026-12-08)
+- [ ] **C-02** claude-main 계약·POC, claude-1 구현, codex-main 독립 리뷰 — `create_note`의 `notebook_id`/`notebook`(SPEC F-12, AC-12, PLAN 3절 12). 브랜치 feat/C-02-notebook-target(worktree ../upnote-mcp-c02).
+  - 배경: 사용자 실사용(2026-12-08) — "Project 아래 독서 노트북에" 생성 요청이 미분류로 생성됨. `📕 독서`가 Project·Area 아래에 하나씩 있어 이름만으로는 구분 불가.
+  - POC(claude-main, 사용자 승인 2026-12-08): URL `notebook`은 최상위부터의 경로, ID 미지원(PLAN 3절 12). 사용자 삭제 대상: `upnote-mcp POC` 메모 9개, 노트북 `upnote-mcp POC A`(하위 A1)·`upnote-mcp POC B`(하위 A1·`📕 POC 독서`)·최상위 `upnote-mcp POC A1`·최상위 `01a25458-b7a2-7707-a17d-323ca0ed1332`.
+  - claude-1: policy/repository(경로 계산·충돌 판정, 숨김 비노출), create.py(note_url notebook), service.py(인자 검증·이름 해석·소속 확인·misplaced), server.py(CREATE_ARGS), tools.py(인자·설명), models.py(status), 테스트, README/INSTALL 7절/CHANGELOG(Unreleased).
+  - 완료: 검증 5종, CI 7개, codex-main 리뷰 통과, AC-12, Windows 실제 앱 확인. 배포(0.5.0)는 병합 전 사용자 보고.
+  - 진행(2026-12-08): 리뷰 1 보류(높음 3·낮음 1) → 스페이스 안전장치 A+B(사용자 결정)와 함께 수정(505295e·0c18443). 재리뷰 1: C-02 지적 해소, Q-03 보류. 재리뷰 2: Q-03 오인 확정 해소, AC 범위 문제만 남음 → 사용자 결정으로 AC-12 Q-03 범위 축소. 재리뷰 한도는 이 작업에 한해 1회 추가(사용자 예외 승인 2026-12-08).
+  - Windows 실제 앱(claude-main, 실DB 읽기 전용): id·이름 지정 created, 실데이터 동명 `📕 독서` ambiguous(앱 0회), 없는 id not_found(앱 0회), 단독 줄 `<br>` 템플릿 created. 사용자 삭제 대상: `[upnote-mcp C-02]` 메모(0 setup·1 by id·2 by name·3 br template ×2), 노트북 `upnote-mcp C-02 test`(하위 `📕 test 독서`), 남은 `upnote-mcp POC 5a/5b` 메모.
+- [ ] **Q-03** claude-1 구현(C-02 브랜치에 함께) — `<br>`이 든 Markdown 본문이 생성됐는데 `unconfirmed`로 보고되는 오판(PLAN 3절 12 끝). 재현: 사용자 독서노트 템플릿(2026-12-08). 범위(사용자 결정 2026-12-08): 단독 줄 `<br>`만, 코드 표시가 있으면 변환 안 함, 나머지는 `unconfirmed`(bc11ae4·4683635).
 ## 5. 후속 범위(미승인)
-- 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 노트북·스페이스 지정(앱 대상 스페이스 POC 선행, C-01 리뷰 지적 1).
+- 후속 후보: URL Scheme 기반 메모 열기, 노트북 열기/생성, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
 - Linux, Markdown 소스, 첨부파일, 4.4절 범위 외 외부 배포: 각각 별도 SPEC 변경 및 QA 필요. Semantic search/RAG는 별도 지식 플랫폼의 책임을 우선하며 이 저장소에 도입하려면 별도 범위 승인 필요.
 

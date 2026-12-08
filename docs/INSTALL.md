@@ -160,20 +160,48 @@ back, so the server then re-reads the database (read-only) for up to 10 seconds:
 - `status: "unconfirmed"` when it does not (UpNote closed or slow, the note went to another space since the
   URL cannot choose a space, UpNote converted the text in an unexpected way so it no longer matches, or two
   identical new notes appeared). **Check UpNote before asking again**, or you may get a duplicate. Nothing is retried.
+- `status: "misplaced"` (only when a notebook was requested) when exactly one new note was found but it is not in the
+  requested notebook. It carries the note `id` and its actual `notebookIds`. It is not an error: the note exists,
+  so **move it in UpNote and do not retry**.
 
 Rules, checked before UpNote is opened (`invalid_argument`, nothing created):
 - `title`: one line, 1-200 characters. `text`: Markdown by default (`#` headings, lists, `**bold**`, `` `code` ``);
   with `markdown: false` single line breaks collapse into spaces.
-- Only `title`, `text` and `markdown` are accepted. Any other argument (for example `notebook` or `space`) is
-  refused with `invalid_argument` and nothing is created, instead of being silently ignored.
-- There is no notebook argument: the note is created uncategorized, because UpNote would create a new notebook for
-  an unknown title. Choosing a notebook is planned for a later version.
+- Only `title`, `text`, `markdown`, `notebook_id` and `notebook` are accepted. Any other argument (for example
+  `space`) is refused with `invalid_argument` and nothing is created, instead of being silently ignored.
+- Notebook (optional, at most one of the two; both together are `invalid_argument`). Without either the note is
+  created uncategorized. `notebook_id` is an id from `list_notebooks`. `notebook` is a name, matched exactly
+  (case-sensitive, surrounding spaces ignored) against the notebooks the server may show:
+  - no match, or an id that does not exist or is hidden: `notebook_not_found` (the two are not told apart);
+  - several notebooks with that name (for example `독서` under both `Project` and `Area`): `ambiguous_notebook`
+    lists up to 20 candidates (`id` and path). Nothing is created; let the user choose, then call again with `notebook_id`;
+  - Notes are never moved and no notebook is asked for by name or id alone, but UpNote's URL takes a *path* from the
+    top level (`Project/독서`) and creates every step it cannot find, so the server checks first and refuses
+    (`notebook_unaddressable`, nothing created) when the path could reach another notebook or create a new one:
+    its path steps are empty, padded with spaces, contain `/` or control characters, or share their title (ignoring
+    case) with another undeleted notebook under the same parent (hidden notebooks and other spaces included).
+    It is also refused when the server reads a database other than the UpNote app's own default file
+    (`UPNOTE_MCP_DB_PATH` set to another file). The message does not reveal hidden notebooks. Create the note without
+    a notebook and move it in UpNote instead.
+  - `space_uncertain` (nothing created): the database shows a space besides the default one (any undeleted space, or a
+    notebook that belongs to one). The app's current space is not stored anywhere, so the path could be resolved in
+    the wrong space. Notes without a notebook are not affected. The notebook, its path and this check are all decided
+    in the same read just before the app is opened.
+  - After creating, the server checks the new note's notebook: `created` when it is in the requested one,
+    `misplaced` when it is somewhere else.
+  - Remaining risk, detected but not prevented: if the notebooks change between that read and the app handling the
+    URL (another device syncing, a rename), UpNote may create a notebook. The server re-reads after the result and, when
+    notebook rows appeared during the call, adds "UpNote created N new notebook(s) during this call ..." to the
+    message (no names); the status is unchanged. Delete such notebooks in UpNote if unwanted. If that re-read fails,
+    nothing is added.
 - Length: the encoded URL may be at most 32,000 characters (a Windows limit): about 30,000 ASCII characters or
   3,500 Korean characters of text.
 
-Editing, deleting, choosing a notebook and creating notebooks are not supported. Verified with a real UpNote app on
-Windows 11 and on macOS (C-01, user-run on macOS: Markdown, tables, refused notebook request). On macOS a running UpNote
+Editing, deleting, moving notes and creating notebooks are not supported. Verified with a real UpNote app on
+Windows 11 and on macOS (C-01, user-run on macOS: Markdown, tables, refused notebook request); notebook targeting (C-02) was checked on Windows only, not on macOS. On macOS a running UpNote
 stays in the background; if UpNote is not running, it starts and the note is created.
+
+Body matching treats a line that is only `<br>` (also `<br/>`, `<br />`, any case, no leading space) in Markdown text as an empty line, as UpNote stores it. Only that: if the text has a backtick or `~~~` anywhere nothing is converted, and a `<br>` in the middle of a line, indented or escaped stays text. Whatever this misses ends as `unconfirmed`, never as a wrong `created`.
 
 ## 8. Troubleshooting
 | Code | Meaning | What to do |

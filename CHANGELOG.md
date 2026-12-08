@@ -5,6 +5,35 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `create_note` accepts `notebook_id` or `notebook` (name, exact and case-sensitive; not both) to create the note
+  in an existing notebook. The server sends UpNote the notebook's path from the top level and refuses, before
+  anything is opened, paths that could reach another notebook or create a new one (`notebook_unaddressable`:
+  empty, padded or `/`-containing titles, or a title shared with another undeleted notebook under the same parent,
+  hidden ones included). Unknown or hidden ids and unmatched names are `notebook_not_found`; a name shared by several
+  visible notebooks is `ambiguous_notebook` with up to 20 candidates (id and path) so the user can choose and call
+  again with `notebook_id`. After creating, the new note's notebook is checked: `created`, or the new status
+  `misplaced` (the note exists in another notebook; move it in UpNote, do not retry). New error codes
+  `notebook_not_found`, `ambiguous_notebook`, `notebook_unaddressable`, `space_uncertain`.
+
+### Fixed
+- A Markdown body with lines that are only `<br>` (also `<br/>`, `<br />`) was created by UpNote but reported
+  `unconfirmed`; such a line now counts as an empty line when the new note is matched. Conservative: nothing is
+  converted when the text has a backtick or `~~~`, and a `<br>` that is not a whole line stays text (those cases may
+  still end as `unconfirmed`).
+
+### Safeguards
+- Notebook requests are refused before anything is opened with `space_uncertain` when the database shows a space
+  besides the default one (the app's current space is not stored anywhere), and with `notebook_unaddressable` when
+  the server reads a database other than the app's own default file. Notes without a notebook are not affected.
+- The notebook, its path and these checks are decided in the same read that precedes opening the app.
+- If notebook rows appear during the call (UpNote created one, or another device synced), the message gets a notice
+  with the count only; the status is unchanged and a failed re-read adds nothing.
+
+### Known limits
+- Detected, not prevented: a change to the notebooks between the read and UpNote handling the URL can still make
+  UpNote create a notebook (see the notice above). Notebook targeting was checked on Windows only.
+
 ## [0.4.0] - 2026-12-08 (alpha, macOS and Windows)
 
 ### Added

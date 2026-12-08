@@ -70,6 +70,15 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
    - 위치: URL 조립·실행기 `src/upnote_mcp/create.py`, 검증·확인 흐름 service, Tool 등록 tools(설정 플래그로 조건부).
    - macOS 실제 앱(2026-12-07 사용자 확인): 생성·markdown·표 created, `open -g` 창 전환 없음, 노트북 요청 invalid_argument, 앱 미실행 시 앱이 열리며 생성.
    - 미확인: 생성 메모의 스페이스 결정 규칙, macOS 길이 한도, Windows 앱 미실행 시 첫 URL 처리.
+12. 생성 메모의 노트북 지정(C-02, F-12, v0.5.0).
+   - POC 사실(Windows 11, UpNote 실행 중, 기본 스페이스, `upnote-mcp POC` 합성 메모·노트북, 2026-12-08, 사용자 승인): URL `notebook` 값은 **최상위부터의 경로**이고 `/`로 단계를 나눈다. 각 단계는 같은 상위 아래 같은 제목의 기존 노트북을 재사용하고, 없는 단계는 새로 만든다. ① 없는 이름 → 최상위에 생성 ② 노트북 ID 문자열 → ID를 제목으로 한 새 최상위 노트북 생성(ID 미지원) ③ `A/A1` → A 아래 A1 생성 ④ `A/A1`·`B/A1`(동명 하위) 반복 → 각각 기존 노트북에 정확히 생성 ⑤ `A1`(이름만) → 중첩된 두 A1을 무시하고 최상위에 새 A1 생성 ⑥ `B/📕 POC 독서` 반복 → 이모지 경로도 재사용. 미확인: 같은 상위 아래 동명 형제 중 선택 규칙, 대소문자·앞뒤 공백 비교 규칙, `/`가 든 제목의 이스케이프, 기본 외 스페이스, macOS.
+   - 계약: `create_note(title, text="", markdown=True, notebook_id=None, notebook=None)`. 둘 다 주면 `invalid_argument`. `notebook`은 앞뒤 공백 제거 후 보이는 노트북 제목과 정확히 일치(대소문자 구분)하는 것: 0건 `notebook_not_found`, 2건 이상 `ambiguous_notebook`(메시지에 후보 `id`와 경로, 최대 20개, 앱 실행 없음). `notebook_id`가 없거나 숨김이면 `notebook_not_found`(구분하지 않음).
+   - 경로 계산: 원본의 모든 노트북 행(숨김 포함, 서버 내부에서만)으로 대상부터 최상위까지 상위를 따라 올라가 제목을 `/`로 잇는다. 다음이면 `notebook_unaddressable`(숨긴 노트북 이름·존재를 메시지에 넣지 않음): 상위가 없거나 숨김·삭제·순환, 경로 단계 제목이 비었거나 앞뒤 공백·`/`·제어문자 포함, 어느 단계든 같은 상위(최상위는 최상위끼리) 아래 삭제되지 않은 다른 노트북(숨김·다른 스페이스 포함)과 제목이 대소문자 무시(casefold)로 같음. 현재 정책의 `parent_id`는 상위가 보일 때만 채워지므로 "최상위"와 "숨긴 상위"를 구분하는 정보를 정책/저장소에 추가한다.
+   - URL: `note_url`에 `notebook=<경로>`(quote safe 없음, `/`→`%2F`, POC는 같은 인코딩). 길이 한도는 경로 포함으로 계산.
+   - 확인: 기존 제목+본문 대조로 새 메모가 1개이면 소속을 본다. 대상 ID 포함 → `created`. 미포함 → `status="misplaced"`(id·실제 notebookIds, "다른 노트북에 생성됨, UpNote에서 옮기고 재시도하지 말 것"). 그 밖은 기존 `unconfirmed`.
+   - Tool 인자 허용 목록(`CREATE_ARGS`)에 두 인자를 추가하고 Tool 설명을 갱신한다(이름이 겹치면 사용자에게 후보를 보여 고르게 한 뒤 notebook_id로 다시 호출).
+   - 스페이스 완화(사용자 결정 2026-12-08, SPEC 8절): 앱의 현재 스페이스는 DB에 없음(`workspaces`는 스페이스 목록만, 사용자 DB는 빈 테이블). A) 삭제되지 않은 `workspaces` 행이 있거나 삭제되지 않은 노트북 행에 비어 있지 않은 `space`가 있으면(= 기본 외 스페이스 존재) `notebook_id`/`notebook` 요청을 경로 계산 전에 `space_uncertain`으로 거부(앱 실행 없음, 스페이스 이름 비노출). B) 노트북 지정 시 실행 직전 원본 노트북 id 집합(숨김·삭제 포함)을 잡고, 결과 확인이 끝난 뒤 다시 읽어 새 id 개수 N>0이면 응답 message에 "UpNote가 노트북 N개를 새로 만들었습니다(다른 스페이스·다른 기기 변경일 수 있음), 확인 후 필요 없으면 삭제" 추가(상태는 그대로, 이름 비노출). 읽기 실패는 무시(확인 불가 문구).
+   - Q-03(같은 릴리스): `body_key`의 Markdown 모드에서 본문에 백틱·`~~~`가 없을 때만, 줄 전체가 `<br>`·`<br/>`·`<br />`(대소문자 무시, 앞 공백 없음)인 줄을 빈 줄로 취급. Markdown 문맥은 해석하지 않으며 그 밖은 `unconfirmed`(재리뷰 1 오인 확정 재현 후 축소, 범위는 사용자 결정 2026-12-08). 실측(2026-12-08): UpNote는 `<br>`을 빈 줄로 저장해 템플릿 본문이 실제로 생성됐는데도 `unconfirmed`.
 11. 검색 일치 발췌(I-02, F-11, v0.4.0). 서비스(service.py)에서 가시성 필터·페이지를 통과한 레코드의 `text`로만 계산(추가 쿼리 없음, HTML 미사용).
    - 출력: search_notes 항목은 `SearchItem`(= NoteItem + `matchCount: int` + `snippets: list[str]`), 페이지는 `SearchPage`. list_notes는 NoteItem/NotePage 그대로.
    - 일치: SQLite LIKE와 같게 리터럴 부분 문자열, A-Z만 대소문자 무시(길이 보존 접기: A-Z→a-z만). 왼쪽부터 겹치지 않게 찾는다. `matchCount`는 본문 일치 수(상한 999, 그 이상은 999).

@@ -28,9 +28,12 @@ class OpenError(Exception):
         self.uncertain = uncertain
 
 
-def note_url(title: str, text: str, markdown: bool) -> str:
+def note_url(title: str, text: str, markdown: bool, notebook: str | None = None) -> str:
+    """``notebook``: the top-down path ``Parent/Child`` (the app creates missing steps)."""
     params = {"title": title, "text": text}
     params["markdown"] = "true" if markdown else "false"
+    if notebook is not None:
+        params["notebook"] = notebook
     # safe="" (urlencode default): '/', '&', '#', '+', '?' and '=' are all percent-encoded.
     return "upnote://x-callback-url/note/new?" + urlencode(params, quote_via=quote)
 
@@ -39,12 +42,26 @@ _BLOCK_MARK = re.compile(r"^\s*(?:#+|>+|[-*+]|\d+[.)]|\[[ xX]\])(?:\s+|$)")
 _LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)]*\)")  # [text](url) keeps "text"; images are left
 _TABLE_RULE = re.compile(r"^[\s|:\-]*\|[\s|:\-]*$")  # |---|:-:| (needs a pipe: "---" is not one)
 _DROPPED = re.compile("[|​*_`~]")  # table pipes, zero-width space, inline markers
+_BREAK_LINE = re.compile(r"<br\s*/?>\s*", re.IGNORECASE)  # a whole line, no leading space
 _SPACES = re.compile(r"\s+")  # any whitespace run (incl. U+00A0 and line breaks) = one space
 
 
 def _squash(text: str) -> str:
     """Drop markers first, then keep words apart: ``A B`` and ``AB`` must stay different."""
     return _SPACES.sub(" ", _DROPPED.sub("", text)).strip()
+
+
+def _breaks_to_space(text: str) -> str:
+    """UpNote stores a line that is only ``<br>`` as an empty line (measured 2026-12-08).
+
+    Deliberately not a Markdown parser: with a backtick or ``~~~`` anywhere (code may be
+    involved) nothing changes, and a ``<br>`` that is not a whole line stays text. Whatever
+    this misses ends as ``unconfirmed`` (the safe side), never as a wrong ``created``.
+    """
+    if "`" in text or "~~~" in text:
+        return text
+    lines = ["" if _BREAK_LINE.fullmatch(ln) else ln for ln in text.splitlines()]
+    return "\n".join(lines)
 
 
 def body_key(text: str, markdown: bool) -> str:
@@ -57,7 +74,7 @@ def body_key(text: str, markdown: bool) -> str:
     """
     if markdown:
         lines = []
-        for line in _LINK.sub(r"\1", text).splitlines():
+        for line in _LINK.sub(r"\1", _breaks_to_space(text)).splitlines():
             if _TABLE_RULE.match(line):  # UpNote drops the header separator row
                 continue
             while m := _BLOCK_MARK.match(line):
