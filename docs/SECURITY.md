@@ -31,9 +31,18 @@ No tool writes to the database, and no tool accepts a path or SQL. The optional 
 it never edits or deletes, never moves notes, and does not ask for a new notebook (it sends the path of an existing notebook only when UpNote would reach exactly that notebook and the account has no second space, otherwise it refuses before opening the app; a change between that read and the app handling the URL can still make UpNote create one, which the server reports by count when it sees it), and puts no URL or note text in errors or logs. SQLite may manage its own `-wal`/`-shm` files while reading; the
 server never creates, copies or deletes them and never uses `immutable=1`. UpNote's data is not modified by this server.
 
+## Opening notes in the app (`open_note`)
+`open_note` is a second tool that makes your computer launch something: it opens UpNote's `upnote://` link for a note
+the server may show (read-only check first; missing and protected ids give `not_found` and nothing is opened), which
+starts UpNote if needed and brings it to the front on macOS. It is **on by default** because it changes no data;
+set `UPNOTE_MCP_ENABLE_OPEN=0` to remove it. It cannot edit, delete or move notes and never writes the database. The risk
+is that text inside a note asks the model to open notes (an annoyance, or a way to steer your attention). Tool
+descriptions tell the model to call it only when you ask; keep your CLI's tool approval prompt on for it if notes
+come from untrusted sources. UpNote does not confirm opening, so the result is only `requested`.
+
 ## Prompt injection
 Note text is untrusted. The server tells the model so, but cannot prevent a model from following instructions
-hidden in a note. Keep tool approvals on for other tools (shell, file edits, and `create_note` if enabled) when notes come
+hidden in a note. Keep tool approvals on for other tools (shell, file edits, `open_note`, and `create_note` if enabled) when notes come
 from untrusted sources (for example web clippings).
 
 ## Logs
@@ -41,5 +50,5 @@ stdout carries only the MCP protocol. The server writes no note content, ids or 
 messages are fixed, sanitized strings. (Your CLI may keep its own transcript of tool results.)
 
 ## Not verified
-Real-database behaviour of macOS permission prompts; Windows/Linux; behaviour with space or lock semantics beyond
+Real-database behaviour of macOS permission prompts; Windows/Linux (`open_note` on Windows; with other spaces); behaviour with space or lock semantics beyond
 what the maintainers observed in their own UpNote version. See docs/PLAN.md for the access contract.

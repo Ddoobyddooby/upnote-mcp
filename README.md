@@ -5,14 +5,17 @@
 
 A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CLIs
 (Claude Code, Codex CLI) search and read notes stored locally by the UpNote desktop app on macOS and Windows.
-Optionally (off by default) it can ask the UpNote app to create a new note.
+It can also ask the UpNote app to open a note you name (`open_note`, on by default) and, optionally (off by
+default), to create a new note.
 
 ## Read this first
 - **Your notes are sent to an AI model.** Everything a tool returns (titles, previews, note text,
   tag and notebook names) goes to the model provider behind your CLI. Note text is returned as written,
   so URLs, paths and personal data typed into a visible note are sent too. Details: [SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md).
 - **Read-only database.** The UpNote SQLite database is opened with `mode=ro` and `query_only=ON`.
-  Nothing edits or deletes notes. Only if you set `UPNOTE_MCP_ENABLE_CREATE=1` does a `create_note` tool appear,
+  Nothing edits or deletes notes. The `open_note` tool (on by default; `UPNOTE_MCP_ENABLE_OPEN=0` removes it)
+  only asks the UpNote app to show a note and brings the app to the front. Only if you set
+  `UPNOTE_MCP_ENABLE_CREATE=1` does a `create_note` tool appear,
   and it asks the UpNote app (through its official `upnote://` URL scheme) to create a note; the server itself
   never writes the database.
 - **Fail-closed.** Notes in locked notebooks (or under a locked parent), in locked or
@@ -56,6 +59,7 @@ Full instructions (scopes, configuration, removal, macOS permissions, Windows no
 | `list_notebooks` | Accessible notebooks with the verified hierarchy |
 | `list_tags` | Accessible tags with note counts |
 | `get_source_status` | Connection/schema state and read time (no paths, no account data) |
+| `open_note` | Open one note in the UpNote app (`note_id` only; on by default, `UPNOTE_MCP_ENABLE_OPEN=0` turns it off). Result `requested`: the app cannot confirm that it opened; unknown or protected ids give `not_found` and the app is not touched; see [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7b-opening-a-note-in-upnote) |
 | `create_note` | **Only with `UPNOTE_MCP_ENABLE_CREATE=1`.** Ask UpNote to create a note (title and Markdown text; optional `notebook_id` or `notebook` name of an existing notebook, otherwise uncategorized; confirmed by matching title and text, other arguments are refused); see [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7-creating-notes-optional) |
 
 Limits: `limit` default 20, max 100; query 1-200 characters; note text chunks of at most
