@@ -1,5 +1,5 @@
 지적 있음
-반영: PR #35 보류 (해제 조건: 지적 1에서 open_note·open_notebook의 readOnlyHint를 정하고 반영한 뒤 재리뷰 통과) / PR #36 가능 (Low 지적은 0.6.3 전에 반영 권장)
+반영: PR #35 해제 / PR #36 가능 (재리뷰 1: 지적 1~5 충족. 새 Medium R1-1은 0.6.3 심사용 합성 DB 자산을 REVIEWER 시연과 맞추고 직접 확인하는 것이 자산 첨부·제출 전 조건, Low R1-2 문구)
 
 # D-07 보완 독립 리뷰 (claude-review, codex-main 대행)
 
@@ -93,3 +93,87 @@
 - Claude Code auto 분류기가 `readOnlyHint`를 쓰는지(문서에 없음). Codex 실제 동작(문서 근거만 있음)
 - 디렉터리 사람 심사가 3D를 REVIEWER 안내로 인정하는지, 개인정보처리방침 URL을 넣는 위치(제출 폼 확인 필요)
 - 디렉터리에서 Plugin README의 상대 링크가 렌더링되는지
+
+## 재리뷰 1 (claude-review, codex-main 대행)
+
+- 대상:
+  - PR #35 HEAD `9ea1be1`(범위 `a0cce61..9ea1be1`, claude-1): A안, `_read`/`_open`/`_write` 헬퍼, 시험 3묶음, 지적 2 복사
+  - PR #36 HEAD `d67b909`(범위 `662946b..d67b909`, claude-2): 지적 3~5 문구, SECURITY open 절 annotation, REVIEWER 합성 DB 자산 1순위
+- 사용자 결정(2026-12-09):
+  - 지적 1은 A안(open 2개 `readOnlyHint=false`, `destructiveHint=false`, `idempotentHint=true`, `openWorldHint=false`)
+  - 3D는 합성 DB를 0.6.3 GitHub Release 자산 `upnote-mcp-sample-db.sqlite3`로 제공한다(claude-main이 `tests/fixtures` 합성 빌더로 생성·첨부 예정)
+
+### 판정
+- 지적 있음(새 Medium 1, Low 1).
+- PR #35는 반영 보류를 해제한다.
+- PR #36도 반영 가능하다. 새 Medium은 문서와 아직 만들지 않은 Release 자산 사이의 일치 문제라서, 0.6.3 자산 첨부와 D-07 제출 전에 닫으면 된다(아래 해제 조건).
+
+### 첫 리뷰 지적 대조
+
+| 지적 | 수용 기준 | 결과 |
+|---|---|---|
+| 1 Medium open 2개 readOnlyHint | A: open 2개가 위 값이고 시험이 고정 | **충족.** `_open()`이 그 값을 쓴다. 시험이 `OPEN_HINTS = {**READ_HINTS, "readOnlyHint": False}`를 4가지 env 조합의 tools/list로 확인하고, "read-only가 아닌 것 = open 2개 + create_note", "idempotent가 아닌 것 = create_note"를 고정한다. SECURITY open 절에 annotation과 이유가 적혔다. 47행 승인 유지 권고와도 이제 맞는다(Codex `writes` 모드에서 open 2개를 묻는다) |
+| 2 Low 시험이 dict를 바꿈 | (선택) 복사 | **충족.** `ann = dict(tool["annotations"])` |
+| 3 Low PRIVACY "never writes, edits or deletes notes" | 생성과 부딪히지 않는 문구 | **충족.** "The server never writes to the database. `create_note` (optional) asks the UpNote app to create a new note; nothing edits or deletes existing notes." |
+| 4 Low 링크 데이터 흐름 | 제목·본문이 링크에 실림, UpNote 동기화 | **충족.** PRIVACY 20~25행 |
+| 5 Low stderr 서술 | "fixed, sanitized" + 실제 로그 | **충족.** PRIVACY와 SECURITY Logs 모두 "예외 클래스 이름만 담은 경고 한 줄"로 실제(`service.py:1112`)와 맞다 |
+
+### 새 지적
+
+**R1-1. Medium · 약속한 합성 DB로는 REVIEWER 시연 3·5단계가 빈 결과를 낸다** (3D·3E "working examples" 관련. 반영 보류 사유는 아니고, 0.6.3 자산 첨부와 제출 전 조건)
+- 위치: `docs/REVIEWER.md` 시연 3단계("Search my notes for `2024-08-21`"), 5단계("Which notes did I create on 2024-08-21?"). 1순위 방법이 "From release 0.6.3 … `upnote-mcp-sample-db.sqlite3` … generated from the repository's test fixtures".
+- 재현: PR #36 HEAD의 `tests.fixtures.synthetic_db.build_synthetic_db`로 scratchpad에 DB를 만들어 읽기 전용으로 조회했다.
+  - 노트 52개, 노트북 16개(잠금 1개), 태그 4개.
+  - 본문에 `2024-08-21`이 들어간 노트가 0개다. 생성일은 모두 2025-01-01이다.
+  - 본문은 시험용 표식(예: "… SYNMARK-n-both-locked")과 한국어 위주다.
+- 영향:
+  - 이 빌더 그대로 자산을 만들면, 심사자가 안내대로 3·5단계를 해도 결과가 없다. "working examples"를 보여 주지 못한다.
+  - 시험용 표식이 섞인 데이터는 심사자에게 혼란을 줄 수 있다.
+- 제안(claude-main의 자산 생성 단계에서):
+  - 시험 fixture와 분리한 **심사용 합성 데이터셋**을 만든다. 영어 노트 몇 개, 노트북 2~3개(하나는 잠금), 태그, 본문에 `2024-08-21`이 든 노트, 그날 생성일인 노트를 넣는다.
+  - 또는 REVIEWER의 3·5단계를 자산의 실제 내용(예: 2025-01-01, 자산에 있는 검색어)으로 바꾼다.
+  - 어느 쪽이든 빌더 스크립트와 자산의 sha256을 남긴다.
+- 해제 조건(0.6.3 자산 첨부 전):
+  - 자산 파일로 서버를 띄워(합성 DB, stdio) REVIEWER 1~5단계에 해당하는 Tool을 직접 호출한다.
+    - `get_source_status`: connected·schemaOk
+    - `list_notebooks`: 잠금 노트북 없음
+    - `search_notes`: 결과 있음
+    - `get_note`
+    - `list_notes`(생성일 필터): 결과 있음
+  - 그 결과를 TASKS D-07에 기록한다. 실DB나 개인 데이터가 섞이지 않았는지도 확인한다.
+
+**R1-2. Low · REVIEWER의 Plugin 경로 안내가 Plugin README와 표현이 다르다**
+- 위치: `docs/REVIEWER.md` 1순위 2단계 "or add the variable to the plugin's environment as in the plugin README"
+- 내용: Plugin README 61~62행은 Plugin이 `UPNOTE_MCP_ENABLE_CREATE`만 정하고, `UPNOTE_MCP_DB_PATH`는 "from the shell that started" claude에서 읽는다고 쓴다. Plugin 설정에 넣는 방법은 없다.
+- 제안: "or start `claude` from a shell where `UPNOTE_MCP_DB_PATH` is set (the plugin passes it through; plugin README)".
+
+### 3D 갭이 계획으로 닫히는지
+- **읽기 Tool은 닫힌다**(조건: R1-1 해제). 심사자가 계정 없이 자산 하나로 6개 읽기 Tool을 확인할 수 있다.
+- **open 2개와 create_note는 여전히 심사자가 직접 만든 UpNote 테스트 계정이 필요하다**(REVIEWER 방법 2). 이들은 실제 앱을 호출하므로 구조적으로 피할 수 없다.
+  - 정책 문구는 "standard testing account with sample data … to verify full Software functionality"다. 이 부분을 인정할지는 외부 심사 판단이다.
+  - 제출 폼 설명란에 "읽기 Tool은 첨부 합성 DB, 앱 연동 Tool은 테스트 계정 필요(앱이 로컬 데스크톱 앱이라)"를 명시하기를 권한다.
+- 남은 조건: ① 0.6.3 Release에 자산을 실제로 첨부하고 R1-1 확인 ② 제출 폼 설명 ③ 심사 결과(외부)
+
+### 새 결함 여부
+- PR #35:
+  - 변경은 annotation 값과 헬퍼 분리뿐이다. 읽기 6개의 값은 그대로다.
+  - `_meta`(create_note 승인 표식)도 그대로이며 시험(`test_existing_meta_is_unchanged`)이 고정한다.
+  - title은 그대로이고, 짧고 서로 다르다는 것을 시험이 확인한다.
+- PR #36:
+  - 문서만 바뀌었다. 배포물 목록은 그대로다(sdist 21개 항목).
+  - INSTALL 절 번호 참조(3·4·5절)가 맞다.
+  - 새 사칭이나 "official" 표현, 개인 경로는 없다.
+
+### 검증 (각 HEAD, 내보낸 사본, macOS)
+| | PR #35 `9ea1be1` | PR #36 `d67b909` |
+|---|---|---|
+| `uv sync --locked`, `ruff check .`, `ruff format --check .`, `uv build` | 통과(76 files) | 통과(78 files) |
+| `pytest` | 1194 passed | 1187 passed |
+| `claude plugin validate --strict .` / `plugins/upnote-mcp` | passed / passed | passed / passed |
+
+- 합성 DB 확인은 scratchpad에 만든 파일로만 했다(읽기 전용 조회).
+- 실데이터, UpNote 앱, create_note, open 계열 Tool, 사용자 설정은 쓰지 않았다.
+
+### 미검증
+- 실제 0.6.3 Release 자산(아직 없음), 디렉터리 심사의 3D 판단, 제출 폼에서 개인정보 URL을 넣는 위치
+- Claude Code가 `readOnlyHint=false`인 open 2개를 auto 분류기에서 다르게 다루는지(문서에 없음)
