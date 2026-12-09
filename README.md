@@ -1,4 +1,5 @@
 # upnote-mcp
+<!-- mcp-name: io.github.Ddoobyddooby/upnote-mcp -->
 
 > **Status: v0.6.0 (alpha, macOS and Windows).** Not affiliated with or endorsed by UpNote.
 > Unofficial: it only reads the local data of the UpNote desktop app.
