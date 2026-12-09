@@ -13,6 +13,7 @@ htmlcov/
 # Local agent / editor state
 .omc/
 .claude/settings.local.json
+.codex/
 .idea/
 .vscode/
 .DS_Store
