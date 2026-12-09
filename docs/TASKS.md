@@ -127,6 +127,8 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 - [ ] **D-06** claude-main 조정, 구현 탭 배정, codex-main 독립 리뷰 — 자체 GitHub Plugin Marketplace 구성 및 배포 (Phase 5).
   - 선행: D-05. 후보: .claude-plugin/marketplace.json, README/INSTALL 및 배포 검증 테스트. 자체 고유 이름, 검증된 plugin source/ref/버전, 공식 Marketplace 사칭 금지.
   - 완료(DA-03~04 자체 채널): 깨끗한 Claude Code에서 catalog add·검색·설치·MCP 호출·업데이트·disable/uninstall·재설치/복구 확인, 수동 등록 충돌 및 오류 처리. 공개 배포 전 D-08 사전 게이트와 사용자 별도 승인, 배포 후 공개 경로 재검증.
+  - 진행(2026-12-09, 사용자 결정: 오늘 브랜치 구현·로컬 검증, 12-10 codex-main D-08 사전 게이트 후 사용자 승인으로 병합=공개): claude-2 구현 PR #28(.claude-plugin/marketplace.json `ddooby-upnote`, source ./plugins/upnote-mcp, 버전은 plugin.json 단일 기준). claude-main 리뷰 지적 없음, 5종 통과(1171), validate --strict 통과, CI 7개 성공. 로컬 경로·GitHub 브랜치 경로(@feat/D-06-marketplace) add→install→호출→update→disable/enable→uninstall→재설치→remove 성공(project scope, 사용자 설정 sha256 원복).
+  - Plugin 서버 단독 호출(claude-main, 사용자 승인 A: 사용자 user 범위 `upnote`를 백업 후 잠시 제거): GitHub 브랜치 marketplace로 임시 프로젝트에 설치 → `claude -p`에서 `mcp__plugin_upnote-mcp_upnote__*` 8개(create_note 기본 꺼짐), `mcp__upnote__*` 없음, get_source_status connected·schemaOk(실DB 읽기, 개수만). 셸에 UV_SYSTEM_CERTS 없이 동작(uvx 캐시 영향 가능, 확인 필요). 이후 plugin·marketplace 제거, 사용자 `upnote` 재등록(백업과 설정 동일 확인), plugin 캐시·임시 파일 삭제. 미확인: SSH 키 없는 환경의 GitHub add, 플러그인 버전 상승 시 update, macOS, main 기본 ref.
 
 - [ ] **D-07** claude-main 자격 조사/제출 조정, codex-main 보안·제출 자료 독립 리뷰, 사용자 외부 제출 승인 — Anthropic 공식 Marketplace 등록 추진 (Phase 5).
   - 선행: D-05/06 준비 및 D-08 사전 QA. 공식 저장소의 외부 플러그인 제출 폼·품질/보안 자격 재확인. Community Marketplace는 별도 대안으로 구분한다.
