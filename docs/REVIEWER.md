@@ -5,24 +5,31 @@ provider behind your client, so do not point the server at a database that holds
 
 ## What the server needs
 The server reads the local database file that the **UpNote desktop app** writes (macOS or Windows). There is no demo
-mode, no test account and no sample data inside the package; the server cannot read UpNote's cloud. Two ways to get
-sample data:
+mode, no test account and no hosted service, and the server cannot read UpNote's cloud. Sample data comes in two ways:
 
-### A. Sample notes in the UpNote desktop app (simplest)
-1. Install the UpNote desktop app and sign in with an account you use only for testing (or any account whose notes
-   you are happy to expose to a model).
-2. Create a few invented notes: at least one in a notebook, one without a notebook, one with a date such as
-   `2024-08-21` in its text, and (to see protection) one in a notebook you lock. Locked notebooks must not appear.
-3. Let the app finish saving. The server finds the database automatically (path in [INSTALL](INSTALL.md), section 4);
-   on macOS the terminal that runs the client may need permission to read the app's data (INSTALL, section 5).
-4. Register the server (INSTALL, section 3, or the Claude Code plugin) and run the examples below.
+### 1. Sample database file (read tools; recommended)
+From release **0.6.3** the GitHub Release carries a synthetic sample database as an attached asset,
+`upnote-mcp-sample-db.sqlite3` (releases page: <https://github.com/Ddoobyddooby/upnote-mcp/releases>). It is invented
+data generated from the repository's test fixtures, not a real account. It is not available for releases before
+0.6.3 and is not part of the PyPI package.
+1. Download the asset to a folder of your choice (not into UpNote's data folder).
+2. Point the server at it with the absolute path, for example (Claude Code):
+   `claude mcp add upnote -e UPNOTE_MCP_DB_PATH=/path/to/upnote-mcp-sample-db.sqlite3 -- uvx upnote-mcp`
+   or set `UPNOTE_MCP_DB_PATH` for the Codex entry (INSTALL, section 3), or add the variable to the plugin's
+   environment as in the plugin README. The file is opened read-only and is never created or modified.
+3. Run the read-only walkthrough below (steps 1-5). **Only the read tools work with this file.** `open_note`,
+   `open_notebook` and `create_note` hand a link to the UpNote desktop app, which does not know this file's notes,
+   so they need method 2.
 
-### B. Another database file through `UPNOTE_MCP_DB_PATH`
-Set `UPNOTE_MCP_DB_PATH` to the absolute path of a UpNote-format SQLite file that you may use (a copy of a test
-account's database, for instance; a copy contains the same data as the original). The file is opened read-only and is
-never created. Without a clone of this repository there is no builder for such a file. With a clone, developers can
-generate an invented database from the test fixtures, which are **not** part of the PyPI package; INSTALL section 3
-("One-off connection test") has the exact commands and the Claude Code and Codex CLI invocations that use it.
+### 2. Sample notes in the UpNote desktop app (for `open_*` and `create_note`)
+1. Install the UpNote desktop app and sign in with an account you use only for testing.
+2. Create a few invented notes: one in a notebook, one without, one containing a date such as `2024-08-21`, and one in
+   a notebook you lock (locked notebooks must not appear in results).
+3. Let the app save. The server finds the database automatically (INSTALL, sections 4 and 5; on macOS the terminal
+   may need permission to read the app's data). Register the server (INSTALL, section 3, or the plugin).
+
+With a clone of the repository, developers can also generate a synthetic file themselves; see INSTALL section 3
+("One-off connection test"). Never point `UPNOTE_MCP_DB_PATH` at a database with real notes you do not want a model to see.
 
 ## A short walkthrough
 Use these in order; each names the tools the model should call.
@@ -31,8 +38,8 @@ Use these in order; each names the tools the model should call.
 3. "Search my notes for `2024-08-21`." → `search_notes` (snippets around the match).
 4. "Read the note about <one of your sample titles>." → `search_notes` then `get_note`.
 5. "Which notes did I create on 2024-08-21?" → `list_notes` with `created_from`/`created_to`.
-6. "Open that notebook in UpNote." → `open_notebook` (the app comes to the front; `requested` only).
-7. Optional, only where `create_note` is enabled (the Claude Code plugin turns it on; otherwise
+6. "Open that notebook in UpNote." → `open_notebook` (method 2 only; the app comes to the front; `requested` only).
+7. Optional, method 2 only and only where `create_note` is enabled (the Claude Code plugin turns it on; otherwise
    `UPNOTE_MCP_ENABLE_CREATE=1`): "Create a note titled 'Sample' with the text 'hello' in my '<notebook>' notebook."
    Claude Code asks for approval on every `create_note` call (2.1.199 or later). The note is created by the app;
    delete it in UpNote afterwards. Without a notebook it is created uncategorized.

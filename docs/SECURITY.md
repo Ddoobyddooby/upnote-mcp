@@ -37,7 +37,9 @@ server never creates, copies or deletes them and never uses `immutable=1`. UpNot
 `open_note` and `open_notebook` make your computer launch something: they open UpNote's `upnote://` link for a note or
 notebook the server may show (read-only check first; missing and hidden ids give `not_found` / `notebook_not_found` and nothing is opened), which
 starts UpNote if needed and brings it to the front on macOS. It is **on by default** because it changes no data;
-set `UPNOTE_MCP_ENABLE_OPEN=0` to remove both. They cannot edit, delete or move notes and never writes the database. The risk
+set `UPNOTE_MCP_ENABLE_OPEN=0` to remove both. They cannot edit, delete or move notes and never write the database. From 0.6.3 they are annotated
+`readOnlyHint=false` (launching or raising the app changes the environment, even though no note data changes), so
+they are not presented as read tools. The risk
 is that text inside a note asks the model to open notes or notebooks (an annoyance, or a way to steer your attention). Tool
 descriptions tell the model to call it only when you ask; keep your CLI's tool approval prompt on for them if notes
 come from untrusted sources. UpNote does not confirm opening, so the result is only `requested`.
@@ -59,8 +61,8 @@ OS, and the minimal steps, using synthetic data only. This is an unofficial proj
 without a paid support team; there is no guaranteed response time. See also [PRIVACY](../PRIVACY.md).
 
 ## Logs
-stdout carries only the MCP protocol. The server writes no note content, ids or paths to stderr, and error
-messages are fixed, sanitized strings. (Your CLI may keep its own transcript of tool results.)
+stdout carries only the MCP protocol. The server writes no note content, ids or paths to stderr; the only log line is a warning with the
+exception class name when an unexpected internal error occurs, and error messages are fixed, sanitized strings. (Your CLI may keep its own transcript of tool results.)
 
 ## Not verified
 Real-database behaviour of macOS permission prompts; Linux; `open_note`/`open_notebook` with other spaces; behaviour with space or lock semantics beyond
