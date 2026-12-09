@@ -47,6 +47,17 @@ Note text is untrusted. The server tells the model so, but cannot prevent a mode
 hidden in a note. Keep tool approvals on for other tools (shell, file edits, `open_note`, `open_notebook`, and `create_note` if enabled) when notes come
 from untrusted sources (for example web clippings).
 
+## Reporting a vulnerability
+Please report security problems **privately**, not in a public issue or pull request:
+1. GitHub private report: open <https://github.com/Ddoobyddooby/upnote-mcp/security/advisories/new> (repository
+   **Security** tab → **Report a vulnerability**).
+2. If that page is not available to you, open a public issue titled "Security contact request" **without any
+   details** (no steps, payloads, paths or note content) and a maintainer will arrange a private channel.
+
+Include the installed version (PyPI package or plugin version), your
+OS, and the minimal steps, using synthetic data only. This is an unofficial project maintained by an individual
+without a paid support team; there is no guaranteed response time. See also [PRIVACY](../PRIVACY.md).
+
 ## Logs
 stdout carries only the MCP protocol. The server writes no note content, ids or paths to stderr, and error
 messages are fixed, sanitized strings. (Your CLI may keep its own transcript of tool results.)

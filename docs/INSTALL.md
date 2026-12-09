@@ -77,6 +77,7 @@ Codex asks for approval of MCP tool calls. In non-interactive `codex exec` the c
 [SECURITY.md](SECURITY.md).
 
 ### One-off connection test without touching your CLI settings **[ran]**
+(More on testing with sample data only: [REVIEWER.md](REVIEWER.md).)
 Everything a tool returns is sent to the model, so test against a **synthetic** database, never your real one.
 Create one from this repository (invented notes only) in a **fresh temporary directory**, and continue only if
 that succeeds. Run all blocks in the same shell session, from the repository root:
