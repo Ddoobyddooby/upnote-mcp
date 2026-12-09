@@ -1,6 +1,6 @@
 [project]
 name = "upnote-mcp"
-version = "0.6.0"
+version = "0.6.1"
 description = "Read-only MCP server to search and read your local UpNote notes from Claude Code and Codex CLI (unofficial, macOS and Windows)."
 readme = "README.md"
 license = "MIT"
