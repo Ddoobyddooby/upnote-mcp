@@ -9,6 +9,11 @@ versioning: [SemVer](https://semver.org/).
 - Self-hosted plugin marketplace `ddooby-upnote` (`.claude-plugin/marketplace.json`):
   `claude plugin marketplace add Ddoobyddooby/upnote-mcp`, then `claude plugin install upnote-mcp@ddooby-upnote`.
 
+### Changed
+- The plugin pins its server (`uvx upnote-mcp==0.6.1`) instead of `@latest`: it starts offline from the uv cache,
+  and a new server release reaches plugin users only through a plugin update. Next to a manual `upnote`
+  registration both servers now run; keep one.
+
 ## [0.6.1] - 2026-12-09 (alpha, macOS and Windows)
 
 ### Added
