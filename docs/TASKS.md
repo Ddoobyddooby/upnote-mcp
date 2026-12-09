@@ -132,9 +132,11 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 버전 고정(사용자 결정 2026-12-09): D-08 사전 게이트 Medium 1(오프라인이면 @latest 시작 실패)·2(새 PyPI 릴리스가 검토·업데이트 없이 실행)에 따라 `.mcp.json`을 `uvx upnote-mcp@latest` → `upnote-mcp==0.6.1`로 고정. 이후 릴리스는 pyproject·server.json·plugin.json·`.mcp.json` 버전을 함께 올린다(테스트로 일치 확인).
   - 완료(2026-12-09): D-08 사전 게이트 해제(claude-review 대행, 재리뷰 1 포함) 후 사용자 승인으로 PR #28 병합(8b8f72b, main CI 성공) = 공개. 공개 후 재검증(claude-review, 격리 설정·project scope·합성 DB): 기본 ref 축약형·HTTPS URL 모두 add→검색→install(0.6.1, `uvx upnote-mcp==0.6.1`)→Connected(Tool 8개, create_note 없음)→uninstall→remove 성공, 채널 버전 일치, 사용자 설정 sha256 원복. "병합되면 사용 가능" 문구 정리(D-08 Low 6). 미확인: 세션 안 `/plugin`, SSH 키 없는 PC의 축약형 add, GitHub source 버전 상승 시 update 전달, macOS.
 
-- [ ] **D-07** claude-main 자격 조사/제출 조정, codex-main 보안·제출 자료 독립 리뷰, 사용자 외부 제출 승인 — Anthropic 공식 Marketplace 등록 추진 (Phase 5).
+- [ ] **D-07** claude-main 자격 조사/제출 조정, codex-main 보안·제출 자료 독립 리뷰, 사용자 외부 제출 승인 — claude.ai Plugin 디렉터리 등록 추진 (Phase 5, 2026-12-09 사용자 결정으로 공식 Marketplace에서 변경).
   - 선행: D-05/06 준비 및 D-08 사전 QA. 공식 저장소의 외부 플러그인 제출 폼·품질/보안 자격 재확인. Community Marketplace는 별도 대안으로 구분한다.
-  - 완료(DA-04 외부 채널): 자격·제출 자료·사용자 승인·제출 증거 기록 및 심사 상태 추적. 제출만으로 공식 수록 완료 표시 금지. 공식 검색·설치 확인 시 승인/수록 완료 기록; 대기/거절/자격 미충족 시 미완료 상태와 대안·사용자 결정 기록. 공식 수록은 외부 승인 의존.
+  - 사용자 결정(2026-12-09): ① 제출처 claude.ai 디렉터리 ② 이름 `upnote-mcp` 그대로(브랜드명 사람 심사·반려 위험 수용, 반려 시 이름 변경·재제출 검토) ③ 디렉터리 보완을 D-07 안에서 함께 진행. 조사 근거는 PLAN 6절 D-07.
+  - 순서: (1) 보완 구현·리뷰: Tool annotation(readOnlyHint·destructiveHint·title, 서버 변경), PRIVACY.md(로컬 읽기, 모델로 전달, 서버 보존·외부 전송 없음), 보안 신고 창구(GitHub 비공개 취약점 신고 켜기 = 저장소 설정, 사용자 승인), README 사용 예시 3개 이상, 심사용 데이터 안내(합성 DB 등) → (2) 0.6.3 릴리스(D-09 절차) → (3) 제출 준비: `claude plugin validate --strict`, 개인정보 질문 답변 초안, 추적 ref 결정 → (4) 사용자 별도 승인 후 사용자가 유료 계정으로 제출 → (5) 상태 추적(Published·설치 확인 시 완료).
+  - 완료(DA-04 외부 채널): 자격·제출 자료·사용자 승인·제출 증거 기록 및 심사 상태 추적. 제출만으로 디렉터리 게시 완료 표시 금지. 공식 검색·설치 확인 시 승인/수록 완료 기록; 대기/거절/자격 미충족 시 미완료 상태와 대안·사용자 결정 기록. 공식 수록은 외부 승인 의존.
 
 - [ ] **D-08** codex-main 독립 통합 QA, claude-main 배포 조정 — 전체 배포 채널 검증.
   - 선행/순서: D-03~D-05 및 D-06 준비 결과 기준 사전 게이트 → D-06 공개·D-07 제출은 사전 게이트 해제 및 사용자 승인 후 → 공개 채널/외부 심사 결과 재검증으로 최종 판정. D-07 외부 심사 지연은 자체 채널 QA와 분리 기록한다.
