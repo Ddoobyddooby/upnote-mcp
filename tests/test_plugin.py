@@ -40,9 +40,14 @@ def test_manifest_has_no_extra_components_or_permissions() -> None:
         assert not (PLUGIN / folder).exists(), folder
 
 
-def test_mcp_config_runs_only_the_latest_pypi_server() -> None:
+def test_mcp_config_runs_the_pinned_pypi_server() -> None:
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
+    assert _json(".claude-plugin/plugin.json")["version"] == version
+    # pinned, not @latest: works offline from the uv cache and a new release needs a plugin update
     assert _json(".mcp.json") == {
-        "mcpServers": {"upnote": {"command": "uvx", "args": ["upnote-mcp@latest"]}}
+        "mcpServers": {"upnote": {"command": "uvx", "args": [f"upnote-mcp=={version}"]}}
     }
     # .mcp.json belongs at the plugin root, not inside .claude-plugin/
     assert sorted(p.name for p in (PLUGIN / ".claude-plugin").iterdir()) == ["plugin.json"]
@@ -56,6 +61,7 @@ def test_marketplace_lists_the_plugin_by_relative_path() -> None:
     assert not re.search(r"claude|anthropic|official", name, re.IGNORECASE)
     assert market["owner"] == {"name": "Ddooby"}
     (entry,) = market["plugins"]
+    assert set(entry) <= {"name", "source", "description"}
     assert entry["name"] == _json(".claude-plugin/plugin.json")["name"]
     assert entry["source"] == "./plugins/upnote-mcp"
     assert (ROOT / entry["source"]).resolve() == PLUGIN
