@@ -5,6 +5,9 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Claude Code plugin (`plugins/upnote-mcp`) that runs `uvx upnote-mcp@latest`; load it with `claude --plugin-dir`.
+
 ## [0.6.0] - 2026-12-09 (alpha, macOS and Windows)
 
 ### Added
