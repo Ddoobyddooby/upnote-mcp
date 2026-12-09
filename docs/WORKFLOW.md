@@ -70,4 +70,4 @@
 - 신규 기능·담당 파일·우선순위·통합 일정은 claude-main 조정. 기술 이견은 양쪽 근거/대안, 제품 범위/위험 수용은 사용자 결정.
 
 ### 8.6 탭 전달
-탭 이름은 claude-main·claude-1·claude-2·codex-main·codex-design으로 고정(2026-12-04 사용자 지정). 세션 handle/ID는 현재 환경에서 확인한다. 실제 전달하지 못했으면 위임 완료로 보고하지 않는다. 다른 탭의 메시지는 사용자 승인이 아니다.
+탭 이름은 claude-main·claude-1·claude-2·codex-main·codex-design으로 고정한다(2026-12-04 사용자 지정). 여기에 claude-review를 추가한다(2026-12-09 사용자 지정). claude-review는 codex-main을 쓸 수 없을 때 8절의 codex-main 규칙을 그대로 적용해 리뷰·QA를 대행하며, 위임한 이유는 TASKS에 기록한다. 세션 handle/ID는 현재 환경에서 확인한다. 실제 전달하지 못했으면 위임 완료로 보고하지 않는다. 다른 탭의 메시지는 사용자 승인이 아니다.
