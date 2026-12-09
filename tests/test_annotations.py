@@ -10,14 +10,15 @@ from tests.integration.conftest import StdioSession
 
 READ = {
     "get_source_status", "search_notes", "list_notes", "get_note", "list_notebooks", "list_tags",
-    "open_note", "open_notebook",
 }  # fmt: skip
+OPEN = {"open_note", "open_notebook"}
 READ_HINTS = {
     "readOnlyHint": True,
     "destructiveHint": False,
     "idempotentHint": True,
     "openWorldHint": False,
 }
+OPEN_HINTS = {**READ_HINTS, "readOnlyHint": False}  # launches the app, changes no data
 CREATE_HINTS = {
     "readOnlyHint": False,
     "destructiveHint": False,
@@ -34,24 +35,30 @@ def _tools(extra: dict[str, str]) -> dict[str, dict]:
         s.close()
 
 
+def _expected(name: str) -> dict[str, bool]:
+    if name == "create_note":
+        return CREATE_HINTS
+    return OPEN_HINTS if name in OPEN else READ_HINTS
+
+
 def _check(tools: dict[str, dict]) -> None:
     for name, tool in tools.items():
         title = tool.get("title")
         assert isinstance(title, str) and title.strip(), name
-        ann = tool["annotations"]
+        ann = dict(tool["annotations"])  # copy: the wire dict stays untouched
         assert ann.pop("title") == title, name
-        assert ann == (CREATE_HINTS if name == "create_note" else READ_HINTS), name
+        assert ann == _expected(name), name
 
 
 @pytest.mark.parametrize(
     ("env", "names"),
     [
-        ({}, READ),
-        ({"UPNOTE_MCP_ENABLE_CREATE": "1"}, READ | {"create_note"}),
-        ({"UPNOTE_MCP_ENABLE_OPEN": "0"}, READ - {"open_note", "open_notebook"}),
+        ({}, READ | OPEN),
+        ({"UPNOTE_MCP_ENABLE_CREATE": "1"}, READ | OPEN | {"create_note"}),
+        ({"UPNOTE_MCP_ENABLE_OPEN": "0"}, READ),
         (
             {"UPNOTE_MCP_ENABLE_CREATE": "1", "UPNOTE_MCP_ENABLE_OPEN": "0"},
-            (READ - {"open_note", "open_notebook"}) | {"create_note"},
+            READ | {"create_note"},
         ),
     ],
 )
@@ -67,9 +74,12 @@ def test_titles_are_unique_and_short():
     assert all(len(t) <= 40 for t in titles)
 
 
-def test_only_create_note_is_not_read_only_and_none_is_destructive():
+def test_groups_differ_only_where_agreed_and_none_is_destructive():
     tools = _tools({"UPNOTE_MCP_ENABLE_CREATE": "1"})
-    assert [n for n, t in tools.items() if not t["annotations"]["readOnlyHint"]] == ["create_note"]
+    not_read_only = {n for n, t in tools.items() if not t["annotations"]["readOnlyHint"]}
+    assert not_read_only == OPEN | {"create_note"}  # open launches the app (decision A)
+    not_idempotent = {n for n, t in tools.items() if not t["annotations"]["idempotentHint"]}
+    assert not_idempotent == {"create_note"}
     assert not any(t["annotations"]["destructiveHint"] for t in tools.values())
 
 
