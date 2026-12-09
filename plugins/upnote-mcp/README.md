@@ -10,6 +10,21 @@ Unofficial; not affiliated with UpNote.
 Requirements: [uv](https://docs.astral.sh/uv/) on `PATH` (for `uvx`), the UpNote desktop app on macOS or Windows.
 See the main [INSTALL guide](../../docs/INSTALL.md) for permissions, configuration and troubleshooting.
 
+## Examples
+Example prompts (use your own note titles; nothing below is real data):
+- "Search my UpNote notes for 'meeting notes' and show where it appears." (`search_notes`, snippets)
+- "Read my note about the weekly plan and summarize it." (`search_notes`, then `get_note`)
+- "Which notes did I edit last week?" or "What did I do on 2024-08-21?" (`list_notes` date filters, `search_notes`)
+- "List my notebooks, then show the notes in 'Projects'." (`list_notebooks`, `list_notes`)
+- "Open my 'Projects' notebook in UpNote." (`open_notebook`; the app comes to the front)
+- "Create a note 'Reading list' with these three books in my 'Books' notebook." (`create_note`; on with this plugin, and Claude Code asks for approval each time)
+
+## Privacy and support
+Unofficial. What is read and where notes can go: [PRIVACY](../../PRIVACY.md) (the server makes no network calls;
+tool results go to your Claude model provider). Questions and bugs: [GitHub Issues](https://github.com/Ddoobyddooby/upnote-mcp/issues).
+Security problems: [report privately](../../docs/SECURITY.md#reporting-a-vulnerability). Testing with sample notes only:
+[REVIEWER](../../docs/REVIEWER.md).
+
 ## Install
 The repository is also the plugin's marketplace, `ddooby-upnote` (unofficial), served from `main` on GitHub. The
 path of a local clone also works instead of `Ddoobyddooby/upnote-mcp`.

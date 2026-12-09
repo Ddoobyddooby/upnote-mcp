@@ -105,6 +105,23 @@ Errors are returned as `{"code": ..., "message": ...}`:
 `schema_unsupported`, `source_corrupt`, `busy`; `create_note` only: `notebook_not_found`, `ambiguous_notebook`,
 `notebook_unaddressable`, `space_uncertain`; `notebook_not_found` also for `open_notebook`. Meanings and fixes: [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#8-troubleshooting).
 
+## Examples
+Example prompts (use your own note titles; nothing below is real data):
+- "Search my UpNote notes for 'meeting notes' and show where it appears." (`search_notes`, snippets)
+- "Read my note about the weekly plan and summarize it." (`search_notes`, then `get_note`)
+- "Which notes did I edit last week?" or "What did I do on 2024-08-21?" (`list_notes` date filters, `search_notes`)
+- "List my notebooks, then show the notes in 'Projects'." (`list_notebooks`, `list_notes`)
+- "Open my 'Projects' notebook in UpNote." (`open_notebook`; the app comes to the front)
+- "Create a note 'Reading list' with these three books in my 'Books' notebook." (`create_note`; off by default,
+  see INSTALL section 7)
+
+## Privacy and support
+Unofficial and independent of UpNote. [PRIVACY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/PRIVACY.md) states what
+is read and where notes can go (to your client's model provider; the server itself makes no network calls and has no
+telemetry). Questions and bugs: [GitHub Issues](https://github.com/Ddoobyddooby/upnote-mcp/issues). Security problems:
+[report privately](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md#reporting-a-vulnerability), not in a public
+issue. Trying it with sample notes only: [REVIEWER](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/REVIEWER.md).
+
 ## Development
 ```sh
 uv sync --locked
@@ -118,7 +135,7 @@ Never commit real notes, databases, backups or logs.
 
 ## Documents
 [SPEC](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/SPEC.md) · [PLAN](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/PLAN.md) · [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md) ·
-[SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md) · [CHANGELOG](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/CHANGELOG.md)
+[SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md) · [PRIVACY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/PRIVACY.md) · [REVIEWER](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/REVIEWER.md) · [CHANGELOG](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/CHANGELOG.md)
 
 ## License
 MIT. See [LICENSE](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/LICENSE).
