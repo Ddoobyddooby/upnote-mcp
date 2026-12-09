@@ -147,6 +147,12 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 리뷰 반영(사용자 결정 2026-12-09, A안): claude-review 지적 1(High, 기본 auto 모드·allow 규칙에서는 호출마다 승인이 성립하지 않음)에 따라 create_note에 `_meta["anthropic/requiresUserInteraction"]=true`를 단다(서버 코드 변경). 지적 2~6: read-only 설명 정리, 업데이트 시 굵은 안내, 끄기는 deny 규칙 우선, CHANGELOG 버전 표기, 릴리스 절차 연결.
   - 릴리스 절차(D-04 절차, D-08 지적 7): 병합하면 marketplace가 아직 PyPI에 없는 `==0.6.2`를 바로 배포하므로, 병합 직후 태그 v0.6.2 → `pypi` 승인 → 게시 후 `uvx upnote-mcp==0.6.2`·marketplace 설치·`plugin update` 확인(Tool 9개, create_note 승인 동작). 게시에 실패하면 main의 버전을 되돌리거나 다음 patch로 정정한다.
   - 완료 기준: 5종 검증, `claude plugin validate --strict`(marketplace·plugin), 설치 후 Tool 9개(create_note 포함) 확인, 0.6.2 게시(PyPI·Registry), 게시 후 `plugin update`가 전달되는지 확인.
+  - **인수인계(2026-12-09 Windows → macOS, 사용자 결정으로 macOS에서 이어서 진행)**
+    - 상태: PR #31 HEAD 3031ea0. claude-review 첫 리뷰(d0f9768)는 지적 있음/반영 보류(High 1, Medium 2, Low 3). claude-2가 A안과 지적 1~6을 반영했고, claude-main 5종 통과(1173 passed / 14 skipped). 보완 검증(claude-review)에서 확인된 것: 5종·validate 통과, Plugin env가 셸보다 우선, 다른 셸 변수는 합쳐짐, deny 규칙 `mcp__plugin_upnote-mcp_upnote__create_note`로 create_note만 빠짐, SDK `meta`가 tools/list `_meta`로 실림. claude-2 실측(시험용 서버): 표식이 있으면 allow 규칙이 있어도 `-p`에서 거부. 리뷰 원문(`.codex-out/D-09-review.md`)은 Windows PC에만 있다(git 미추적).
+    - 재리뷰 1(3031ea0)은 Windows의 claude-review에 요청했으나 결과는 이 기록 시점에 미수신. 결과를 받지 못했으면 macOS의 claude-review에 재리뷰 1을 새로 요청한다(재리뷰 횟수는 이것을 1회로 센다).
+    - 재리뷰 통과 후 순서: (1) 사용자에게 PR #31 병합과 0.6.2 게시 승인 요청 → (2) 병합, main CI 성공 즉시 annotated 태그 `v0.6.2` push(병합~게시 사이 Plugin 서버 시작 실패 창을 줄인다) → (3) 사용자가 GitHub `pypi` 환경 승인 → release.yml이 PyPI·Registry 게시 → (4) PyPI·Registry 0.6.2 최신 확인, `gh release create v0.6.2 --prerelease`, `uvx upnote-mcp==0.6.2` 실행 확인 → (5) `claude plugin marketplace update ddooby-upnote` → `claude plugin update upnote-mcp@ddooby-upnote` → 새 세션에서 Tool 9개 → (6) 사용자가 대화형 세션에서 메모 생성을 요청해 승인 창이 뜨는지, 거절하면 생성되지 않는지 확인(A안 수용 기준) → (7) TASKS D-09 완료 기록 PR, worktree·브랜치 정리.
+    - 주의: macOS에 수동 등록 `upnote`가 있으면 Plugin과 둘 다 실행된다(하나만 남김). Windows PC 상태: 수동 등록을 지우고 Plugin 0.6.1(user)만 설치, 백업은 `~/.claude/upnote-mcp-user-backup-2026-12-09.json`. 게시 실패 시 main의 고정 버전을 0.6.1로 되돌리고 릴리스 노트에 재업데이트 안내.
+    - 미확인: auto·bypass 모드의 실제 승인 창, settings `permissions.deny`로 Plugin Tool 차단, deny와 표식의 우선순위, Codex 등 다른 클라이언트의 표식 처리, macOS, 세션 안 `/plugin`.
 
 ## 4.5 Windows 지원 (사용자 결정 2026-12-07)
 - [x] **W-01** claude-main — Windows 기본 DB 경로(`%APPDATA%\UpNote\upnote.sqlite3`, 사용자명 비고정), Windows 테스트·CI, 문서. 브랜치 feat/W-01-windows-support, PR #3.
