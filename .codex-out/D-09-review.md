@@ -1,5 +1,5 @@
-지적 있음
-반영: 보류 (재리뷰 1: 첫 리뷰 지적 2~6 통과, 지적 1은 대화형 확인만 남음. 해제 조건: ① 병합 전 시험용 서버로 대화형 auto 승인 창 확인 ② R1-1 게시 실패 시 되돌림 절차에 env 제거 명시. 확인은 범위 한정 재리뷰 2)
+지적 없음
+반영: 해제 (재리뷰 2: 해제 조건 1 충족 확정(대화형 auto·allow 규칙에서 승인 창, 거절 시 미실행), R1-1 되돌림 절차 명시, R1-2~R1-4 반영. 병합 전 PR CI 7개 성공 확인 필요)
 
 # D-09 독립 리뷰 (claude-review, codex-main 대행)
 
@@ -343,3 +343,49 @@
 - 이 조사로 생긴 것: 시험 폴더 2개(세션 scratchpad 아래, `d09-probe`·`d09-proj`), Claude Code 세션 기록(`~/.claude/projects` 아래 두 폴더의 transcript), 두 시험 폴더의 신뢰 기록.
 - 사용자 설정 파일, user 범위 MCP·plugin, 실DB, UpNote 앱은 건드리지 않았다.
 - 시험 폴더와 transcript는 증거로 남겨 두었다. 정리 여부는 claude-main이 정한다.
+
+## 재리뷰 2 (마지막, 범위 한정, claude-review)
+
+- 대상: PR #31, HEAD `2f189b5`, 범위 `2e0178a..2f189b5`
+  - b6a2541: claude-2가 R1-1~R1-4와 참고 5를 반영했다.
+  - 2f189b5: 해제 조건 1 조사 기록, 사용자 결정(Plugin 기본 켜기 유지), Plugin README 승인 창 안내 한 줄.
+- 범위: 해제 조건 1·2, R1-2~R1-4 반영, 이번 변경의 새 결함 여부. 새 범위는 보지 않았다.
+
+### 판정
+- 지적 없음. **반영 보류를 해제한다.**
+- 병합은 기존 운영 규칙대로 PR CI 7개 성공을 확인한 뒤 한다(아래 "검증" 참조).
+
+### 항목별 확인
+
+| 항목 | 수용 기준 | 결과 |
+|---|---|---|
+| 해제 조건 1 (지적 1 남은 절반) | 대화형 auto 모드와 allow 규칙 아래에서 승인 창이 뜨고, "don't ask again"이 없고, 거절하면 미실행 | **충족 확정.** "해제 조건 1 조사" C7(거절 → 미실행)과 C10(승인 → 실행, `user_temporary`/`once`)으로 확인했다. 사용자 실행도 같은 기록(승인 창에서 Yes 응답)이며, 사용자가 이 정리를 수용했다(TASKS D-09 기록) |
+| R1-1 Medium 되돌림 절차 | D-09 되돌림 절차에 env 제거(또는 전체 revert)가 명시 | **충족.** TASKS 148행: "PR #31 전체를 revert하거나, 권장안으로 Plugin 0.6.3 + env 없이 `==0.6.1`" + args만 바꾸면 안 되는 이유 + `plugin.json` 버전을 내리지 않음. 159행 주의 문구도 같다. 일반 절차 118행에 "env는 그 서버 버전의 승인 표식과 짝" 원칙이 추가됐다 |
+| R1-2 Low 최소 버전 | 2.1.199 명시 | **충족.** Plugin README 54행, CHANGELOG 20행, INSTALL §7 200행 |
+| R1-3 Low auto 모드 문구 | 읽기 Tool은 auto에서 분류기가 결정 | **충족.** Plugin README 6~7행, INSTALL 56~58행 |
+| R1-4 Low TASKS 불일치 | 146행 정정 | **충족.** "(서버 코드 변경 없음 → A안으로 서버 변경(표식), …)" |
+| 참고 5 수동 등록 영향 | (권장) | 반영됨. CHANGELOG 21~22행, INSTALL §7 200~201행 |
+| 승인 창 안내 (조사 권장) | (권장) | 반영됨. Plugin README 54행 "Read the title and text shown in the prompt before you answer: the default choice is Yes, so a single Enter approves." C7 화면의 선택지("1. Yes / 2. No", 기본 선택 Yes)와 맞다 |
+
+### 새 결함 여부
+- `3031ea0..2f189b5`에 `src`, `tests`, `.mcp.json`, `plugin.json`, `marketplace.json`, `pyproject.toml`, `server.json` 변경이 없다(`git diff --stat`). 코드와 배포 메타데이터는 재리뷰 1에서 본 그대로다.
+- 버전이 일관된다: pyproject, server.json 2곳, plugin.json, `.mcp.json` `==0.6.2`.
+- 새로 쓴 문서 문장을 조사 결과·공식 문서와 대조했다. 틀린 서술은 없다.
+  - `bypassPermissions`에서도 묻는다는 서술은 실측이 아니라 공식 문서 근거다(조사에서 실행하지 않음). 이 근거는 이전 리뷰부터 같다.
+
+### 참고 (지적 아님)
+1. TASKS D-09의 "미확인" 줄(인수인계 메모 맨 끝)에 "auto·bypass 모드의 실제 승인 창, settings `permissions.deny`로 Plugin Tool 차단"이 남아 있다.
+   - auto 승인 창과 deny 규칙은 이후 확인됐다(해제 조건 1 조사, 재리뷰 1 확인 4). 남은 미확인은 bypass다.
+   - 완료 기록 PR(순서 (7))에서 정리하면 된다.
+2. 조사 시험 폴더와 세션 기록의 정리는 claude-main이 따로 요청하기로 했다.
+
+### 검증 (HEAD `2f189b5`, macOS, 이번 PC)
+- 5종: `uv sync --locked`, `uv run ruff check .`(All checks passed), `uv run ruff format --check .`(75 files already formatted), `uv run pytest`(**1187 passed**, 이 PC에서는 skip 없음), `uv build`(sdist·wheel 0.6.2) 모두 성공
+- `claude plugin validate --strict .`(marketplace)와 `claude plugin validate --strict plugins/upnote-mcp`(plugin): 모두 "Validation passed". plugin은 ICON_MISSING 안내만 있다(기존과 같음)
+- PR #31 CI(run 48296983966, 마지막 확인 시점): 7개 중 6개 pass(ubuntu 3.12·3.13·3.14, macOS 3.12·3.14, windows 3.12), **windows 3.14는 pending**. MERGEABLE. 병합 전에 7개 성공을 확인해야 한다
+- 사용자 설정, 실데이터, UpNote 앱, create_note는 쓰지 않았다
+
+### 미검증 (병합 후 절차로 넘김)
+- PyPI 게시본 0.6.2로 하는 설치와 `plugin update` 전달(순서 (4)~(5))
+- 실제 Plugin의 create_note 승인 창(순서 (6))
+- `bypassPermissions`의 실제 승인 창, 세션 안 `/plugin`
