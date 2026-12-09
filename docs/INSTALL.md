@@ -23,7 +23,7 @@ the first publish (clean cache, synthetic database, MCP client over stdio). The 
 stdio with a synthetic database on macOS (D-03, Python 3.12: `initialize`, `tools/list`, all read tools, error
 paths); the Windows run is described in [verification/D-03-windows.md](verification/D-03-windows.md).
 Register it as `uvx upnote-mcp` in section 3 (instead of `uv run --directory ... upnote-mcp`).
-MCP Registry name: `io.github.Ddoobyddooby/upnote-mcp` (`server.json`; the release workflow publishes it from 0.6.1 on, not live yet).
+MCP Registry name: `io.github.Ddoobyddooby/upnote-mcp` (`server.json`; published by the release workflow since 0.6.1).
 `pip install upnote-mcp` is the alternative **[ran]** (0.5.0, clean Python 3.12 venv on macOS, `upnote-mcp` entry point answered `initialize`); register the installed `upnote-mcp` command.
 
 ### From source
@@ -135,10 +135,13 @@ appear as `mcp__plugin_upnote-mcp_upnote__*`. A manual registration (`uvx upnote
 `uv run ...`) has a different command line from the pinned plugin, so both servers run and every tool appears
 twice: keep one (e.g. `claude mcp remove upnote -s user`). The plugin **turns on `create_note`** (it sets
 `UPNOTE_MCP_ENABLE_CREATE=1`; the server alone keeps it off): it asks UpNote to create a new note and never edits or
-deletes, and Claude Code asks for approval on every call. On Windows (Claude Code 2.1.337) the plugin's value won over
+deletes. It carries the `anthropic/requiresUserInteraction` mark, so Claude Code asks for approval on every call
+(allow rules and the `acceptEdits`/`auto`/`bypassPermissions` modes do not skip it) and denies it in `claude -p` and
+`dontAsk`; other clients may ignore the mark. **Updating the plugin from 0.6.1 turns it on.** On Windows (Claude Code 2.1.337) the plugin's value won over
 the shell (`UPNOTE_MCP_ENABLE_CREATE=0` there did not remove the tool), while the other `UPNOTE_MCP_*` variables, e.g.
-`UPNOTE_MCP_DB_PATH`, still came from the shell that started `claude`. To run without note creation, uninstall the
-plugin and register the server yourself (section 7). Details: [plugin README](../plugins/upnote-mcp/README.md).
+`UPNOTE_MCP_DB_PATH`, still came from the shell that started `claude`. To run without note creation, add the deny
+rule `mcp__plugin_upnote-mcp_upnote__create_note` to `permissions.deny` (Claude Code docs; checked with
+`--disallowedTools` on a test server only), or uninstall the plugin and register the server yourself (section 7). Details: [plugin README](../plugins/upnote-mcp/README.md).
 
 ## 4. Configuration (environment variables)
 | Variable | Meaning |
@@ -184,7 +187,8 @@ The server keeps no state and writes nothing to the UpNote database. Notes made 
 UpNote notes: delete them in the app if you no longer want them.
 
 ## 7. Creating notes (optional)
-Off by default. Turn it on only if you want the AI CLI to be able to add notes:
+Off by default for the server (the Claude Code plugin turns it on, section 3). Turn it on only if you want the AI
+CLI to be able to add notes:
 ```sh
 claude mcp add upnote -s user -e UPNOTE_MCP_ENABLE_CREATE=1 -- uvx upnote-mcp
 ```

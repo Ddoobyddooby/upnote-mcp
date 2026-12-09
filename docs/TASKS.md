@@ -144,6 +144,8 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 
 - [ ] **D-09** claude-main 조정, claude-2 구현, claude-review 독립 리뷰(codex-main 한도) — Plugin create_note 기본 켜기 및 0.6.2 릴리스
   - 사용자 결정(2026-12-09): Plugin을 설치하면 create_note가 바로 켜진다. 범위는 Plugin만(`.mcp.json` env `UPNOTE_MCP_ENABLE_CREATE=1`)이고, 서버 기본값(F-10 비활성)과 수동 등록은 그대로 둔다. Plugin 버전을 올려야 `plugin update`로 전달되므로 0.6.2로 릴리스한다(서버 코드 변경 없음).
+  - 리뷰 반영(사용자 결정 2026-12-09, A안): claude-review 지적 1(High, 기본 auto 모드·allow 규칙에서는 호출마다 승인이 성립하지 않음)에 따라 create_note에 `_meta["anthropic/requiresUserInteraction"]=true`를 단다(서버 코드 변경). 지적 2~6: read-only 설명 정리, 업데이트 시 굵은 안내, 끄기는 deny 규칙 우선, CHANGELOG 버전 표기, 릴리스 절차 연결.
+  - 릴리스 절차(D-04 절차, D-08 지적 7): 병합하면 marketplace가 아직 PyPI에 없는 `==0.6.2`를 바로 배포하므로, 병합 직후 태그 v0.6.2 → `pypi` 승인 → 게시 후 `uvx upnote-mcp==0.6.2`·marketplace 설치·`plugin update` 확인(Tool 9개, create_note 승인 동작). 게시에 실패하면 main의 버전을 되돌리거나 다음 patch로 정정한다.
   - 완료 기준: 5종 검증, `claude plugin validate --strict`(marketplace·plugin), 설치 후 Tool 9개(create_note 포함) 확인, 0.6.2 게시(PyPI·Registry), 게시 후 `plugin update`가 전달되는지 확인.
 
 ## 4.5 Windows 지원 (사용자 결정 2026-12-07)
