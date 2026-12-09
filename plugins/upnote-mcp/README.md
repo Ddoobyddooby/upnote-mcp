@@ -1,7 +1,7 @@
 # upnote-mcp Claude Code plugin
 
 A thin Claude Code plugin that runs the `upnote-mcp` server published on PyPI at a pinned version
-(`uvx upnote-mcp==0.6.2`), **with note creation (`create_note`) turned on**. The server never writes the UpNote
+(`uvx upnote-mcp==0.6.3`), **with note creation (`create_note`) turned on**. The server never writes the UpNote
 database; new notes are created by the UpNote app. The plugin adds no skills, hooks, agents or permission rules;
 Claude Code asks before each tool call unless you allow the tools yourself (in `auto` mode a classifier decides for the
 read tools), and always for `create_note`.
