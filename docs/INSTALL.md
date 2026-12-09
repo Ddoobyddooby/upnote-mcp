@@ -116,7 +116,7 @@ or the database file is missing, so a failed creation never falls through to ano
 ### Claude Code plugin **[ran]**
 `plugins/upnote-mcp` is a thin plugin that runs a pinned release, `uvx upnote-mcp==0.6.1`, with no
 skills, hooks, agents or permission rules. This repository is also its marketplace, `ddooby-upnote`
-(unofficial). **Available once this change is merged into `main`**; until then use a local clone as the source:
+(unofficial). It is served from `main` on GitHub; a local clone also works as the source:
 ```sh
 claude plugin marketplace add Ddoobyddooby/upnote-mcp      # or the path of a local clone
 claude plugin install upnote-mcp@ddooby-upnote               # --scope user (default) | project | local
@@ -124,7 +124,7 @@ claude plugin marketplace update ddooby-upnote && claude plugin update upnote-mc
 claude plugin disable upnote-mcp@ddooby-upnote               # enable to turn it back on
 claude plugin uninstall upnote-mcp@ddooby-upnote && claude plugin marketplace remove ddooby-upnote
 ```
-**[ran]** with a local clone and with this GitHub repository at the pre-merge branch as the source (add, install/update/disable/enable/uninstall/reinstall at `--scope
+**[ran]** with a local clone and with this GitHub repository (a branch before publication) as the source (add, install/update/disable/enable/uninstall/reinstall at `--scope
 project`, remove; Windows, Claude Code 2.1.337). The first install downloads the server from PyPI; later starts
 use the uv cache, also offline. A new server version arrives only after this repository raises the plugin version
 (`plugin.json` and `.mcp.json`) and you run the `marketplace update` and `plugin update` line above. Without an SSH
