@@ -50,5 +50,5 @@ stdout carries only the MCP protocol. The server writes no note content, ids or 
 messages are fixed, sanitized strings. (Your CLI may keep its own transcript of tool results.)
 
 ## Not verified
-Real-database behaviour of macOS permission prompts; Windows/Linux (`open_note`/`open_notebook` on Windows; with other spaces; `open_notebook` with UpNote not running); behaviour with space or lock semantics beyond
+Real-database behaviour of macOS permission prompts; Linux; `open_note`/`open_notebook` with other spaces; behaviour with space or lock semantics beyond
 what the maintainers observed in their own UpNote version. See docs/PLAN.md for the access contract.

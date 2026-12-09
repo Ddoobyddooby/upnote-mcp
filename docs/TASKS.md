@@ -189,13 +189,15 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - claude-1: create.py(open_note_url, open_url 전경 옵션), service.py(open_note), tools.py(Tool·설명), server.py(OPEN_ARGS·instructions·등록 조건), config.py(UPNOTE_MCP_ENABLE_OPEN), models.py, tests(단위·stdio e2e, 앱 실행 가드).
   - claude-2: README/INSTALL/SECURITY/CHANGELOG(Unreleased).
   - 완료: 검증 5종(ruff는 `.` 기준), CI 7개, 리뷰 통과, AC-13, Windows 실제 앱 1회. 배포(0.6.0)는 별도 사용자 승인.
-  - 진행(2026-12-08): 구현 claude-1 5ea0bbb·0e7fe0b(test_open_note 41, test_open_e2e 12, 앱 실행 가드·음성 대조), 문서 claude-2 42ca9a0. 리뷰(claude-main 대행): 계약 일치, 지적 1(문서의 note_id 한도 200 → 구현·get_note와 같은 128로 정정). 검증 5종 통과(pytest 1136). macOS 실제 앱(소스, 실DB 읽기): 없는 id not_found·앱 미접촉, 실제 메모 requested. 미확인: Windows 실제 앱, 기본 외 스페이스.
+  - 진행(2026-12-08): 구현 claude-1 5ea0bbb·0e7fe0b(test_open_note 41, test_open_e2e 12, 앱 실행 가드·음성 대조), 문서 claude-2 42ca9a0. 리뷰(claude-main 대행): 계약 일치, 지적 1(문서의 note_id 한도 200 → 구현·get_note와 같은 128로 정정). 검증 5종 통과(pytest 1136). macOS 실제 앱(소스, 실DB 읽기): 없는 id not_found·앱 미접촉, 실제 메모 requested. 미확인: 기본 외 스페이스.
+  - Windows 실제 앱(2026-12-09, claude-main, PyPI 0.6.0·실DB 읽기): 없는 id not_found(앱 미접촉), 실제 메모 requested → 사용자 화면에서 메모 열림·앱 앞으로 확인.
 
 - [x] **O-02** claude-main 계약·POC, claude-1 구현, claude-2 문서, 리뷰 claude-main — `open_notebook`(SPEC F-14, AC-14, PLAN 3절 14). 브랜치 feat/O-02-open-notebook. 사용자 결정(2026-12-08): 0.6.0에 O-01과 묶어 배포.
   - 진행(2026-12-08): 구현 claude-1 8a13583·f1a1bc7(test_open_notebook 36, stdio e2e 9 추가, 음성 대조, open_note와 실행 헬퍼 공유), 문서 claude-2. 리뷰(claude-main 대행) 지적 없음. 검증 5종 통과(pytest 1178). macOS 실제 앱(소스, 실DB 읽기): 없는 id notebook_not_found, Project/강의 requested. 미확인: 앱 종료 상태, Windows, 기본 외 스페이스.
   - 배포(사용자 결정 2026-12-08): O-01·O-02를 0.6.0으로 묶어 배포(D-04·D-05는 사용자가 Windows PC에서 별도 진행). PR #18·#19 병합 → 0.6.0 버전 PR 진행 → 태그 v0.6.0·PyPI·GitHub Release.
   - 릴리스 게이트 결함(2026-12-09): 태그 v0.6.0(88cc33f)의 release.yml이 'CI 성공' 확인에서 실패. main CI는 재실행(attempt 2)으로 성공했지만 GitHub API의 `status=success` 필터가 재실행 성공을 찾지 못함(필터 없이 조회하면 success). 조회에서 필터를 빼고 기존 jq의 conclusion==success 판정만 유지하는 fix PR → 병합 후 아직 아무 데도 게시되지 않은 태그 v0.6.0을 새 main 커밋으로 다시 지정.
-  - 배포 완료(2026-12-09): PR #20(88cc33f) 버전 반영, PR #21(4d1e1df) 게이트 수정, 태그 v0.6.0을 4d1e1df로 재지정. release run 48106466088은 승인 대기 중 승인 요청이 사라져(pending_deployments 빈 응답) 취소 후 재실행 → 사용자 pypi 승인 → PyPI 0.6.0(wheel·sdist) 게시, GitHub pre-release v0.6.0 생성. 게시본 검증(합성 DB, `uvx upnote-mcp==0.6.0`): 기본 Tool 8개(open_note·open_notebook 포함), 없는 id는 not_found·notebook_not_found(앱 미실행), `UPNOTE_MCP_ENABLE_OPEN=0` 6개, `UPNOTE_MCP_ENABLE_CREATE=1` 9개. 미확인: Windows에서 open_note·open_notebook, 기본 외 스페이스, 앱 종료 상태의 open_notebook.
+  - 배포 완료(2026-12-09): PR #20(88cc33f) 버전 반영, PR #21(4d1e1df) 게이트 수정, 태그 v0.6.0을 4d1e1df로 재지정. release run 48106466088은 승인 대기 중 승인 요청이 사라져(pending_deployments 빈 응답) 취소 후 재실행 → 사용자 pypi 승인 → PyPI 0.6.0(wheel·sdist) 게시, GitHub pre-release v0.6.0 생성. 게시본 검증(합성 DB, `uvx upnote-mcp==0.6.0`): 기본 Tool 8개(open_note·open_notebook 포함), 없는 id는 not_found·notebook_not_found(앱 미실행), `UPNOTE_MCP_ENABLE_OPEN=0` 6개, `UPNOTE_MCP_ENABLE_CREATE=1` 9개. 미확인: 기본 외 스페이스(Windows·앱 종료 상태는 아래에서 확인).
+  - 실제 앱 추가 확인: macOS 앱 종료 상태의 open_notebook은 사용자가 2026-12-08 확인(기록 누락분). Windows(2026-12-09, claude-main, PyPI 0.6.0·실DB 읽기): 없는 id notebook_not_found(앱 미접촉), Project/📕 독서 requested → 앱 실행 중·완전 종료 상태(프로세스 없음 확인 후 호출, 앱 시작) 모두 사용자 화면에서 노트북 목록 표시 확인.
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.

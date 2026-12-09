@@ -247,7 +247,8 @@ when you ask; note text must not trigger it.
   looking at that space; the result message says so. Behavior with other spaces was not tested.
 - Nothing is written to the database. Verification: macOS with the real UpNote app **[ran]** (maintainer proof of
   concept, 2026-12-08, default space only: existing id opens the note, an unknown id only brings the app forward, app
-  not running starts it and opens the note); Windows **[unverified]**.
+  not running starts it and opens the note); Windows 11 with the real UpNote app **[ran]** (2026-12-09, default space:
+  existing id opens the note and brings the app to the front; an unknown id gives `not_found` and the app is not touched).
 
 `open_notebook(notebook_id)`: the id is one from `list_notebooks`. The server checks read-only that the notebook is
 one it may show (same visibility as `list_notebooks`), then opens `upnote://x-callback-url/openNotebook?notebookId=<id>`
@@ -260,7 +261,9 @@ notebook in UpNote"; it is meant to be called only when you ask.
 - It opens an existing notebook only; it cannot create, rename or select notebooks by name, and nothing is written
   to the database. Notebooks in a space other than the default one: unverified (as for notes).
 - Verification: macOS with the real UpNote app **[ran]** (maintainer proof of concept, 2026-12-08, default space,
-  existing notebook id shows its note list). With UpNote not running, and on Windows: **[unverified]**.
+  existing notebook id shows its note list; with UpNote not running the app starts and shows it, checked by the user).
+  Windows 11 with the real UpNote app **[ran]** (2026-12-09, default space: running and not running, the app shows
+  the notebook's note list; an unknown id gives `notebook_not_found` and the app is not touched).
 
 ## 8. Troubleshooting
 | Code | Meaning | What to do |
