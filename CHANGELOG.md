@@ -7,6 +7,8 @@ versioning: [SemVer](https://semver.org/).
 
 ## [0.6.2] - 2026-12-09 (alpha, macOS and Windows)
 
+No server code change; the version moves so that plugin users receive the plugin change through `plugin update`.
+
 ### Added
 - Self-hosted plugin marketplace `ddooby-upnote` (`.claude-plugin/marketplace.json`):
   `claude plugin marketplace add Ddoobyddooby/upnote-mcp`, then `claude plugin install upnote-mcp@ddooby-upnote`.
@@ -15,6 +17,8 @@ versioning: [SemVer](https://semver.org/).
 - The plugin pins its server (`uvx upnote-mcp==0.6.1`) instead of `@latest`: it starts offline from the uv cache,
   and a new server release reaches plugin users only through a plugin update. Next to a manual `upnote`
   registration both servers now run; keep one.
+- The plugin turns on `create_note` (`UPNOTE_MCP_ENABLE_CREATE=1` in its `.mcp.json`; the server's own default stays
+  off). Claude Code still asks before each call. To run without it, register the server yourself instead.
 
 ## [0.6.1] - 2026-12-09 (alpha, macOS and Windows)
 

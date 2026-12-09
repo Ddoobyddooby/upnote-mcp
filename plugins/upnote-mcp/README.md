@@ -1,7 +1,7 @@
 # upnote-mcp Claude Code plugin
 
 A thin Claude Code plugin that runs the same read-only `upnote-mcp` server published on PyPI
-at a pinned version (`uvx upnote-mcp==0.6.1`). It adds no skills, hooks, agents or permission rules;
+at a pinned version (`uvx upnote-mcp==0.6.2`). It adds no skills, hooks, agents or permission rules;
 Claude Code still asks before each tool call unless you allow the tools yourself. Unofficial; not affiliated with
 UpNote.
 
@@ -38,13 +38,16 @@ claude mcp remove upnote -s user    # or the scope you used: local / project
 ```
 
 ## Configuration
-The plugin sets no environment variables. In our Windows check (Claude Code 2.1.337) the server read
-`UPNOTE_MCP_DB_PATH` from the shell that started `claude`; the `UPNOTE_MCP_*` variables are listed in the INSTALL
-guide, section 4.
+The plugin sets one environment variable, `UPNOTE_MCP_ENABLE_CREATE=1`. In our Windows check (Claude Code 2.1.337)
+the server still read the other `UPNOTE_MCP_*` variables, e.g. `UPNOTE_MCP_DB_PATH`, from the shell that started
+`claude`; they are listed in the INSTALL guide, section 4.
 
-## Creating notes stays off
-The plugin does not turn on `create_note` (default: off). If you want it, register the server yourself with
-`UPNOTE_MCP_ENABLE_CREATE=1` (INSTALL guide, section 7) instead of using the plugin.
+## Creating notes is on
+The plugin turns on `create_note` (the server alone keeps it off). It asks the UpNote app to create a new note; it
+never edits or deletes notes. Claude Code still asks for your approval on every call: the plugin allows no tool
+by itself. The plugin's value wins over the shell (a shell `UPNOTE_MCP_ENABLE_CREATE=0` did not remove the tool in our
+check), so it cannot be switched off inside the plugin. If you do not want note creation, uninstall the plugin and
+register the server yourself without that variable (INSTALL guide, sections 3 and 7).
 
 ## Read-only
 The server only reads the local UpNote database; it never writes to it. Everything a tool returns is sent to the

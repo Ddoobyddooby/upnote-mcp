@@ -114,7 +114,7 @@ loads MCP servers already in your `~/.codex/config.toml` during this run. The bl
 or the database file is missing, so a failed creation never falls through to another path.
 
 ### Claude Code plugin **[ran]**
-`plugins/upnote-mcp` is a thin plugin that runs a pinned release, `uvx upnote-mcp==0.6.1`, with no
+`plugins/upnote-mcp` is a thin plugin that runs a pinned release, `uvx upnote-mcp==0.6.2`, with no
 skills, hooks, agents or permission rules. This repository is also its marketplace, `ddooby-upnote`
 (unofficial). It is served from `main` on GitHub; a local clone also works as the source:
 ```sh
@@ -133,9 +133,12 @@ key for GitHub, the shell `marketplace add` fell back to HTTPS in our check; add
 without installing: `claude --plugin-dir /absolute/path/to/upnote-mcp/plugins/upnote-mcp`. Tools
 appear as `mcp__plugin_upnote-mcp_upnote__*`. A manual registration (`uvx upnote-mcp`, `uvx upnote-mcp@latest`,
 `uv run ...`) has a different command line from the pinned plugin, so both servers run and every tool appears
-twice: keep one (e.g. `claude mcp remove upnote -s user`). The plugin sets no environment variables; on Windows (Claude Code 2.1.337) the
-server read `UPNOTE_MCP_DB_PATH` from the shell that started `claude`. `create_note` stays off; register the server
-yourself to enable it (section 7). Details: [plugin README](../plugins/upnote-mcp/README.md).
+twice: keep one (e.g. `claude mcp remove upnote -s user`). The plugin **turns on `create_note`** (it sets
+`UPNOTE_MCP_ENABLE_CREATE=1`; the server alone keeps it off): it asks UpNote to create a new note and never edits or
+deletes, and Claude Code asks for approval on every call. On Windows (Claude Code 2.1.337) the plugin's value won over
+the shell (`UPNOTE_MCP_ENABLE_CREATE=0` there did not remove the tool), while the other `UPNOTE_MCP_*` variables, e.g.
+`UPNOTE_MCP_DB_PATH`, still came from the shell that started `claude`. To run without note creation, uninstall the
+plugin and register the server yourself (section 7). Details: [plugin README](../plugins/upnote-mcp/README.md).
 
 ## 4. Configuration (environment variables)
 | Variable | Meaning |

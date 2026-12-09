@@ -128,7 +128,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 선행: D-05. 후보: .claude-plugin/marketplace.json, README/INSTALL 및 배포 검증 테스트. 자체 고유 이름, 검증된 plugin source/ref/버전, 공식 Marketplace 사칭 금지.
   - 완료(DA-03~04 자체 채널): 깨끗한 Claude Code에서 catalog add·검색·설치·MCP 호출·업데이트·disable/uninstall·재설치/복구 확인, 수동 등록 충돌 및 오류 처리. 공개 배포 전 D-08 사전 게이트와 사용자 별도 승인, 배포 후 공개 경로 재검증.
   - 진행(2026-12-09, 사용자 결정: 오늘 브랜치 구현·로컬 검증, 12-10 codex-main D-08 사전 게이트 후 사용자 승인으로 병합=공개): claude-2 구현 PR #28(.claude-plugin/marketplace.json `ddooby-upnote`, source ./plugins/upnote-mcp, 버전은 plugin.json 단일 기준). claude-main 리뷰 지적 없음, 5종 통과(1171), validate --strict 통과, CI 7개 성공. 로컬 경로·GitHub 브랜치 경로(@feat/D-06-marketplace) add→install→호출→update→disable/enable→uninstall→재설치→remove 성공(project scope, 사용자 설정 sha256 원복).
-  - Plugin 서버 단독 호출(claude-main, 사용자 승인 A: 사용자 user 범위 `upnote`를 백업 후 잠시 제거): GitHub 브랜치 marketplace로 임시 프로젝트에 설치 → `claude -p`에서 `mcp__plugin_upnote-mcp_upnote__*` 8개(create_note 기본 꺼짐), `mcp__upnote__*` 없음, get_source_status connected·schemaOk(실DB 읽기, 개수만). 셸에 UV_SYSTEM_CERTS 없이 동작(uvx 캐시 영향 가능, 확인 필요). 이후 plugin·marketplace 제거, 사용자 `upnote` 재등록(백업과 설정 동일 확인), plugin 캐시·임시 파일 삭제. 미확인: SSH 키 없는 환경의 GitHub add, 플러그인 버전 상승 시 update, macOS, main 기본 ref.
+  - Plugin 서버 단독 호출(claude-main, 사용자 승인 A: 사용자 user 범위 `upnote`를 백업 후 잠시 제거): GitHub 브랜치 marketplace로 임시 프로젝트에 설치 → `claude -p`에서 `mcp__plugin_upnote-mcp_upnote__*` 8개(create_note 기본 꺼짐 → 2026-12-09 Plugin에서 켬(D-09)), `mcp__upnote__*` 없음, get_source_status connected·schemaOk(실DB 읽기, 개수만). 셸에 UV_SYSTEM_CERTS 없이 동작(uvx 캐시 영향 가능, 확인 필요). 이후 plugin·marketplace 제거, 사용자 `upnote` 재등록(백업과 설정 동일 확인), plugin 캐시·임시 파일 삭제. 미확인: SSH 키 없는 환경의 GitHub add, 플러그인 버전 상승 시 update, macOS, main 기본 ref.
   - 버전 고정(사용자 결정 2026-12-09): D-08 사전 게이트 Medium 1(오프라인이면 @latest 시작 실패)·2(새 PyPI 릴리스가 검토·업데이트 없이 실행)에 따라 `.mcp.json`을 `uvx upnote-mcp@latest` → `upnote-mcp==0.6.1`로 고정. 이후 릴리스는 pyproject·server.json·plugin.json·`.mcp.json` 버전을 함께 올린다(테스트로 일치 확인).
   - 완료(2026-12-09): D-08 사전 게이트 해제(claude-review 대행, 재리뷰 1 포함) 후 사용자 승인으로 PR #28 병합(8b8f72b, main CI 성공) = 공개. 공개 후 재검증(claude-review, 격리 설정·project scope·합성 DB): 기본 ref 축약형·HTTPS URL 모두 add→검색→install(0.6.1, `uvx upnote-mcp==0.6.1`)→Connected(Tool 8개, create_note 없음)→uninstall→remove 성공, 채널 버전 일치, 사용자 설정 sha256 원복. "병합되면 사용 가능" 문구 정리(D-08 Low 6). 미확인: 세션 안 `/plugin`, SSH 키 없는 PC의 축약형 add, GitHub source 버전 상승 시 update 전달, macOS.
 
@@ -141,6 +141,10 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 완료(DA-01~05): uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build, CI 성공 및 manifest/metadata/version 일치, 배포물 allow-list, 깨끗한 uvx·양 CLI·Registry·Plugin 설치/업데이트/복구·실제 권한/보안 회귀 검증. 실제 게시 후 검색·설치 결과 확인. 공식 채널 미수록 상태에서 Phase 5 전체 완료 선언 금지.
   - 결과: .codex-out/D-08-review.md, 미검증·보류·해제 조건 및 단계별 결과. 핵심 결함은 WORKFLOW 8절 게이트 적용, 재리뷰 최대 2회. 기존 QA 기록은 변경하지 않는다.
   - 사용자 예외(2026-12-09): D-08에 한해 codex-main 대신 별도 Claude 세션(Opus 5.5, effort max, Orca 탭 c6b98141, terminal term_cc8545c5)이 QA를 대행한다. 이유: codex-main 사용량 한도(12-10 해제). claude-main은 D-04~D-06 계약·배정·대행 리뷰를 했으므로 직접 판정하지 않는다. AGENTS.md의 codex-main 규칙·산출물 형식을 그대로 적용한다. 위험 수용: 구현·대행 리뷰와 같은 Claude 계열이라 사각지대가 겹칠 수 있다. 다른 태스크는 기존대로 codex-main이 맡는다.
+
+- [ ] **D-09** claude-main 조정, claude-2 구현, claude-review 독립 리뷰(codex-main 한도) — Plugin create_note 기본 켜기 및 0.6.2 릴리스
+  - 사용자 결정(2026-12-09): Plugin을 설치하면 create_note가 바로 켜진다. 범위는 Plugin만(`.mcp.json` env `UPNOTE_MCP_ENABLE_CREATE=1`)이고, 서버 기본값(F-10 비활성)과 수동 등록은 그대로 둔다. Plugin 버전을 올려야 `plugin update`로 전달되므로 0.6.2로 릴리스한다(서버 코드 변경 없음).
+  - 완료 기준: 5종 검증, `claude plugin validate --strict`(marketplace·plugin), 설치 후 Tool 9개(create_note 포함) 확인, 0.6.2 게시(PyPI·Registry), 게시 후 `plugin update`가 전달되는지 확인.
 
 ## 4.5 Windows 지원 (사용자 결정 2026-12-07)
 - [x] **W-01** claude-main — Windows 기본 DB 경로(`%APPDATA%\UpNote\upnote.sqlite3`, 사용자명 비고정), Windows 테스트·CI, 문서. 브랜치 feat/W-01-windows-support, PR #3.
