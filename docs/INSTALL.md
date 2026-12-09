@@ -53,8 +53,9 @@ claude mcp get upnote
 claude mcp remove upnote            # add -s <scope> if the same name exists in several scopes
 ```
 Scopes (`-s`): `local` (default; this project, private to you), `project` (shared `.mcp.json`; do not
-commit personal paths), `user` (all your projects). Claude Code asks before the first tool call unless you
-allow `mcp__upnote__*` in your permissions.
+commit personal paths), `user` (all your projects). Claude Code asks before tool calls unless you
+allow `mcp__upnote__*` in your permissions (in `auto` mode a classifier decides for read tools; `create_note` is
+always asked, see section 7).
 
 ### Codex CLI **[help]**
 ```sh
@@ -196,6 +197,8 @@ claude mcp add upnote -s user -e UPNOTE_MCP_ENABLE_CREATE=1 -- uvx upnote-mcp
 `UPNOTE_MCP_ENABLE_CREATE = "1"` to the server's `env` in `~/.codex/config.toml`. To turn it off again, remove and
 re-add the registration without that variable.) Keep the CLI's
 tool approval prompt on for `create_note`: a note you read could contain text that asks the model to create notes.
+From 0.6.2 `create_note` carries the `anthropic/requiresUserInteraction` mark, so Claude Code (2.1.199 or later) asks on
+every call even with allow rules, and denies it in `claude -p` and `dontAsk` mode, also for this manual registration.
 
 How it works: the server opens `upnote://x-callback-url/note/new?...` with the operating system's handler for
 UpNote, so the UpNote desktop app must be installed (Windows: `os.startfile`; macOS: `open -g`, without bringing

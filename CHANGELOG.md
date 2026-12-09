@@ -17,7 +17,9 @@ the deny rule `mcp__plugin_upnote-mcp_upnote__create_note`.
 ### Changed
 - `create_note` carries `_meta["anthropic/requiresUserInteraction"] = true`: Claude Code asks on every call, even with
   allow rules or the `acceptEdits`/`auto`/`bypassPermissions` modes, and denies it in `claude -p` and `dontAsk`.
-  Other clients may ignore the mark.
+  Other clients may ignore the mark. The mark works in Claude Code 2.1.199 or later; older versions ignore it.
+  It also applies to a manual registration with `UPNOTE_MCP_ENABLE_CREATE=1`: from 0.6.2 `create_note` is denied in
+  `claude -p` and `dontAsk` there too.
 - The plugin pins its server to the matching release (`uvx upnote-mcp==0.6.2` here) instead of `@latest`: it starts offline from the uv cache,
   and a new server release reaches plugin users only through a plugin update. Next to a manual `upnote`
   registration both servers now run; keep one.
