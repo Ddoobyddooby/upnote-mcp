@@ -23,6 +23,7 @@ the first publish (clean cache, synthetic database, MCP client over stdio). The 
 stdio with a synthetic database on macOS (D-03, Python 3.12: `initialize`, `tools/list`, all read tools, error
 paths); the Windows run is described in [verification/D-03-windows.md](verification/D-03-windows.md).
 Register it as `uvx upnote-mcp` in section 3 (instead of `uv run --directory ... upnote-mcp`).
+MCP Registry name: `io.github.Ddoobyddooby/upnote-mcp` (`server.json`; the release workflow publishes it from 0.6.1 on, not live yet).
 `pip install upnote-mcp` is the alternative **[ran]** (0.5.0, clean Python 3.12 venv on macOS, `upnote-mcp` entry point answered `initialize`); register the installed `upnote-mcp` command.
 
 ### From source

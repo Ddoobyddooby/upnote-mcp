@@ -5,6 +5,13 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `server.json` for the Official MCP Registry (`io.github.Ddoobyddooby/upnote-mcp`, PyPI package, stdio) and the
+  `mcp-name` ownership marker in the README (the PyPI description). The release workflow gains a `registry` job
+  after the PyPI publish: tag, `server.json` and `pyproject.toml` versions must match, it waits for PyPI to serve the
+  version, verifies the pinned `mcp-publisher` v1.8.1 with cosign, logs in with GitHub OIDC and publishes. Manual
+  runs never publish. No code change.
+
 ## [0.6.0] - 2026-12-09 (alpha, macOS and Windows)
 
 ### Added
