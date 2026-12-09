@@ -124,7 +124,7 @@ claude plugin marketplace update ddooby-upnote && claude plugin update upnote-mc
 claude plugin disable upnote-mcp@ddooby-upnote               # enable to turn it back on
 claude plugin uninstall upnote-mcp@ddooby-upnote && claude plugin marketplace remove ddooby-upnote
 ```
-**[ran]** with a local clone as the source (add, install/update/disable/enable/uninstall/reinstall at `--scope
+**[ran]** with a local clone and with this GitHub repository at the pre-merge branch as the source (add, install/update/disable/enable/uninstall/reinstall at `--scope
 project`, remove; Windows, Claude Code 2.1.337). The server is always `upnote-mcp@latest`, so new server releases
 need no plugin update; `plugin update` only picks up a new plugin version (`plugin.json`). For a single session
 without installing: `claude --plugin-dir /absolute/path/to/upnote-mcp/plugins/upnote-mcp`. Tools
