@@ -138,6 +138,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 선행/순서: D-03~D-05 및 D-06 준비 결과 기준 사전 게이트 → D-06 공개·D-07 제출은 사전 게이트 해제 및 사용자 승인 후 → 공개 채널/외부 심사 결과 재검증으로 최종 판정. D-07 외부 심사 지연은 자체 채널 QA와 분리 기록한다.
   - 완료(DA-01~05): uv sync --locked, uv run ruff check ., uv run ruff format --check ., uv run pytest, uv build, CI 성공 및 manifest/metadata/version 일치, 배포물 allow-list, 깨끗한 uvx·양 CLI·Registry·Plugin 설치/업데이트/복구·실제 권한/보안 회귀 검증. 실제 게시 후 검색·설치 결과 확인. 공식 채널 미수록 상태에서 Phase 5 전체 완료 선언 금지.
   - 결과: .codex-out/D-08-review.md, 미검증·보류·해제 조건 및 단계별 결과. 핵심 결함은 WORKFLOW 8절 게이트 적용, 재리뷰 최대 2회. 기존 QA 기록은 변경하지 않는다.
+  - 사용자 예외(2026-12-09): D-08에 한해 codex-main 대신 별도 Claude 세션(Opus 5.5, effort max, Orca 탭 c6b98141, terminal term_cc8545c5)이 QA를 대행한다. 이유: codex-main 사용량 한도(12-10 해제). claude-main은 D-04~D-06 계약·배정·대행 리뷰를 했으므로 직접 판정하지 않는다. AGENTS.md의 codex-main 규칙·산출물 형식을 그대로 적용한다. 위험 수용: 구현·대행 리뷰와 같은 Claude 계열이라 사각지대가 겹칠 수 있다. 다른 태스크는 기존대로 codex-main이 맡는다.
 
 ## 4.5 Windows 지원 (사용자 결정 2026-12-07)
 - [x] **W-01** claude-main — Windows 기본 DB 경로(`%APPDATA%\UpNote\upnote.sqlite3`, 사용자명 비고정), Windows 테스트·CI, 문서. 브랜치 feat/W-01-windows-support, PR #3.
