@@ -5,7 +5,7 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.6.3] - 2026-12-09 (alpha, macOS and Windows)
+## [0.6.3] - 2026-12-10 (alpha, macOS and Windows)
 
 Preparation for the claude.ai plugin directory.
 
