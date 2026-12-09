@@ -11,6 +11,7 @@ versioning: [SemVer](https://semver.org/).
   after the PyPI publish: tag, `server.json` and `pyproject.toml` versions must match, it waits for PyPI to serve the
   version, verifies the pinned `mcp-publisher` v1.8.1 with cosign, logs in with GitHub OIDC and publishes. Manual
   runs never publish. No code change.
+- Claude Code plugin (`plugins/upnote-mcp`) that runs `uvx upnote-mcp@latest`; load it with `claude --plugin-dir`.
 
 ## [0.6.0] - 2026-12-09 (alpha, macOS and Windows)
 

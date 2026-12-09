@@ -113,6 +113,17 @@ synthetic database or when you accept that. Without it, `codex exec` reports "ap
 loads MCP servers already in your `~/.codex/config.toml` during this run. The blocks do nothing if `$DEMO` is unset
 or the database file is missing, so a failed creation never falls through to another path.
 
+### Claude Code plugin **[ran]**
+`plugins/upnote-mcp` is a thin plugin that runs `uvx upnote-mcp@latest` (always the newest release) with no
+skills, hooks, agents or permission rules. For now load it per session from a clone:
+`claude --plugin-dir /absolute/path/to/upnote-mcp/plugins/upnote-mcp` (a marketplace is planned, D-06). Tools
+appear as `mcp__plugin_upnote-mcp_upnote__*`. Claude Code drops a server whose command and arguments match a
+higher-priority one (local > project > user > plugin), so next to a manual `uvx upnote-mcp@latest` registration only
+your own server runs; with any other command line both run and every tool appears twice: keep one (e.g.
+`claude mcp remove upnote -s user`). The plugin sets no environment variables; on Windows (Claude Code 2.1.337) the
+server read `UPNOTE_MCP_DB_PATH` from the shell that started `claude`. `create_note` stays off; register the server
+yourself to enable it (section 7). Details: [plugin README](../plugins/upnote-mcp/README.md).
+
 ## 4. Configuration (environment variables)
 | Variable | Meaning |
 |---|---|
