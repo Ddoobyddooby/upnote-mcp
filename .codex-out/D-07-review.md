@@ -1,5 +1,5 @@
-지적 있음
-반영: PR #35 해제 / PR #36 가능 (재리뷰 1: 지적 1~5 충족. 새 Medium R1-1은 0.6.3 심사용 합성 DB 자산을 REVIEWER 시연과 맞추고 직접 확인하는 것이 자산 첨부·제출 전 조건, Low R1-2 문구)
+통과
+반영: PR #35 해제 / PR #36·#37 가능 (재리뷰 2: R1-1 해제(샘플 DB 직접 생성·호출로 REVIEWER 1~5단계 일치, sha256 재현), R1-2 충족. Low R2-1(WAL 부속 파일 안내)은 선택. 0.6.3 자산 첨부 후 sha256 대조 필요)
 
 # D-07 보완 독립 리뷰 (claude-review, codex-main 대행)
 
@@ -177,3 +177,81 @@
 ### 미검증
 - 실제 0.6.3 Release 자산(아직 없음), 디렉터리 심사의 3D 판단, 제출 폼에서 개인정보 URL을 넣는 위치
 - Claude Code가 `readOnlyHint=false`인 open 2개를 auto 분류기에서 다르게 다루는지(문서에 없음)
+
+## 재리뷰 2 (마지막, 범위 한정; claude-review, codex-main 대행)
+
+- 대상:
+  - PR #37 `feat/D-07-sample-db` HEAD `82ba2b8`(claude-1). 고유 변경은 `82ba2b8` 하나다. diff에 보이는 #36 커밋은 별도로 검토했다.
+    - `tests/fixtures/sample_db.py`
+    - `tests/integration/test_sample_db_e2e.py`
+    - `docs/REVIEWER.md`
+  - PR #36 `fac4d1b`(R1-2 문구, claude-main 반영)
+- 범위: R1-1 해제 조건, R1-2 반영, 새 결함, 데이터의 개인정보·실데이터 여부, 배포물 미포함
+
+### 판정
+- 통과(차단 지적 없음. Low R2-1은 선택 권고).
+- R1-1은 해제한다. 자산 첨부 전 조건을 충족했다.
+- R1-2는 반영을 확인했다.
+- PR #35는 해제, PR #36과 PR #37은 반영 가능하다.
+
+### R1-1 해제 조건 대조 (직접 생성·호출)
+- 생성:
+  - PR #37 HEAD 사본에서 `uv run python -m tests.fixtures.sample_db <새 파일>`을 2회 실행했다(macOS, CPython 3.14.2).
+  - 두 파일 모두 sha256 `9c606ba795d7af230f4e43d8fa48f17261d54beafa1152d02751756fa9807553`이다. 보고값 `9c606ba7…`와 같다.
+  - 같은 경로로 다시 실행하면 `FileExistsError("refusing to overwrite an existing path")`, exit 1로 덮어쓰지 않는다.
+- 호출:
+  - 생성한 파일의 사본으로 stdio 서버를 띄웠다(`UPNOTE_MCP_DB_PATH`, `ENABLE_OPEN=0`, create 꺼짐 → 읽기 Tool 6개만 노출).
+  - REVIEWER 1~5단계를 TZ 4곳(UTC, Asia/Seoul, America/Los_Angeles, Pacific/Kiritimati)에서 실행했다. 오류는 없었고 stderr는 비어 있었다.
+
+| 단계 | Tool | 결과(UTC·Seoul·LA) | 문서 기대값 |
+|---|---|---|---|
+| 1 | `get_source_status` | connected, schemaOk, visibleNoteCount 12, visibleNotebookCount 2 | 12 notes, 2 notebooks: 일치 |
+| 2 | `list_notebooks`, `list_tags` | Travel Plans(3), Work Notes(4). Private Journal 없음 / ideas 3, meeting 4, recipe 2, travel 3 | 일치 |
+| 3 | `search_notes` "2024-08-21" | Weekly Team Sync, Lisbon trip itinerary | 일치 |
+| 4 | `search_notes` "team sync" → `get_note` | Weekly Team Sync, 본문 "Weekly Team Sync, 2024-08-21. Agenda: …" | 일치 |
+| 5 | `list_notes` created 2024-08-21~2024-08-21 | Weekly Team Sync 하나 | 일치 |
+| 5+ | `search_notes` "confidential-diary", "Reading diary" | 빈 결과 | 일치(잠금 노트북 내용 비노출) |
+
+- 전체 `list_notes`는 12개(잠금 2개 제외)였다.
+- UTC+14(Kiritimati)에서는 5단계가 빈 결과다. 문서가 밝힌 범위("from UTC-12 to UTC+11") 밖이라 문서와 맞는다.
+- 호출 뒤 대상 파일의 sha256은 그대로였다.
+
+### R1-2
+- `fac4d1b` REVIEWER 1순위 2단계: "with the plugin, start `claude` from a shell where `UPNOTE_MCP_DB_PATH` is set (the plugin server reads it from that shell; see the plugin README)".
+- Plugin README 61~62행과 맞는다. 충족.
+
+### 데이터·배포물
+- 개인정보·실데이터:
+  - 데이터는 `sample_db.py`에 박힌 영문 문장 14건뿐이다. 이름(Maya, Sam, Alex)은 흔한 가상 이름이다.
+  - 파일 전체 문자열 검색에서 사용자명·경로·이메일·`@`·시험 표식(SYNMARK)·한글 값이 없었다.
+  - workspaces와 lists는 0행이다.
+- 배포물:
+  - sdist와 wheel에 `tests/`와 sample 파일이 없다(sdist 21개 항목, 기존과 같음).
+  - 자산은 Release에 따로 첨부하는 파일이다.
+
+### 새 결함
+없음(아래 Low 1은 선택).
+- 시험(`test_sample_db_e2e.py`) 8개 함수, 파라미터 포함 26개:
+  - 1~5단계와 잠금 비노출을 TZ 4곳(UTC, LA, Seoul, Honolulu)에서 검사한다.
+  - 동일 바이트 재생성과 덮어쓰기 거부도 검사한다.
+  - 기존 `synthetic_db._Db` 작성기를 재사용하고, 무작위값 없이 고정 타임스탬프를 쓴다.
+
+**R2-1. Low · 자산이 WAL 모드라 읽으면 옆에 `-shm`/`-wal` 파일이 생긴다** (선택)
+- 재현: 생성한 파일을 `mode=ro`로 열면 같은 폴더에 `<파일>-shm`(32 KB)과 빈 `<파일>-wal`이 생긴다(`pragma journal_mode` = wal). 원본 파일 바이트는 그대로다.
+- 영향:
+  - REVIEWER의 "The file is opened read-only and is never created or modified"는 파일 자체로는 맞다.
+  - 하지만 심사자 폴더에 파일이 늘어난다. 쓰기 불가 폴더에 두면 열기에 실패할 수 있다(미확인).
+  - 실제 UpNote DB도 WAL이라 동작은 같다.
+- 제안(둘 중 하나, 선택):
+  - REVIEWER 1순위 1단계에 "a writable folder; SQLite may add `-shm`/`-wal` files next to it"를 덧붙인다.
+  - 또는 자산만 `journal_mode=DELETE`로 저장한다. 이 경우 sha256이 바뀌므로 다시 기록한다.
+
+### 검증 (PR #37 HEAD `82ba2b8`, 내보낸 사본, macOS)
+- `uv sync --locked`, `ruff check .`, `ruff format --check .`(80 files), `uv build`: 통과
+- `pytest`: 1213 passed. `test_sample_db_e2e.py` 단독 26 passed
+- `claude plugin validate --strict .` / `plugins/upnote-mcp`: passed / passed
+- 실데이터, UpNote 앱, open 계열 Tool, create_note, 사용자 설정은 쓰지 않았다. 생성 파일은 scratchpad에만 두었다.
+
+### 미검증·남은 조건
+- 실제 0.6.3 Release에 첨부된 자산의 sha256이 위 값과 같은지(첨부 후 claude-main 확인 필요). Windows와 다른 Python 버전에서 바이트가 같은지
+- 3D 인정 여부(외부 심사), 제출 폼 설명란(읽기는 자산, 앱 연동 Tool은 테스트 계정), 개인정보 URL 위치
