@@ -114,11 +114,13 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 선행: D-03. 공식 quickstart/package-types 재확인, 이름·namespace 소유권/충돌 및 현재 PyPI 설명 검사.
   - 후보: server.json, README.md의 정확한 mcp-name 증명 마커, 스키마·버전 테스트. 필요한 새 버전은 D-01/D-02 OIDC 절차로 별도 승인 후 게시한다. 기존 버전 덮어쓰기 금지.
   - 완료(DA-02): 실제 배포된 PyPI 패키지와 Registry schema/name/version/identifier/stdio 일치, 인증·게시·공개 조회 확인, 업데이트/오류/정정 절차 기록. 게시 전 사용자 승인과 독립 리뷰. 실제 승인·자격·등록 이름은 미확인.
+  - 진행(2026-12-09, 사용자 결정: 0.6.1 게시 승인, Registry 인증 GitHub Actions OIDC, 리뷰 claude-main 대행 — codex-main 사용량 한도): claude-1 구현 PR #25(server.json `io.github.Ddoobyddooby/upnote-mcp`, README mcp-name 표식, release.yml registry job, tests/test_registry.py). claude-main 리뷰 지적 없음, 5종 통과, mcp-publisher v1.8.1(공식 checksum 일치) `validate` 통과. 0.6.1 버전 PR → 태그 v0.6.1에서 PyPI 게시 후 Registry 첫 게시.
 
 - [ ] **D-05** claude-main 계약, claude-1/2 구현, codex-main 독립 리뷰 — Claude Code Plugin 패키징 (Phase 5).
   - 선행: D-04의 등록 준비/버전 계약 및 D-03 통과. 외부 Registry 등록 지연 시 독립 작업 가능 여부는 claude-main 조정, 사용자가 순서 변경 승인.
   - 후보: plugins/upnote-mcp/.claude-plugin/plugin.json, .mcp.json, README.md 및 검증 테스트. 동일 PyPI 패키지를 검증된 버전으로 실행; 원본 서버 분기·추가 Skill/Hook/Agent·자동 권한 승인 금지.
   - 완료(DA-03 일부): 공식 manifest 스키마/이름/버전 검증, 로컬 plugin-dir 설치·Tool 호출·권한/환경 오류, 기존 직접 등록과 충돌 대책, 민감 파일 미포함. 독립 리뷰 통과.
+  - 진행(2026-12-09, 사용자 결정: `uvx upnote-mcp@latest` 항상 최신, 리뷰 claude-main 대행): claude-2 구현 PR #24(plugins/upnote-mcp plugin.json·.mcp.json·README, INSTALL 3절, tests/test_plugin.py). claude-main 리뷰 지적 없음, 5종 통과, `claude plugin validate --strict` 통과(ICON_MISSING 경고). --plugin-dir 실행: 인자만 바꾼 사본으로 Tool 8개·get_source_status 정상(합성 DB), 같은 명령의 사용자 등록이 있으면 Plugin 서버 중복 제거 확인. 미확인: 격리 설정 실행, macOS, uvx 미설치 오류 경로, network.hosts 선언(D-06/D-07 판단).
 
 - [ ] **D-06** claude-main 조정, 구현 탭 배정, codex-main 독립 리뷰 — 자체 GitHub Plugin Marketplace 구성 및 배포 (Phase 5).
   - 선행: D-05. 후보: .claude-plugin/marketplace.json, README/INSTALL 및 배포 검증 테스트. 자체 고유 이름, 검증된 plugin source/ref/버전, 공식 Marketplace 사칭 금지.
