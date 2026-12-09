@@ -9,12 +9,19 @@ Requirements: [uv](https://docs.astral.sh/uv/) on `PATH` (for `uvx`), the UpNote
 See the main [INSTALL guide](../../docs/INSTALL.md) for permissions, configuration and troubleshooting.
 
 ## Install
-For now, load it from a clone of this repository for one session:
+The repository is also the plugin's marketplace, `ddooby-upnote` (unofficial). It is available from GitHub once the
+marketplace change is merged into `main`; before that, give the path of a local clone instead of
+`Ddoobyddooby/upnote-mcp`.
 ```sh
-claude --plugin-dir /absolute/path/to/upnote-mcp/plugins/upnote-mcp
+claude plugin marketplace add Ddoobyddooby/upnote-mcp
+claude plugin install upnote-mcp@ddooby-upnote
 ```
-The tools appear as `mcp__plugin_upnote-mcp_upnote__*`. A plugin marketplace for this repository is planned (D-06);
-until then there is no `claude plugin install` route.
+Inside a Claude Code session: `/plugin install upnote-mcp --marketplace Ddoobyddooby/upnote-mcp`.
+Update with `claude plugin marketplace update ddooby-upnote` and `claude plugin update upnote-mcp@ddooby-upnote`
+(the server itself is always `upnote-mcp@latest`). Remove with `claude plugin uninstall upnote-mcp@ddooby-upnote`
+and `claude plugin marketplace remove ddooby-upnote`. To try it for one session without installing:
+`claude --plugin-dir /absolute/path/to/upnote-mcp/plugins/upnote-mcp`.
+The tools appear as `mcp__plugin_upnote-mcp_upnote__*`.
 
 ## If you already registered `upnote` yourself
 Claude Code treats servers with the same command and arguments as duplicates and keeps the higher-priority one

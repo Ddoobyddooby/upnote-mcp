@@ -5,6 +5,10 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Self-hosted plugin marketplace `ddooby-upnote` (`.claude-plugin/marketplace.json`):
+  `claude plugin marketplace add Ddoobyddooby/upnote-mcp`, then `claude plugin install upnote-mcp@ddooby-upnote`.
+
 ## [0.6.1] - 2026-12-09 (alpha, macOS and Windows)
 
 ### Added
