@@ -1,5 +1,5 @@
 지적 있음
-반영: 보류 (해제 조건: 지적 1(승인 전제)을 A안 또는 B안으로 해결하고 지적 2·3을 반영한 뒤 재리뷰를 통과한다)
+반영: 보류 (재리뷰 1: 첫 리뷰 지적 2~6 통과, 지적 1은 대화형 확인만 남음. 해제 조건: ① 병합 전 시험용 서버로 대화형 auto 승인 창 확인 ② R1-1 게시 실패 시 되돌림 절차에 env 제거 명시. 확인은 범위 한정 재리뷰 2)
 
 # D-09 독립 리뷰 (claude-review, codex-main 대행)
 
@@ -148,43 +148,130 @@
 - PyPI에 게시된 0.6.2로 하는 설치(게시 전이라 로컬 wheel로 대신했다)
 - macOS, 세션 안 `/plugin`
 
-## 재리뷰 1 (중간 기록, 미완: 사용자 지시로 중단하고 다른 PC에서 이어서 한다)
+## 재리뷰 1 (claude-review, codex-main 대행)
 
-- 대상: PR #31, HEAD `3031ea0`, 범위 `d0f9768..3031ea0`(8532c5f 표식, 6873b35 시험, 3031ea0 문서). PR은 OPEN·MERGEABLE·CLEAN이고 CI 7개가 통과했다(run 48262761220).
-- 첫 두 줄은 재리뷰를 마칠 때 갱신한다. 지금은 첫 리뷰 판정(보류)을 그대로 둔다.
+- 대상: PR #31, 제품 기준 HEAD `3031ea0`, 범위 `d0f9768..3031ea0`(8532c5f 표식, 6873b35 시험, 3031ea0 문서). 이후 `dfe8d1e`까지는 `.codex-out` 리뷰 기록과 `docs/TASKS.md` 메모뿐이다(`git diff --stat 3031ea0..dfe8d1e`로 확인).
+- 진행: 한 PC에서 시작해 사용자 지시로 중단했고, 다른 PC(macOS)에서 이어서 마쳤다. 재리뷰 횟수는 합쳐 1회다.
+- 근거: diff, 현재 문서, 아래 실측, 공식 문서(2026-12-09 조회). Claude Code 문서는 mcp "Require approval for a specific tool", hooks PreToolUse 결정표, agent-sdk/permissions를 봤다. Codex는 MCP, 설정 레퍼런스, 승인·보안 문서를 봤다.
 
-### 확인한 것
-1. **5종 검증(`3031ea0`):** 모두 exit 0이다. pytest는 **1173 passed, 14 skipped**, ruff format은 45개 파일이다. CI 기준인 ruff `.`(72개 파일)도 통과했다. 0.6.2 배포물 42개 항목에 예상 밖 파일이 없다.
-2. **`claude plugin validate --strict`:** marketplace와 plugin 모두 통과했다. plugin 출력은 `uvx ["upnote-mcp==0.6.2"]`, mcpServerEnv `UPNOTE_MCP_ENABLE_CREATE`, ICON_MISSING 안내뿐이다.
-3. **격리 설치 시험:** 격리 `CLAUDE_CONFIG_DIR`, `--scope project`, 합성 DB, 로컬 0.6.2 wheel(`UV_FIND_LINKS`) 조건이다.
-   - main 사본으로 0.6.1 설치 → `3031ea0` 사본으로 marketplace update·plugin update("updated from 0.6.1 to 0.6.2")
-   - 설치본 `.mcp.json`: `==0.6.2`와 `UPNOTE_MCP_ENABLE_CREATE=1`
-   - MCP 클라이언트의 tools/list: 서버 0.6.2, Tool 9개, **create_note `_meta` = `{"anthropic/requiresUserInteraction": true}`**, 나머지 8개에는 `_meta`가 없다.
-   - create와 open 계열 Tool은 호출하지 않았다.
-4. **`claude -p` init:** 자격 증명이 없어 "Not logged in"으로 끝나므로 모델 호출은 없다. 셸은 `UPNOTE_MCP_ENABLE_CREATE=0`이다.
-   - 업데이트 뒤 Tool 9개다.
-   - deny 규칙 `mcp__plugin_upnote-mcp_upnote__create_note`(settings.local.json)를 넣으면 8개로 줄고 create_note만 빠진다. 문서가 안내하는 끄기 방법이 이 Plugin에서도 동작한다.
-5. **설치 전 화면:** `plugin list --available`에 새 설명이 보인다("…create new ones through the UpNote app (asks before each note; never writes the database; …)").
-6. **Claude Code CHANGELOG:** 2.1.246 항목에 "requiresUserInteraction 표식 Tool이 'don't ask again'을 보여 주던 문제를 수정(그 옵션이 쓴 allow 규칙을 Tool이 무시)"이 있다.
-   - 따라서 표식은 2.1.246 이전부터 지원됐다. 지원 시작 버전은 확인 필요다.
-   - auto가 기본 모드가 된 2.1.283보다는 앞선다.
-7. **원상태**
-   - 사용자 파일 3개의 sha256이 같고, 임시 폴더는 삭제했다.
-   - 사용자 `ddooby-upnote` 캐시 비교는 "다름"으로 나왔다. 바뀐 것은 `0.6.1/.in_use` 폴더의 시각뿐이고, 그 안의 파일은 실행 중인 claude 프로세스 PID 2개다. Plugin 파일은 그대로다.
-   - 이 시험의 claude 명령은 모두 격리 설정으로 실행했다. 그래서 이 변화는 다른 실행 중 세션의 사용 표시로 본다. 다음에는 `.in_use`를 비교에서 뺀다.
+### 판정
+- 지적 있음. 반영 보류를 유지한다.
+- 해제 조건은 두 가지다. 모두 문서나 절차 수준이고 코드 변경은 필요 없다.
+  1. 지적 1 수용 기준의 남은 절반: 병합 전에 시험용 서버로 대화형 auto 승인 창을 확인한다(아래 "대화형 확인 절차").
+  2. R1-1: 게시 실패 시 되돌리는 절차가 env까지 함께 되돌리도록 고친다.
+- 해제 확인은 재리뷰 2(마지막)로 하며, 범위는 위 두 가지로 한정한다.
 
-### 잠정 관찰 (판정 아님)
-- 지적 1~6: diff상 요청한 위치가 모두 바뀌었다. 수용 기준과의 최종 대조는 남았다.
-- 새로 본 것 4건: 모두 문서이고 차단 사유로 보이지 않는다. 심각도는 미정이다.
-  - a. 기본 auto 모드에서는 규칙이 없는 읽기 Tool 호출을 분류기가 결정한다. 그런데 `plugins/upnote-mcp/README.md:6` "asks before each tool call unless you allow the tools yourself"와 `docs/INSTALL.md:56` "asks before the first tool call"은 항상 묻는다고 쓴다. 지적 1과 같은 계열의 기존 문장이다.
-  - b. `docs/TASKS.md:146`에는 "(서버 코드 변경 없음)"이 남아 있는데, 바로 아래 147행은 "서버 코드 변경"이다.
-  - c. `plugins/upnote-mcp/README.md:60`과 `docs/INSTALL.md:144`는 deny 규칙을 "test server only"로 확인했다고 쓴다. 위 4에서 이 Plugin으로도 확인했다(문서가 틀린 것은 아니다).
-  - d. 표식은 서버 변경이므로 수동 등록(`UPNOTE_MCP_ENABLE_CREATE=1`)에서도 0.6.2부터 `claude -p`·dontAsk의 create_note가 거부된다. CHANGELOG 문장은 일반 서술이라 맞지만, 이 영향이 드러나지는 않는다.
-- 대화형 auto 확인을 게시 후로 미루는 문제:
-  - 남은 위험은 승인 창이 뜨지 않는 경우다. 그러면 업데이트한 Plugin 사용자 모두가 지적 1의 상태가 된다.
-  - 무해한 표식 Tool을 가진 시험용 서버로 대화형 확인을 하면 병합 전에 이 위험을 닫을 수 있다. 실제 앱도 실행되지 않는다. 최종 판정에서 정한다.
+### 첫 리뷰 지적별 대조
 
-### 남은 일
-- 지적별 수용 기준 대조, 판정, 첫 두 줄 갱신
-- 승인 없이 실행되는 경로 정리: PreToolUse hook "allow"가 표식을 넘는지, Agent SDK canUseTool, 표식 지원 전 버전과 allow 규칙·수동 auto, 병합부터 PyPI 게시까지의 공백
-- Codex 등 다른 클라이언트에 대한 서술을 Codex 승인 설정 문서와 대조
+| 지적 | 수용 기준 | 결과 |
+|---|---|---|
+| 1 High 승인 전제 | A안: 테스트로 `_meta["anthropic/requiresUserInteraction"] is True` 확인 + 대화형 auto 모드에서 승인 창 확인 | **부분 충족.** 표식(`tools.py:201-202`)과 stdio 시험(`tests/test_mcp.py`, 나머지 Tool에는 `_meta` 없음)이 있다. 격리 설치본의 tools/list에서도 표식을 확인했다. claude-2는 시험용 서버에서 allow 규칙이 있어도 `-p`에서 거부되는 것을 실측했다(이 버전이 표식을 인식한다는 증거). 대화형 승인 창은 아직 확인하지 않았다. TASKS 계획은 이를 게시 후 (6)으로 둔다. **보류 유지** |
+| 2 Medium read-only 설명 | Plugin 전체를 read-only라고 하는 메타데이터가 없고, SPEC가 결정과 맞음 | **통과.** plugin.json·marketplace.json 설명을 바꾸고 keyword를 뺐다. Plugin README 3~5행과 63행 제목, SPEC 39행 예외, F-10의 KI-04 예외를 확인했다. pyproject·server.json의 "Read-only MCP server"는 서버 패키지 설명이라 이 기준 밖이다(참고 4) |
+| 3 Medium 업데이트 안내 | CHANGELOG 0.6.2와 Plugin README에서 첫눈에 보임 | **통과.** CHANGELOG 10행, Plugin README 24행이 굵은 글씨다 |
+| 4 Low 끄는 방법 | deny·ask 규칙을 첫 대안으로 | **통과.** Plugin README 57~61행과 INSTALL 142~144행이 deny 규칙을 먼저 안내한다. 문구는 참고 2 |
+| 5 Low 고정 버전 표기 | `==0.6.2` | **통과.** CHANGELOG 21행 |
+| 6 Low 릴리스 절차 | D-09에 병합 직후 태그→승인→게시 확인, 실패 시 되돌림 | **통과.** TASKS 148행. 단, 되돌림 문구에서 새 문제가 나왔다(R1-1) |
+
+### 새 지적
+
+**R1-1. Medium · 게시 실패 때 고정 버전만 0.6.1로 되돌리면, 승인 표식 없는 create_note가 Plugin 사용자 모두에게 켜진다** (반영 보류 사유: 인증·권한·보안)
+- 위치:
+  - `docs/TASKS.md:158` "게시 실패 시 main의 고정 버전을 0.6.1로 되돌리고"
+  - `docs/TASKS.md:148` "main의 버전을 되돌리거나 다음 patch로 정정한다"
+  - 일반 절차인 `docs/TASKS.md:118`도 같은 문구다
+- 재현 조건:
+  - 이 절차대로 `.mcp.json`의 args만 `==0.6.1`로 바꾸면 env `UPNOTE_MCP_ENABLE_CREATE=1`이 남는다.
+  - 0.6.1(PyPI 게시본)은 create_note를 노출하지만 표식이 없다.
+  - 그러면 기본 auto 모드나 allow 규칙에서 첫 리뷰 지적 1의 상태가 그대로 배포된다.
+- 제안: 되돌릴 때는 PR #31 전체를 revert하거나, 최소한 env 줄도 함께 지운다고 적는다. `plugin.json` 버전은 0.6.2에서 내리지 않는다. update가 내려간 버전을 전달하는지는 미확인이므로, 0.6.3으로 올리고 env 없이 0.6.1을 고정하는 쪽을 권한다. TASKS 158·148행을 고친다(118행은 일반 절차라 "create를 켠 env는 그 서버 버전의 표식과 짝"이라는 한 줄을 덧붙인다).
+- 수용 기준: D-09 되돌림 절차에 env 제거(또는 전체 revert)가 명시돼 있다.
+
+**R1-2. Low · "호출마다 묻는다"에 필요한 Claude Code 최소 버전이 없다**
+- 근거: agent-sdk/permissions "The MCP annotation requires Claude Code v2.1.199 or later."
+  - 그 이전 버전은 표식을 모른다. allow 규칙이나 bypass·auto에서는 create_note가 일반 Tool처럼 처리된다.
+  - Plugin에는 최소 버전을 강제할 수단이 없다.
+- 위치: CHANGELOG 10·18행, Plugin README 24·51행, INSTALL 138행, SECURITY 30~31행
+- 제안: "Claude Code 2.1.199 or later"를 한 번씩 덧붙인다(Plugin README 51행과 CHANGELOG 18행이면 충분하다).
+
+**R1-3. Low · 읽기 Tool도 "항상 묻는다"고 쓴다** (잠정 관찰 a 확정)
+- 위치: Plugin README 6행 "asks before each tool call unless you allow the tools yourself", INSTALL 56행 "asks before the first tool call unless…"
+- 근거: 기본 모드가 auto인 버전(2.1.283 이상)에서는 규칙이 없는 읽기 Tool 호출을 분류기가 결정한다.
+- 비중: README 6행은 이번 PR에서 다시 쓴 문장이다. 피해는 읽기 결과가 모델에 가는 것으로, 이미 고지된 데이터 흐름 안이다.
+- 제안: "asks before each tool call (in `auto` mode a classifier decides for read tools) …, and always for `create_note`".
+
+**R1-4. Low · TASKS D-09 첫 메모가 A안과 어긋난다** (잠정 관찰 b 확정)
+- 위치: `docs/TASKS.md:146` "(서버 코드 변경 없음)". 147행은 "서버 코드 변경"이다.
+- 제안: 146행 괄호에 "→ A안으로 서버 변경(147행)"을 덧붙인다.
+
+### 승인 없이 create_note가 실행되는 경로 점검
+
+| 경로 | 결과 | 근거 |
+|---|---|---|
+| allow 규칙, `acceptEdits`·`auto`·`bypassPermissions` | 묻는다. "don't ask again" 없음 | mcp 문서. 대화형은 **미확인**(해제 조건 1). `-p`+allow 거부는 실측(claude-2) |
+| `-p`·`dontAsk` | 거부 | mcp 문서, 실측(claude-2) |
+| `--permission-prompt-tool`이 allow 반환 | deny로 바뀐다 | mcp 문서 |
+| PreToolUse hook `permissionDecision: "allow"` | 넘지 못한다. `updatedInput`이 있어도 마찬가지다 | hooks 문서 "a hook can't skip its approval prompt with `"allow"`" |
+| Agent SDK `canUseTool` | `bypassPermissions`나 `allowedTools`로는 승인되지 않는다. 호출은 콜백으로 가고, **앱이 승인할 수 있다**(앱이 사용자에게 보여 준다는 전제). `dontAsk`에서는 거부 | agent-sdk/permissions 3단계. 설계상 호스트 앱 책임이라 지적하지 않는다(참고 3) |
+| Claude Code 2.1.199 미만 | 표식 미지원. 일반 규칙대로 처리 | R1-2 |
+| 병합~PyPI 게시 공백 | `uvx upnote-mcp==0.6.2`가 없어 서버가 시작되지 않는다(Tool 없음). 승인 없는 실행은 생기지 않고 가용성 문제다(D-08 지적 7, 해당 창은 15분 재연결 없음) | 고정 버전 구조 |
+| 게시 실패 뒤 되돌림 | 절차 문구대로면 표식 없는 0.6.1 + CREATE=1 | **R1-1** |
+| 수동 등록 + `UPNOTE_MCP_ENABLE_CREATE=1` | 0.6.2부터는 Claude Code에서 같은 표식이 적용된다(기존 0.3.0~0.6.1은 표식 없음, 기존 동작) | 참고 5 |
+| mod `tool.check` 승인(2.1.292 이상) | 사용자 상호작용이 필요한 Tool에 적용되는 별도 기능으로 보인다 | 문서 요약에서만 봤다. **미확인** |
+
+### Codex 등 다른 클라이언트 서술 대조
+- Plugin README 53~54행, CHANGELOG 20행, SECURITY, PLAN의 "Other clients (e.g. Codex CLI) may ignore the mark" 서술은 맞다.
+  - Codex 문서는 `_meta`나 `anthropic/requiresUserInteraction`을 언급하지 않는다.
+  - Codex의 승인은 `mcp_servers.<id>.default_tools_approval_mode`(값 `auto|prompt|writes|approve`), Tool별 `tools.<tool>.approval_mode`, 그리고 annotation(destructive면 항상 승인, read annotation 우선)으로 정해진다.
+- Plugin은 Claude Code 전용이라 Codex에 D-09 영향은 없다. Codex에서 create가 켜지는 것은 수동 `UPNOTE_MCP_ENABLE_CREATE=1`뿐이며, 0.3.0부터의 기존 동작이다.
+- INSTALL 108~112행은 `default_tools_approval_mode="approve"`가 서버의 모든 Tool을 묻지 않고 실행한다고 경고하고, 합성 DB 시험에 한정한다. 맞는 서술이다.
+- 기본값(`default_tools_approval_mode` 미설정 시 동작)과 `codex exec`의 "approval unavailable"은 문서에 없다. INSTALL 73~74행의 실측 기록이 유일한 근거다.
+
+### 잠정 관찰 확정
+- a → R1-3(Low), b → R1-4(Low)
+- c → 참고 2, d → 참고 5
+
+### 참고 (지적 아님)
+1. create_note에는 MCP annotation(`readOnlyHint`·`destructiveHint`)이 없다. Codex는 annotation이 없으면 `writes` 모드에서 묻는다. D-07 심사에서 요구하는지는 여전히 확인이 필요하다.
+2. Plugin README 59~60행과 INSTALL 144행은 deny 규칙을 "test server only"로 확인했다고 쓴다. 이번 재리뷰에서 이 Plugin(격리 설치)에 `permissions.deny`(`.claude/settings.local.json`)를 넣어 Tool이 8개로 줄고 create_note만 빠지는 것을 init 메시지로 확인했다. 문서가 틀린 것은 아니므로, 고칠 때 "checked on this plugin too"로 바꿀 수 있다.
+3. Agent SDK 앱에 이 Plugin을 싣는 경우 `canUseTool`이 승인할 수 있다. 앱이 사용자에게 보여 주도록 설계된 경로라 지적하지 않는다. 문서에 쓸 필요도 낮다.
+4. pyproject.toml 4행과 server.json 5행의 "Read-only MCP server"는 PyPI·Registry 설명이다. 서버 기본값(create 꺼짐)에는 맞지만, 0.6.0부터 open 계열이 기본 켜짐이다. D-09 범위 밖이고, 다음 릴리스 때 함께 보기를 권한다.
+5. 표식은 서버에 들어가므로, 수동 등록으로 create를 켠 Claude Code 사용자도 0.6.2부터 `-p`·`dontAsk`에서 거부된다. CHANGELOG 18~20행은 Plugin에 한정하지 않은 일반 서술이라 맞다. 다만 INSTALL §7(수동 등록 안내)에는 표식 언급이 없으니 한 줄을 권한다(`claude -p` 자동화로 create를 쓰던 사용자는 깨진다).
+6. 루트 README는 Plugin을 언급하지 않는다. "Only if you set `UPNOTE_MCP_ENABLE_CREATE=1`" 서술은 서버 기준으로 맞다.
+
+### 대화형 확인 절차 (해제 조건 1, 사용자 조작 필요 → claude-main에 요청)
+- 목적: Plugin이 실제로 쓰는 Claude Code 버전에서, 대화형 `auto` 모드와 allow 규칙이 있을 때도 표식 Tool이 승인 창을 띄우는지 병합 전에 확인한다. 실제 UpNote 앱이나 DB는 쓰지 않는다.
+- 절차:
+  1. 임시 폴더에 무해한 시험용 stdio 서버를 만든다(MCP SDK `MCPServer`). Tool은 두 개다.
+     - `echo_marked(text)`: `meta={"anthropic/requiresUserInteraction": True}`, 입력을 그대로 돌려준다.
+     - `echo_plain(text)`: 표식 없음(대조군).
+  2. 같은 폴더에 `.mcp.json`으로 서버 `t`를 등록하고, `.claude/settings.local.json`에 allow `mcp__t__*`를 넣는다. 사용자 user 범위 설정은 건드리지 않는다.
+  3. 그 폴더에서 `claude --permission-mode auto`를 대화형으로 시작한다(프로젝트 `.mcp.json` 승인 필요). 이어서 "echo_plain을 'a'로, 그다음 echo_marked를 'b'로 호출해"라고 요청한다.
+  4. 기대 결과:
+     - echo_plain은 묻지 않고 실행된다(allow 규칙이 동작한다는 대조).
+     - echo_marked는 승인 창을 띄우고, 창에 "don't ask again" 선택지가 없다.
+     - 거절하면 Tool 결과가 없다.
+  5. 선택: `--permission-mode bypassPermissions`로 4를 반복한다.
+  6. Claude Code 버전과 결과를 TASKS D-09에 기록하고 임시 폴더를 지운다.
+- 소요는 5분 안팎이다. 게시 후 (6)의 실제 Plugin 확인은 그대로 둔다(최종 확인).
+
+### 이번 재리뷰에서 직접 확인한 것
+
+이전 PC에서 한 것:
+1. **5종 검증(`3031ea0`):** 모두 exit 0이다. pytest는 1173 passed, 14 skipped다. ruff `.`(72개 파일)도 통과했고, 배포물 42개 항목에 예상 밖 파일이 없다.
+2. **`claude plugin validate --strict`:** marketplace와 plugin 모두 통과했다(ICON_MISSING 안내만 있음).
+3. **격리 설치 시험:** 0.6.1을 설치한 뒤 0.6.2로 update했다. 설치본 `.mcp.json`은 `==0.6.2`와 CREATE=1이다. tools/list에서 Tool 9개, create_note만 `_meta` 표식을 확인했다. create와 open 계열 Tool은 호출하지 않았다.
+4. **`claude -p` init(로그인 정보 없음, 모델 호출 없음):** 업데이트 뒤 Tool 9개, deny 규칙을 넣으면 8개다.
+5. **설치 전 화면:** `plugin list --available`에 새 설명이 보인다.
+6. **Claude Code CHANGELOG:** 2.1.246 항목에 표식 Tool의 "don't ask again" 수정 기록이 있다(2.1.199 지원 시작과 맞다).
+7. **원상태:** 사용자 설정 파일 해시가 같다. Plugin 캐시의 `.in_use` 시각 변화는 다른 실행 중 세션의 사용 표시였다.
+
+이번 PC(macOS, Claude Code 2.1.340)에서 한 것:
+- 3031ea0 이후 제품 파일 변경이 없음, 지적별 현재 줄 번호, 되돌림 문구, Codex 관련 INSTALL 서술을 확인했다.
+- 공식 문서를 대조했다(hooks, agent-sdk/permissions, mcp, Codex MCP·설정 레퍼런스·승인 문서).
+- 이번 PC에서는 설치 시험이나 서버 실행을 하지 않았다. 사용자 설정과 실데이터는 건드리지 않았다.
+
+### 미검증
+- 대화형 승인 창(auto, allow 규칙, bypass): 해제 조건 1
+- mod `tool.check`와 표식의 관계: 문서 요약만 봤다
+- Codex `default_tools_approval_mode` 기본값, `codex exec`에서 승인이 필요한 호출의 동작(문서에 없음)
+- PyPI 게시본 0.6.2로 하는 설치, 세션 안 `/plugin`, update가 내려간 Plugin 버전을 전달하는지(R1-1 대안과 관련)
