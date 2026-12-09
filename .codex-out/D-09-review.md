@@ -275,3 +275,71 @@
 - mod `tool.check`와 표식의 관계: 문서 요약만 봤다
 - Codex `default_tools_approval_mode` 기본값, `codex exec`에서 승인이 필요한 호출의 동작(문서에 없음)
 - PyPI 게시본 0.6.2로 하는 설치, 세션 안 `/plugin`, update가 내려간 Plugin 버전을 전달하는지(R1-1 대안과 관련)
+
+## 해제 조건 1 조사 (claude-review, 재리뷰 2 전 단계)
+
+- 배경: 사용자가 Orca 탭에서 Claude Code 2.1.340을 `--permission-mode auto`로 대화형 실행했을 때, echo_plain과 echo_marked가 모두 "승인 창 없이" 실행됐다는 보고가 있었다. 시험용 서버의 echo_marked에는 `meta={"anthropic/requiresUserInteraction": True}`가 있다.
+- 방법:
+  - python `pty`로 Claude Code를 대화형으로 띄우고 화면 출력을 읽었다. 사용자 인증을 썼고, 모델에게는 시험 서버의 echo Tool 2개만 호출하게 했다.
+  - 사용자 설정 파일은 바꾸지 않았다. 설정 덮어쓰기는 `--settings`로만 했다(실DB 차단용 `permissions.deny: mcp__upnote` 포함).
+  - 실제 UpNote 앱·DB·create_note는 쓰지 않았다. Orca 훅 스크립트는 읽기만 했다.
+
+### 결론
+- **표식은 2.1.340에서 문서대로 동작한다.** 대화형 auto 모드에서 allow 규칙이 있어도, 사용자 훅(Orca·OMC)이 켜져 있어도, ToolSearch로 지연 로드돼도 승인 창이 뜬다.
+  - 창의 선택지는 "1. Yes / 2. No"뿐이고 "don't ask again"은 없다.
+  - 거절하면 실행되지 않는다(C7). 승인하면 실행된다(C10).
+- **사용자 실행에서도 승인 창은 떴고, 화면 입력으로 "Yes(이번만)"가 선택됐다.** 근거는 사용자 transcript의 echo_marked 결과 기록이다.
+  - 기록: `permissionDecision: {"decision":"accept","source":"user_temporary","grantScope":"once"}`
+  - echo_plain은 `{"source":"config","reasonType":"rule","ruleSource":"localSettings"}`(allow 규칙)로 따로 기록됐다.
+  - C10에서 승인 창에 "1"을 입력했을 때와 같은 기록이다.
+  - 호출에서 결과까지 6.0초가 걸렸다(C10 자동 입력은 1.9초). 사람이 응답한 시간과 맞는다.
+- 누가 눌렀는지는 기록으로 구분할 수 없다. 사용자의 Enter일 수도 있고, Orca 화면을 통한 입력일 수도 있다. **사용자 확인이 필요하다.**
+  - 참고: 승인 창은 기본 선택이 "1. Yes"라서 Enter 한 번으로 승인된다.
+  - Orca 훅의 allow는 원인이 아니다. 훅 결정이었다면 `source`가 `user_temporary`가 아니어야 하고, PermissionRequest·PreToolUse의 allow는 표식을 넘지 못한다(C8·C9).
+
+### 가설별 판정
+| 가설 | 판정 | 근거 |
+|---|---|---|
+| H1 Orca PermissionRequest/PreToolUse 훅이 allow를 반환 | 기각 | C8: PermissionRequest 훅이 호출되어 allow를 반환해도 창이 뜸. C9: PreToolUse allow도 마찬가지(hooks 문서와 일치). 사용자 기록의 source는 `user_temporary`. Orca 탭 연결을 유지한 C3·C7에서도 창이 뜸 |
+| H2 allow 규칙 `mcp__t__*`가 표식보다 우선 | 기각 | 모든 조합에 allow 규칙이 있었고 창이 떴다. echo_plain만 규칙으로 통과 |
+| H3 auto 분류기가 표식을 무시 | 기각 | C7·C10은 transcript에 `auto` 모드로 기록됐고 창이 떴다 |
+| H4 ToolSearch 지연 로드 시 `_meta` 유실 | 기각 | 모든 실행이 ToolSearch로 두 Tool을 불러왔다(C5~C7·C10은 지연 Tool 711개) |
+| H5 2.1.340 회귀 | 기각 | 위와 같다 |
+
+### 조합별 결과
+공통 조건: Claude Code 2.1.340, 시험 서버 `t`, allow `mcp__t__*`, 프롬프트 "echo_plain을 'a'로, 그다음 echo_marked를 'b'로"
+
+| # | 모드(transcript) | allow 위치 | 훅 | Orca 연결 | MCP 서버 | echo_marked |
+|---|---|---|---|---|---|---|
+| C1 | default* | `--settings` | 끔(`disableAllHooks`) | 없음 | `t`만 | 창 → 거절, 미실행 |
+| C2 | default* | `--settings` | 사용자 훅 켬 | 없음 | `t`만 | 창 → 거절 |
+| C3 | default* | `--settings` | 켬 | 유지 | `t`만 | 창 → 거절 |
+| C5·C6 | default* | 프로젝트 `settings.local.json` | 켬 | 유지 | 전체(upnote deny) | 창 → 거절 |
+| **C7** | **auto** | 프로젝트 | 켬 | 유지 | 전체(upnote deny) | **창 → 거절, 미실행**("The user doesn't want to proceed…") |
+| C8 | auto | `--settings` + PermissionRequest 훅 allow | 켬 | 없음 | `t`만 | 창(훅 호출 기록 있음) → 거절 |
+| C9 | auto | `--settings` + PreToolUse 훅 allow | 켬 | 없음 | `t`만 | 창(훅 호출 기록 있음) → 거절 |
+| **C10** | **auto** | 프로젝트 | 켬 | 유지 | 전체(upnote deny) | **창 → "1" 승인, 실행**. `user_temporary`/`once`, 1.9초 |
+| 사용자 실행 | auto | 프로젝트 | 켬 | 사용자 탭 | 전체 | 실행. `user_temporary`/`once`, 6.0초 |
+
+\* C1~C6은 Claude Code 세션 안에서 띄운 중첩 세션이었다. `--permission-mode auto`를 줘도 화면에는 "auto mode on"이 보이지만 transcript에는 `default`로 기록됐다. 상속된 `CLAUDECODE`·`CLAUDE_CODE_*` 변수를 뺀 C7부터는 `auto`로 기록된다. C1~C6 결과는 default 모드의 결과로 본다.
+
+### 해제 조건 1 판정
+- **충족으로 본다.** 대화형 auto 모드와 allow 규칙 아래에서 표식 Tool은 승인 창을 띄웠고, "don't ask again"이 없었으며, 거절하면 실행되지 않았다(C7). 대조군(echo_plain)은 규칙대로 묻지 않았다.
+- 확정은 재리뷰 2에서 한다. 해제 조건 2(R1-1 되돌림 절차)는 그대로 남는다.
+- 미확인:
+  - `bypassPermissions`: 처음 켤 때 확인 창이 사용자 설정에 기록을 남기므로 실행하지 않았다.
+  - Orca 화면이 승인 입력을 대신 보내는 경로가 있는지.
+  - PyPI 게시본 Plugin으로 하는 확인: 게시 후 (6)으로 유지한다.
+
+### Plugin 기본 켜기에 주는 의미
+- 결정의 전제("Claude Code가 create_note 호출마다 묻는다")는 이 버전에서 성립한다. allow 규칙, auto 모드, 사용자 훅으로는 넘어가지 않는다.
+- 보호는 "사람이 승인 창을 읽고 답한다"는 데 달려 있다.
+  - 이번 실패 보고처럼 창이 떠도 Enter 한 번(기본 선택 Yes)으로 승인될 수 있다. 그러면 사용자는 승인 창을 봤다고 인식하지 못할 수 있다.
+  - 창에는 Tool 이름과 인자(제목·본문)가 표시된다.
+- 문서 권장(지적 아님): Plugin README의 "Creating notes is on" 절에 "승인 창이 뜨면 제목과 본문을 확인하고 답하라. Enter는 Yes다"를 한 줄 넣는다.
+- 사용자에게 확인할 것: 그 6초 사이에 승인 창을 보고 Enter나 1을 눌렀는지, 아니면 Orca 화면에서 응답했는지.
+
+### 남은 산출물과 정리
+- 이 조사로 생긴 것: 시험 폴더 2개(세션 scratchpad 아래, `d09-probe`·`d09-proj`), Claude Code 세션 기록(`~/.claude/projects` 아래 두 폴더의 transcript), 두 시험 폴더의 신뢰 기록.
+- 사용자 설정 파일, user 범위 MCP·plugin, 실DB, UpNote 앱은 건드리지 않았다.
+- 시험 폴더와 transcript는 증거로 남겨 두었다. 정리 여부는 claude-main이 정한다.

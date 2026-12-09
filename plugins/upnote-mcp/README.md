@@ -51,7 +51,7 @@ the server still read the other `UPNOTE_MCP_*` variables, e.g. `UPNOTE_MCP_DB_PA
 The plugin turns on `create_note` (the server alone keeps it off). It asks the UpNote app to create a new note; it
 never edits or deletes notes. `create_note` carries the `anthropic/requiresUserInteraction` mark, so Claude Code asks for your approval on
 **every** call: allow rules and the `acceptEdits`, `auto` and `bypassPermissions` modes do not skip it, and there is
-no "don't ask again". This needs Claude Code 2.1.199 or later; older versions ignore the mark. In `claude -p` and the `dontAsk` mode the call is denied. Other clients (e.g. Codex CLI) may
+no "don't ask again". This needs Claude Code 2.1.199 or later; older versions ignore the mark. Read the title and text shown in the prompt before you answer: the default choice is Yes, so a single Enter approves. In `claude -p` and the `dontAsk` mode the call is denied. Other clients (e.g. Codex CLI) may
 ignore the mark and follow their own approval settings.
 
 The plugin's `UPNOTE_MCP_ENABLE_CREATE=1` wins over the shell (a shell `UPNOTE_MCP_ENABLE_CREATE=0` did not remove
