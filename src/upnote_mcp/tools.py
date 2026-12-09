@@ -197,7 +197,9 @@ def register_tools(
             "created in another notebook than requested (tell the user to move it in UpNote, do "
             "not retry), or 'unconfirmed' when the note was not found in time: do not retry "
             "without checking, to avoid duplicates. Editing and deleting are not supported."
-        )
+        ),
+        # Claude Code asks on every call, even with allow rules or auto/bypass modes (D-09)
+        meta={"anthropic/requiresUserInteraction": True},
     )
     def create_note(
         title: StrictStr,

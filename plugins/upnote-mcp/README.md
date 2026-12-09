@@ -1,9 +1,11 @@
 # upnote-mcp Claude Code plugin
 
-A thin Claude Code plugin that runs the same read-only `upnote-mcp` server published on PyPI
-at a pinned version (`uvx upnote-mcp==0.6.1`). It adds no skills, hooks, agents or permission rules;
-Claude Code still asks before each tool call unless you allow the tools yourself. Unofficial; not affiliated with
-UpNote.
+A thin Claude Code plugin that runs the `upnote-mcp` server published on PyPI at a pinned version
+(`uvx upnote-mcp==0.6.2`), **with note creation (`create_note`) turned on**. The server never writes the UpNote
+database; new notes are created by the UpNote app. The plugin adds no skills, hooks, agents or permission rules;
+Claude Code asks before each tool call unless you allow the tools yourself (in `auto` mode a classifier decides for the
+read tools), and always for `create_note`.
+Unofficial; not affiliated with UpNote.
 
 Requirements: [uv](https://docs.astral.sh/uv/) on `PATH` (for `uvx`), the UpNote desktop app on macOS or Windows.
 See the main [INSTALL guide](../../docs/INSTALL.md) for permissions, configuration and troubleshooting.
@@ -19,6 +21,9 @@ Inside a Claude Code session: `/plugin install upnote-mcp --marketplace Ddoobydd
 Without an SSH key for GitHub, the shell command above fell back to HTTPS by itself in our check; adding
 `https://github.com/Ddoobyddooby/upnote-mcp.git` avoids SSH altogether. The `/plugin` route inside a session is
 unchecked here.
+
+**Updating from 0.6.1 turns on `create_note`.** Claude Code then asks for approval on every call; to turn it off,
+add the deny rule below ("Creating notes is on").
 
 The first install downloads the server from PyPI; after that the pinned version starts from the uv cache, also
 offline. A new server version arrives only when this repository raises the plugin version (`plugin.json` and
@@ -38,14 +43,25 @@ claude mcp remove upnote -s user    # or the scope you used: local / project
 ```
 
 ## Configuration
-The plugin sets no environment variables. In our Windows check (Claude Code 2.1.337) the server read
-`UPNOTE_MCP_DB_PATH` from the shell that started `claude`; the `UPNOTE_MCP_*` variables are listed in the INSTALL
-guide, section 4.
+The plugin sets one environment variable, `UPNOTE_MCP_ENABLE_CREATE=1`. In our Windows check (Claude Code 2.1.337)
+the server still read the other `UPNOTE_MCP_*` variables, e.g. `UPNOTE_MCP_DB_PATH`, from the shell that started
+`claude`; they are listed in the INSTALL guide, section 4.
 
-## Creating notes stays off
-The plugin does not turn on `create_note` (default: off). If you want it, register the server yourself with
-`UPNOTE_MCP_ENABLE_CREATE=1` (INSTALL guide, section 7) instead of using the plugin.
+## Creating notes is on
+The plugin turns on `create_note` (the server alone keeps it off). It asks the UpNote app to create a new note; it
+never edits or deletes notes. `create_note` carries the `anthropic/requiresUserInteraction` mark, so Claude Code asks for your approval on
+**every** call: allow rules and the `acceptEdits`, `auto` and `bypassPermissions` modes do not skip it, and there is
+no "don't ask again". This needs Claude Code 2.1.199 or later; older versions ignore the mark. Read the title and text shown in the prompt before you answer: the default choice is Yes, so a single Enter approves. In `claude -p` and the `dontAsk` mode the call is denied. Other clients (e.g. Codex CLI) may
+ignore the mark and follow their own approval settings.
 
-## Read-only
-The server only reads the local UpNote database; it never writes to it. Everything a tool returns is sent to the
+The plugin's `UPNOTE_MCP_ENABLE_CREATE=1` wins over the shell (a shell `UPNOTE_MCP_ENABLE_CREATE=0` did not remove
+the tool in our check). To turn note creation off and keep the plugin, add a deny rule for
+`mcp__plugin_upnote-mcp_upnote__create_note` to `permissions.deny` in your settings; the tool then disappears from
+Claude's tool list (from the Claude Code permissions docs; we checked the same rule on a test server with
+`--disallowedTools`, not on this plugin). Or uninstall the plugin and register the server yourself without
+`UPNOTE_MCP_ENABLE_CREATE` (INSTALL guide, sections 3 and 7).
+
+## The database is never written
+The server only reads the local UpNote database and never writes to it; `create_note` asks the UpNote app to create
+the note. Everything a tool returns is sent to the
 model, so limit spaces with `UPNOTE_MCP_SPACES` if needed.

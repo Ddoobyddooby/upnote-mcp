@@ -42,3 +42,14 @@ def test_stdio_invalid_input_not_echoed_in_result_or_stderr():
     assert s.wire.count("invalid_argument") == 2  # both replies are errors, one per call
     assert mark not in s.wire and mark not in stderr
     assert "input_value" not in s.wire
+
+
+def test_stdio_create_note_carries_the_require_approval_mark_on_the_wire():
+    # Claude Code prompts on every call of a tool whose tools/list entry has this exact mark
+    s = StdioSession({**os.environ, "UPNOTE_MCP_ENABLE_CREATE": "1"})
+    try:
+        tools = {t["name"]: t for t in s.rpc("tools/list")["result"]["tools"]}
+    finally:
+        s.close()
+    assert tools["create_note"]["_meta"] == {"anthropic/requiresUserInteraction": True}
+    assert all("_meta" not in t for name, t in tools.items() if name != "create_note")

@@ -1,10 +1,10 @@
 {
   "name": "upnote-mcp",
-  "version": "0.6.1",
-  "description": "Search and read your local UpNote notes from Claude Code (read-only MCP server, unofficial, macOS and Windows).",
+  "version": "0.6.2",
+  "description": "Search and read your local UpNote notes from Claude Code and create new ones through the UpNote app (asks before each note; never writes the database; unofficial, macOS and Windows).",
   "author": { "name": "Ddooby" },
   "homepage": "https://github.com/Ddoobyddooby/upnote-mcp",
   "repository": "https://github.com/Ddoobyddooby/upnote-mcp",
   "license": "MIT",
-  "keywords": ["upnote", "notes", "mcp", "read-only"]
+  "keywords": ["upnote", "notes", "mcp"]
 }

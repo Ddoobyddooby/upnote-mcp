@@ -36,7 +36,7 @@ UpNote는 기록의 원천, upnote-mcp는 범용 데이터 접근 인터페이�
 
 ### 공개 배포 확장 (2026-12-07 승인, Core 기능 범위와 분리)
 - 목표: Phase 4 Official MCP Registry에서 발견 가능한 macOS 로컬 stdio 서버, Phase 5 Claude Code에서 설치 가능한 Plugin 및 자체 Marketplace를 제공하고 Anthropic 공식 Marketplace 등록을 추진한다.
-- 기존 Python 패키지와 동일한 읽기 전용 서버를 사용하며, 새 Tool/Skill/Agent/Hook, 원격 MCP, 권한 자동 승인 또는 추가 OS 지원은 이번 범위에 포함하지 않는다.
+- 기존 Python 패키지와 동일한 읽기 전용 서버를 사용하며(예외: D-09 사용자 결정으로 Claude Code Plugin은 create_note를 켠다. DB에는 쓰지 않고 생성은 UpNote 앱이 한다), 새 Tool/Skill/Agent/Hook, 원격 MCP, 권한 자동 승인 또는 추가 OS 지원은 이번 범위에 포함하지 않는다.
 - 배포 승인과 외부 심사는 구분한다. 공식 Marketplace 수록은 외부 결정이며, 제출/심사 중/승인/거절/자격 미충족 상태를 구분한다. 자체 Marketplace 설치 성공을 공식 수록으로 표시하지 않는다. 공식 등록 불가 시 사용자와 대안 및 잔여 목표를 결정한다.
 - 배포 수용 기준(기존 AC와 분리): DA-01 실제 PyPI 설치·양 CLI 호출 검증; DA-02 Registry 메타데이터와 실제 배포물 일치 및 공개 조회; DA-03 Plugin 설치·업데이트·제거 및 기존 MCP 등록 충돌 처리; DA-04 자체 Marketplace 검색·설치 및 공식 제출 상태의 근거; DA-05 전체 채널 버전 일관성, 보호 데이터 비노출, 실패·복구 경로 검증. 상세는 PLAN 6절, TASKS 4.4절.
 - 문서에 unofficial, macOS, 로컬 데이터의 외부 모델 전달 가능성과 TCC/권한 제한을 명시한다. 실제 외부 게시·제출·새 버전 릴리스는 QA 게이트와 사용자 별도 승인 전 금지한다.
@@ -81,7 +81,7 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 ### v0.3 메모 생성 (사용자 승인 2026-12-07)
 | ID | 기능 | 요구사항 | 경계 |
 |---|---|---|---|
-| F-10 | create_note | 제목·본문(기본 Markdown)으로 새 메모를 **미분류**로 생성. 서버는 `upnote://x-callback-url/note/new`를 OS 기본 처리기로 열고(Windows `os.startfile`, macOS `open -g`), 결과는 읽기 전용 DB 재조회로 확인해 새 메모 id를 돌려준다. **기본 비활성**: `UPNOTE_MCP_ENABLE_CREATE=1`일 때만 Tool을 노출 | 노트북 지정 없음(2026-12-07 사용자 결정: URL은 제목만 전달해 앱의 노트북 자동 생성을 막을 수 없음, 후속 범위). 제목 필수·한 줄. 인코딩 URL 32,000자 초과는 실행 전 invalid_argument. 새 메모는 제목과 본문 대조(2026-12-07 사용자 결정)로 요청과 연결하며, 하나로 확인되지 않거나 전달 여부가 불확실하면 `unconfirmed`(오류 아님, 자동 재시도 없음 = 중복 생성 방지). 응답에 본문을 되돌리지 않음. 수정·삭제·노트북 생성 없음 |
+| F-10 | create_note | 제목·본문(기본 Markdown)으로 새 메모를 **미분류**로 생성. 서버는 `upnote://x-callback-url/note/new`를 OS 기본 처리기로 열고(Windows `os.startfile`, macOS `open -g`), 결과는 읽기 전용 DB 재조회로 확인해 새 메모 id를 돌려준다. **기본 비활성**(서버 기본. Claude Code Plugin은 2026-12-09 사용자 결정으로 켜서 배포, D-09. KI-04 '쓰기 Tool 기본 비활성'에 대한 사용자 결정 예외이며, 승인은 `anthropic/requiresUserInteraction` 표식으로 강제): `UPNOTE_MCP_ENABLE_CREATE=1`일 때만 Tool을 노출 | 노트북 지정 없음(2026-12-07 사용자 결정: URL은 제목만 전달해 앱의 노트북 자동 생성을 막을 수 없음, 후속 범위). 제목 필수·한 줄. 인코딩 URL 32,000자 초과는 실행 전 invalid_argument. 새 메모는 제목과 본문 대조(2026-12-07 사용자 결정)로 요청과 연결하며, 하나로 확인되지 않거나 전달 여부가 불확실하면 `unconfirmed`(오류 아님, 자동 재시도 없음 = 중복 생성 방지). 응답에 본문을 되돌리지 않음. 수정·삭제·노트북 생성 없음 |
 
 - [x] AC-10: 비활성 시 Tool 미노출·호출 불가, 입력 검증(제목·길이·미지원 인자) 실패 시 앱 실행 없음(stdio 하위 프로세스 포함), URL 인코딩(한국어·`&#%+?=`·이모지·줄바꿈, `notebook` 키 없음), OS별 실행 명령과 확정/불확실 실패 구분, 확인/미확인 경로(기존 동명 메모·다른 본문 동명 메모·동시 동명 생성 오인 방지)를 합성 테스트로 검증하고, Windows 실제 앱에서 생성·markdown을 확인한다(macOS 실제 앱은 사용자 확인: 2026-12-07 통과).
 

@@ -5,14 +5,26 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-09 (alpha, macOS and Windows)
+
+**Plugin users: updating turns on `create_note`.** Claude Code asks for approval on every call; to turn it off, add
+the deny rule `mcp__plugin_upnote-mcp_upnote__create_note`.
+
 ### Added
 - Self-hosted plugin marketplace `ddooby-upnote` (`.claude-plugin/marketplace.json`):
   `claude plugin marketplace add Ddoobyddooby/upnote-mcp`, then `claude plugin install upnote-mcp@ddooby-upnote`.
 
 ### Changed
-- The plugin pins its server (`uvx upnote-mcp==0.6.1`) instead of `@latest`: it starts offline from the uv cache,
+- `create_note` carries `_meta["anthropic/requiresUserInteraction"] = true`: Claude Code asks on every call, even with
+  allow rules or the `acceptEdits`/`auto`/`bypassPermissions` modes, and denies it in `claude -p` and `dontAsk`.
+  Other clients may ignore the mark. The mark works in Claude Code 2.1.199 or later; older versions ignore it.
+  It also applies to a manual registration with `UPNOTE_MCP_ENABLE_CREATE=1`: from 0.6.2 `create_note` is denied in
+  `claude -p` and `dontAsk` there too.
+- The plugin pins its server to the matching release (`uvx upnote-mcp==0.6.2` here) instead of `@latest`: it starts offline from the uv cache,
   and a new server release reaches plugin users only through a plugin update. Next to a manual `upnote`
   registration both servers now run; keep one.
+- The plugin turns on `create_note` (`UPNOTE_MCP_ENABLE_CREATE=1` in its `.mcp.json`; the server's own default stays
+  off). To keep the plugin without it, add the deny rule above; or register the server yourself instead.
 
 ## [0.6.1] - 2026-12-09 (alpha, macOS and Windows)
 
@@ -175,6 +187,7 @@ First release. Unofficial; not affiliated with UpNote.
 Everything a tool returns, including note text as written, is sent by your AI CLI to its model provider.
 See [SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md).
 
+[0.6.2]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.2
 [0.6.1]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.1
 [0.6.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.5.0
