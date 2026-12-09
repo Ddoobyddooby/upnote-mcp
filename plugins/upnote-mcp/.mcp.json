@@ -2,7 +2,7 @@
   "mcpServers": {
     "upnote": {
       "command": "uvx",
-      "args": ["upnote-mcp@latest"]
+      "args": ["upnote-mcp==0.6.1"]
     }
   }
 }

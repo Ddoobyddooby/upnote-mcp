@@ -1,4 +1,4 @@
-"""Claude Code plugin layer (D-05): a thin manifest that only launches the PyPI server."""
+"""Claude Code plugin (D-05) and its self-hosted marketplace (D-06): thin manifests only."""
 
 import json
 import re
@@ -40,9 +40,30 @@ def test_manifest_has_no_extra_components_or_permissions() -> None:
         assert not (PLUGIN / folder).exists(), folder
 
 
-def test_mcp_config_runs_only_the_latest_pypi_server() -> None:
+def test_mcp_config_runs_the_pinned_pypi_server() -> None:
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "version"
+    ]
+    assert _json(".claude-plugin/plugin.json")["version"] == version
+    # pinned, not @latest: works offline from the uv cache and a new release needs a plugin update
     assert _json(".mcp.json") == {
-        "mcpServers": {"upnote": {"command": "uvx", "args": ["upnote-mcp@latest"]}}
+        "mcpServers": {"upnote": {"command": "uvx", "args": [f"upnote-mcp=={version}"]}}
     }
     # .mcp.json belongs at the plugin root, not inside .claude-plugin/
     assert sorted(p.name for p in (PLUGIN / ".claude-plugin").iterdir()) == ["plugin.json"]
+
+
+def test_marketplace_lists_the_plugin_by_relative_path() -> None:
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    name = market["name"]
+    # documented format; no claude/anthropic words, so it cannot pass for an official marketplace
+    assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name) and ".." not in name
+    assert not re.search(r"claude|anthropic|official", name, re.IGNORECASE)
+    assert market["owner"] == {"name": "Ddooby"}
+    (entry,) = market["plugins"]
+    assert set(entry) <= {"name", "source", "description"}
+    assert entry["name"] == _json(".claude-plugin/plugin.json")["name"]
+    assert entry["source"] == "./plugins/upnote-mcp"
+    assert (ROOT / entry["source"]).resolve() == PLUGIN
+    # plugin.json is the only version source (an entry version would be overridden by it)
+    assert "version" not in entry

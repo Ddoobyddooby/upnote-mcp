@@ -114,13 +114,26 @@ loads MCP servers already in your `~/.codex/config.toml` during this run. The bl
 or the database file is missing, so a failed creation never falls through to another path.
 
 ### Claude Code plugin **[ran]**
-`plugins/upnote-mcp` is a thin plugin that runs `uvx upnote-mcp@latest` (always the newest release) with no
-skills, hooks, agents or permission rules. For now load it per session from a clone:
-`claude --plugin-dir /absolute/path/to/upnote-mcp/plugins/upnote-mcp` (a marketplace is planned, D-06). Tools
-appear as `mcp__plugin_upnote-mcp_upnote__*`. Claude Code drops a server whose command and arguments match a
-higher-priority one (local > project > user > plugin), so next to a manual `uvx upnote-mcp@latest` registration only
-your own server runs; with any other command line both run and every tool appears twice: keep one (e.g.
-`claude mcp remove upnote -s user`). The plugin sets no environment variables; on Windows (Claude Code 2.1.337) the
+`plugins/upnote-mcp` is a thin plugin that runs a pinned release, `uvx upnote-mcp==0.6.1`, with no
+skills, hooks, agents or permission rules. This repository is also its marketplace, `ddooby-upnote`
+(unofficial). **Available once this change is merged into `main`**; until then use a local clone as the source:
+```sh
+claude plugin marketplace add Ddoobyddooby/upnote-mcp      # or the path of a local clone
+claude plugin install upnote-mcp@ddooby-upnote               # --scope user (default) | project | local
+claude plugin marketplace update ddooby-upnote && claude plugin update upnote-mcp@ddooby-upnote
+claude plugin disable upnote-mcp@ddooby-upnote               # enable to turn it back on
+claude plugin uninstall upnote-mcp@ddooby-upnote && claude plugin marketplace remove ddooby-upnote
+```
+**[ran]** with a local clone and with this GitHub repository at the pre-merge branch as the source (add, install/update/disable/enable/uninstall/reinstall at `--scope
+project`, remove; Windows, Claude Code 2.1.337). The first install downloads the server from PyPI; later starts
+use the uv cache, also offline. A new server version arrives only after this repository raises the plugin version
+(`plugin.json` and `.mcp.json`) and you run the `marketplace update` and `plugin update` line above. Without an SSH
+key for GitHub, the shell `marketplace add` fell back to HTTPS in our check; adding
+`https://github.com/Ddoobyddooby/upnote-mcp.git` avoids SSH (the in-session `/plugin` route is unchecked). For a single session
+without installing: `claude --plugin-dir /absolute/path/to/upnote-mcp/plugins/upnote-mcp`. Tools
+appear as `mcp__plugin_upnote-mcp_upnote__*`. A manual registration (`uvx upnote-mcp`, `uvx upnote-mcp@latest`,
+`uv run ...`) has a different command line from the pinned plugin, so both servers run and every tool appears
+twice: keep one (e.g. `claude mcp remove upnote -s user`). The plugin sets no environment variables; on Windows (Claude Code 2.1.337) the
 server read `UPNOTE_MCP_DB_PATH` from the shell that started `claude`. `create_note` stays off; register the server
 yourself to enable it (section 7). Details: [plugin README](../plugins/upnote-mcp/README.md).
 

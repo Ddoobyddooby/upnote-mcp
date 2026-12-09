@@ -1,0 +1,12 @@
+{
+  "name": "ddooby-upnote",
+  "owner": { "name": "Ddooby" },
+  "description": "Unofficial plugin marketplace for upnote-mcp, a read-only MCP server for local UpNote notes.",
+  "plugins": [
+    {
+      "name": "upnote-mcp",
+      "source": "./plugins/upnote-mcp",
+      "description": "Search and read your local UpNote notes from Claude Code (read-only MCP server, unofficial, macOS and Windows)."
+    }
+  ]
+}
