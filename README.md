@@ -1,7 +1,7 @@
 # upnote-mcp
 <!-- mcp-name: io.github.Ddoobyddooby/upnote-mcp -->
 
-> **Status: v0.6.2 (alpha, macOS and Windows).** Not affiliated with or endorsed by UpNote.
+> **Status: v0.6.3 (alpha, macOS and Windows).** Not affiliated with or endorsed by UpNote.
 > Unofficial: it only reads the local data of the UpNote desktop app.
 
 A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CLIs

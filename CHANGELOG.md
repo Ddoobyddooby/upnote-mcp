@@ -5,6 +5,23 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-10 (alpha, macOS and Windows)
+
+Preparation for the claude.ai plugin directory.
+
+### Added
+- Tool titles and annotations on all tools: the six read tools are `readOnlyHint: true`; `open_note` and
+  `open_notebook` are `readOnlyHint: false` (they start or bring forward the UpNote app) but not destructive and
+  idempotent; `create_note` is `readOnlyHint: false`, not destructive (it only adds notes). Clients that skip approval
+  for read-only tools (e.g. Codex) now ask before opening the app.
+- `PRIVACY.md` (what the server reads, where data goes, what it keeps), a vulnerability reporting section in
+  `docs/SECURITY.md` (GitHub private vulnerability reporting), usage examples in the README and the plugin README.
+- `docs/REVIEWER.md` and a synthetic English sample database (`upnote-mcp-sample-db.sqlite3`, attached to this
+  GitHub release) for trying the read tools without real notes.
+
+### Changed
+- The plugin pins `uvx upnote-mcp==0.6.3`.
+
 ## [0.6.2] - 2026-12-09 (alpha, macOS and Windows)
 
 **Plugin users: updating turns on `create_note`.** Claude Code asks for approval on every call; to turn it off, add
@@ -187,6 +204,7 @@ First release. Unofficial; not affiliated with UpNote.
 Everything a tool returns, including note text as written, is sent by your AI CLI to its model provider.
 See [SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md).
 
+[0.6.3]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.3
 [0.6.2]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.2
 [0.6.1]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.1
 [0.6.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.0
