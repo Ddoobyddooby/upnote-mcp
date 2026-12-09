@@ -5,6 +5,12 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
+from mcp.client.client import Client
+
+from tests.fakes import FakeSource
+from upnote_mcp.server import create_server
+
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "upnote-mcp"
 
@@ -47,7 +53,14 @@ def test_mcp_config_runs_the_pinned_pypi_server() -> None:
     assert _json(".claude-plugin/plugin.json")["version"] == version
     # pinned, not @latest: works offline from the uv cache and a new release needs a plugin update
     assert _json(".mcp.json") == {
-        "mcpServers": {"upnote": {"command": "uvx", "args": [f"upnote-mcp=={version}"]}}
+        "mcpServers": {
+            "upnote": {
+                "command": "uvx",
+                "args": [f"upnote-mcp=={version}"],
+                # only create_note is switched on (user decision D-09); nothing else is overridden
+                "env": {"UPNOTE_MCP_ENABLE_CREATE": "1"},
+            }
+        }
     }
     # .mcp.json belongs at the plugin root, not inside .claude-plugin/
     assert sorted(p.name for p in (PLUGIN / ".claude-plugin").iterdir()) == ["plugin.json"]
@@ -67,3 +80,12 @@ def test_marketplace_lists_the_plugin_by_relative_path() -> None:
     assert (ROOT / entry["source"]).resolve() == PLUGIN
     # plugin.json is the only version source (an entry version would be overridden by it)
     assert "version" not in entry
+
+
+@pytest.mark.anyio
+async def test_plugin_env_exposes_create_note(monkeypatch) -> None:
+    for key, value in _json(".mcp.json")["mcpServers"]["upnote"]["env"].items():
+        monkeypatch.setenv(key, value)
+    async with Client(create_server(FakeSource([]))) as c:
+        names = {t.name for t in (await c.list_tools()).tools}
+    assert "create_note" in names
