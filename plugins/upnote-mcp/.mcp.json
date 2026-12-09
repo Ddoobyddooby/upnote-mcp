@@ -2,7 +2,7 @@
   "mcpServers": {
     "upnote": {
       "command": "uvx",
-      "args": ["upnote-mcp==0.6.1"],
+      "args": ["upnote-mcp==0.6.2"],
       "env": { "UPNOTE_MCP_ENABLE_CREATE": "1" }
     }
   }

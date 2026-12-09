@@ -5,6 +5,8 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-09 (alpha, macOS and Windows)
+
 ### Added
 - Self-hosted plugin marketplace `ddooby-upnote` (`.claude-plugin/marketplace.json`):
   `claude plugin marketplace add Ddoobyddooby/upnote-mcp`, then `claude plugin install upnote-mcp@ddooby-upnote`.
@@ -175,6 +177,7 @@ First release. Unofficial; not affiliated with UpNote.
 Everything a tool returns, including note text as written, is sent by your AI CLI to its model provider.
 See [SECURITY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md).
 
+[0.6.2]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.2
 [0.6.1]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.1
 [0.6.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.5.0

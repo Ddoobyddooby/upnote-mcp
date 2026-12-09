@@ -17,7 +17,7 @@ pytestmark = pytest.mark.anyio
 
 
 def test_version() -> None:
-    assert upnote_mcp.__version__ == "0.6.1"
+    assert upnote_mcp.__version__ == "0.6.2"
 
 
 async def test_in_memory_initialize_and_list_tools() -> None:
