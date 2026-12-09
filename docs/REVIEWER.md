@@ -15,8 +15,8 @@ data generated from the repository's test fixtures, not a real account. It is no
 1. Download the asset to a folder of your choice (not into UpNote's data folder).
 2. Point the server at it with the absolute path, for example (Claude Code):
    `claude mcp add upnote -e UPNOTE_MCP_DB_PATH=/path/to/upnote-mcp-sample-db.sqlite3 -- uvx upnote-mcp`
-   or set `UPNOTE_MCP_DB_PATH` for the Codex entry (INSTALL, section 3), or add the variable to the plugin's
-   environment as in the plugin README. The file is opened read-only and is never created or modified.
+   or set `UPNOTE_MCP_DB_PATH` for the Codex entry (INSTALL, section 3), or, with the plugin, start `claude` from a
+   shell where `UPNOTE_MCP_DB_PATH` is set (the plugin server reads it from that shell; see the plugin README). The file is opened read-only and is never created or modified.
 3. Run the read-only walkthrough below (steps 1-5). **Only the read tools work with this file.** `open_note`,
    `open_notebook` and `create_note` hand a link to the UpNote desktop app, which does not know this file's notes,
    so they need method 2.
