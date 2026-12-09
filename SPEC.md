@@ -35,9 +35,9 @@ UpNote는 기록의 원천, upnote-mcp는 범용 데이터 접근 인터페이�
 - 장기 CRUD는 제품 방향이지 구현 가능성의 확인이 아니다. 공식 지원 및 보안·복구·충돌 검증 전 변경 기능을 활성화하지 않는다.
 
 ### 공개 배포 확장 (2026-12-07 승인, Core 기능 범위와 분리)
-- 목표: Phase 4 Official MCP Registry에서 발견 가능한 macOS 로컬 stdio 서버, Phase 5 Claude Code에서 설치 가능한 Plugin 및 자체 Marketplace를 제공하고 Anthropic 공식 Marketplace 등록을 추진한다.
+- 목표: Phase 4 Official MCP Registry에서 발견 가능한 macOS 로컬 stdio 서버, Phase 5 Claude Code에서 설치 가능한 Plugin 및 자체 Marketplace를 제공하고 claude.ai Plugin 디렉터리 등록을 추진한다(2026-12-09 사용자 결정: 공식 Marketplace `claude-plugins-official`은 외부 제출을 받지 않아 제출처를 claude.ai 디렉터리로 바꿈, D-07).
 - 기존 Python 패키지와 동일한 읽기 전용 서버를 사용하며(예외: D-09 사용자 결정으로 Claude Code Plugin은 create_note를 켠다. DB에는 쓰지 않고 생성은 UpNote 앱이 한다), 새 Tool/Skill/Agent/Hook, 원격 MCP, 권한 자동 승인 또는 추가 OS 지원은 이번 범위에 포함하지 않는다.
-- 배포 승인과 외부 심사는 구분한다. 공식 Marketplace 수록은 외부 결정이며, 제출/심사 중/승인/거절/자격 미충족 상태를 구분한다. 자체 Marketplace 설치 성공을 공식 수록으로 표시하지 않는다. 공식 등록 불가 시 사용자와 대안 및 잔여 목표를 결정한다.
+- 배포 승인과 외부 심사는 구분한다. 디렉터리 게시(Published)는 외부 결정이며, 제출/심사 중/승인/거절/자격 미충족 상태를 구분한다. 자체 Marketplace 설치 성공을 공식 수록으로 표시하지 않는다. 공식 등록 불가 시 사용자와 대안 및 잔여 목표를 결정한다.
 - 배포 수용 기준(기존 AC와 분리): DA-01 실제 PyPI 설치·양 CLI 호출 검증; DA-02 Registry 메타데이터와 실제 배포물 일치 및 공개 조회; DA-03 Plugin 설치·업데이트·제거 및 기존 MCP 등록 충돌 처리; DA-04 자체 Marketplace 검색·설치 및 공식 제출 상태의 근거; DA-05 전체 채널 버전 일관성, 보호 데이터 비노출, 실패·복구 경로 검증. 상세는 PLAN 6절, TASKS 4.4절.
 - 문서에 unofficial, macOS, 로컬 데이터의 외부 모델 전달 가능성과 TCC/권한 제한을 명시한다. 실제 외부 게시·제출·새 버전 릴리스는 QA 게이트와 사용자 별도 승인 전 금지한다.
 
@@ -161,9 +161,10 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 | 결정 | C-01 재리뷰 2 잔여 지적(본문 비교값 충돌): 공백은 한 칸으로 줄여 보존하도록 수정하고, 링크 URL은 비교하지 않는 위험(표시 텍스트가 같고 URL만 다른 같은 제목 메모가 몇 초 안에 따로 생기면 그 id를 created로 보고 가능)을 수용. 재리뷰 한도 초과 예외로 codex-main 확인 1회 | 사용자 결정(2026-12-07) | 사용자 |
 | 결정 | v0.5.0: 생성 메모의 노트북 지정(F-12). 노트북 ID 또는 이름으로 받고, 이름이 겹치면 사용자가 후보 중 선택. 앱이 노트북을 새로 만들 수 있는 경로는 실행 전 거부 | 사용자 승인(2026-12-08), POC(PLAN 3절 12) | 사용자 |
 | 결정 | F-12 스페이스 위험 완화(A+B): 서버는 앱의 현재 스페이스를 알 수 없다(DB에 기록 없음, 2026-12-08 확인). A) 기본 외 스페이스가 하나라도 있으면 노트북 지정을 실행 전 거부(`space_uncertain`, 미분류 생성은 허용, opt-in 설정 없음). B) 노트북 지정 생성 뒤 호출 중 새로 생긴 노트북 행(숨김 포함)이 있으면 개수만 알림(이름 비노출). 잔여: 다른 기기에서 만든 스페이스가 아직 동기화되지 않은 경우 등은 B로 감지만 | 사용자 결정(2026-12-08) | 사용자 |
+| 결정 | D-07: 제출처를 claude.ai Plugin 디렉터리(claude.ai/directory/manage, Plugin bundle)로 변경. 이름 `upnote-mcp` 그대로 제출(브랜드명 일치로 사람 심사·반려 위험 수용, 반려 시 이름 변경·재제출 검토, 기존 자체 Marketplace 사용자 재설치 필요). 디렉터리 정책 보완(Tool annotation, 개인정보처리방침, 보안 신고 창구, 사용 예시, 심사용 데이터 안내)을 D-07 안에서 0.6.3으로 함께 진행 | 사용자 결정(2026-12-09) | 사용자 |
 | 결정 | v0.6.0: 메모 열기(F-13). 기본 켜짐(데이터 불변, 앱 창만 앞으로), 메모만(노트북 열기 제외). POC는 이 Mac 실제 앱에서 수행 | 사용자 승인(2026-12-08) |
 | 확인 필요 | 생성 메모의 스페이스(URL에 스페이스 지정 없음, 앱의 현재 스페이스로 추정), macOS 길이 한도 | C-01 POC는 기본 스페이스만 확인. macOS 실제 앱(2026-12-07 사용자): `open -g` 백그라운드 생성, 앱 미실행 시 앱이 열리며 생성 | claude-main/codex-main |
 | 확인 필요 | 잠금/스페이스 권한 판정, 지원 UpNote 버전, JSON 요소 의미 | 실제 보호 데이터 및 UI 대조 필요 | claude-main/codex-main |
-| 확인 필요 | MCP Registry namespace·등록 버전, Plugin 이름·공식 Marketplace 자격/승인, Baalda Markdown 형식 | D-04~D-07에서 확인; PyPI 패키지명 upnote-mcp는 D-01/D-02 기록 기준 | 사용자/claude-main |
+| 확인 필요 | MCP Registry namespace·등록 버전, Plugin 이름·디렉터리 심사 결과, Baalda Markdown 형식 | D-04~D-07에서 확인; PyPI 패키지명 upnote-mcp는 D-01/D-02 기록 기준 | 사용자/claude-main |
 
 참고: https://github.com/bellx2/upnote-mcp 및 https://help.getupnote.com/resources/x-callback-url-endpoints (후속 기능 지원 범위 재확인).
