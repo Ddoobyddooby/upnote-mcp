@@ -9,9 +9,8 @@ Requirements: [uv](https://docs.astral.sh/uv/) on `PATH` (for `uvx`), the UpNote
 See the main [INSTALL guide](../../docs/INSTALL.md) for permissions, configuration and troubleshooting.
 
 ## Install
-The repository is also the plugin's marketplace, `ddooby-upnote` (unofficial). It is available from GitHub once the
-marketplace change is merged into `main`; before that, give the path of a local clone instead of
-`Ddoobyddooby/upnote-mcp`.
+The repository is also the plugin's marketplace, `ddooby-upnote` (unofficial), served from `main` on GitHub. The
+path of a local clone also works instead of `Ddoobyddooby/upnote-mcp`.
 ```sh
 claude plugin marketplace add Ddoobyddooby/upnote-mcp
 claude plugin install upnote-mcp@ddooby-upnote
