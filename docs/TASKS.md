@@ -250,6 +250,11 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 배포 완료(2026-12-09): PR #20(88cc33f) 버전 반영, PR #21(4d1e1df) 게이트 수정, 태그 v0.6.0을 4d1e1df로 재지정. release run 48106466088은 승인 대기 중 승인 요청이 사라져(pending_deployments 빈 응답) 취소 후 재실행 → 사용자 pypi 승인 → PyPI 0.6.0(wheel·sdist) 게시, GitHub pre-release v0.6.0 생성. 게시본 검증(합성 DB, `uvx upnote-mcp==0.6.0`): 기본 Tool 8개(open_note·open_notebook 포함), 없는 id는 not_found·notebook_not_found(앱 미실행), `UPNOTE_MCP_ENABLE_OPEN=0` 6개, `UPNOTE_MCP_ENABLE_CREATE=1` 9개. 미확인: 기본 외 스페이스(Windows·앱 종료 상태는 아래에서 확인).
   - 실제 앱 추가 확인: macOS 앱 종료 상태의 open_notebook은 사용자가 2026-12-08 확인(기록 누락분). Windows(2026-12-09, claude-main, PyPI 0.6.0·실DB 읽기): 없는 id notebook_not_found(앱 미접촉), Project/📕 독서 requested → 앱 실행 중·완전 종료 상태(프로세스 없음 확인 후 호출, 앱 시작) 모두 사용자 화면에서 노트북 목록 표시 확인.
 
+## 4.11 문서 (사용자 요청 2026-12-10)
+- [x] **L-01** claude-main 조정, claude-2 작성 — README 한/영 버전, 수정·삭제 미지원 이유 절. 브랜치 docs/L-01-readme-ko.
+  - 진행(2026-12-10): README.md(영어, 언어 전환 링크, 'Why no edit or delete'), README.ko.md(번역, 코드·명령·Tool 이름 원문 유지). 근거: UpNote x-callback-url 문서에 수정·덧붙이기·삭제 엔드포인트 없음(2026-12-10 조회).
+  - 리뷰: 저위험 문서 변경이라 독립 리뷰 생략(사유: 코드 변경 없음, claude-main diff 검토).
+
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
