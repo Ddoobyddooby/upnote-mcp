@@ -163,17 +163,24 @@ def _unclosed(line: str) -> bool:
     return depth > 0
 
 
+def _indented(line: str) -> bool:
+    """A non-blank line that starts with a tab or at least four spaces."""
+    return bool(line.strip()) and (line.startswith("\t") or line.startswith("    "))
+
+
 def _crosses_lines(lines: list[str]) -> bool:
     """Outside fences: does an inline construct (code span, link text) run past its line?
 
     Block rules (rules, underlines, markers) cannot be judged line by line inside such a
-    construct, so the caller then keeps the whole body as written.
+    construct, so the caller then keeps the whole body as written. The same goes for a line
+    outside a fence that starts with a tab or four spaces: it may be an indented code block
+    (or a list continuation), where a backslash is literal, and that is not told apart here.
     """
     fence = ""
     for raw in lines:
         if fence:
             fence = "" if _closes_fence(raw, fence) else fence
-        elif not (fence := _opens_fence(raw)) and _unclosed(raw):
+        elif not (fence := _opens_fence(raw)) and (_indented(raw) or _unclosed(raw)):
             return True
     return False
 

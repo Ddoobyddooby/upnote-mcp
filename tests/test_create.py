@@ -820,6 +820,9 @@ def test_two_requests_with_the_same_title_do_not_confirm_each_other():
 # Each pair: a request, and the body of ANOTHER note that the fake app adds under the same title.
 # The old key turned both into the same words, so the other note was reported as "created".
 _OTHER_BODY_CASES = [
+    ("    \\# literal", "    # literal"),  # indented code block: the backslash is code
+    ("text\n\n\t\\# literal", "text\n\n\t# literal"),  # tab-indented code block
+    ("- item\n\n    \\# literal", "- item\n\n    # literal"),  # indent inside a list
     pytest.param("\\# literal", "literal", id="escaped-heading-mark"),
     pytest.param("`\\# literal`", "# literal", id="backslash-inside-code-span"),
     pytest.param("```kept```\n\nrest", "rest", id="one-line-triple-backtick-is-inline-code"),
@@ -856,6 +859,14 @@ def test_another_note_with_the_same_title_is_never_created(request_text, other_b
 )
 def test_body_key_keeps_what_it_cannot_prove_to_be_markup(request_text, stored_body):
     assert body_key(request_text, True) == stored_body_key("T\n" + stored_body)
+
+
+def test_body_key_keeps_a_body_with_an_indented_line_outside_fences():
+    assert body_key("    \\# literal", True) == stored_body_key("T\n    \\# literal")
+    assert body_key("a\n\n\t\\* x", True) == stored_body_key("T\na\n\n\t\\* x")
+    # indented lines inside a fence, and two-space nesting, do not trigger it
+    assert body_key("```\n    code\n```\n\\# t", True) == stored_body_key("T\n    code\n# t")
+    assert body_key("- a\n  - b", True) == stored_body_key("T\na\nb")
 
 
 def test_body_key_fence_opening_follows_commonmark():
