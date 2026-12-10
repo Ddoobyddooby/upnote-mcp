@@ -108,7 +108,7 @@ paragraphs and line breaks, bold, italic, strikethrough, bullet, numbered and ne
 quotes, code blocks (with language) and inline code, horizontal rules and tables (merged cells are expanded). Links:
 `http`, `https` and `mailto` addresses are kept, other addresses become plain text; a link to another note that the
 server may show becomes an `upnote://x-callback-url/openNote?noteId=<id>` link, otherwise plain text. Images and
-attachments appear only as placeholders (`[이미지]` and `[첨부: <file name>]`, so an attachment's file name is shown), never as addresses or files.
+attachments appear only as placeholders (`[이미지]` and `[첨부: <link text>]`, where the text is what the note already shows; no file name, path or address from the database), never as addresses or files.
 Not reproduced, and listed in the response's `lossy` array when present: `color`, `highlight`, `font`, `align`,
 `collapse`, `image`, `attachment`, `mergedCell`, `formula`, `unknown` (an unrecognized tag keeps its text), `fallback`.
 Locked and hidden notes still give `not_found`; sizes, the 64 KiB limit and error codes are as for plain text.

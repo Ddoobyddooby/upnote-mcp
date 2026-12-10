@@ -20,16 +20,18 @@ non-allowed space) before registering this server.
   source with a sanitized error rather than guessing.
 - Data the server reads from other columns but never adds to a response: the database file path, attachment
   download URLs and file names, HTML attribute values (link `href`, image `src`, internal ids embedded in markup),
-  and account identifiers. One exception, only with `get_note` `format="markdown"` (see below). (A URL that the user typed into the note text is part of the text and is returned.)
+  and account identifiers. One exception, only with `get_note` `format="markdown"` (see below): link addresses and visible notes' ids. (A URL that the user typed into the note text is part of the text and is returned.)
 - Error messages and logs do not include file paths, note ids or note content.
 A protected note id and a missing id give the same `not_found` response.
 
 ## Markdown output (`get_note` with `format="markdown"`)
 The Markdown conversion reads the note's stored HTML (read-only, only for notes that are visible by the rules above)
-and therefore returns three things the plain text does not: the **addresses of `http`, `https` and `mailto` links**,
-the **file name of an attachment** (in its `[첨부: <file name>]` placeholder), and the **ids of other visible notes** inside `upnote://x-callback-url/openNote?noteId=<id>` links. A link to a note
+and therefore returns two things the plain text does not: the **addresses of `http`, `https` and `mailto` links**,
+and the **ids of other visible notes** inside `upnote://x-callback-url/openNote?noteId=<id>` links. An attachment
+becomes `[첨부: <link text>]` using only the link text that already appears in the note's plain text, so no new
+attachment information is revealed (the `files` table's file names, paths and URLs are not used). A link to a note
 the server may not show is reduced to its text, so a hidden note's id and existence are not revealed. Never returned:
-attachment download URLs and local file paths, image addresses (images and attachments are placeholders only), links
+attachment file names from the database, download URLs and local file paths, image addresses (images and attachments are placeholders only), links
 with any other scheme (`file:`, `javascript:`, `data:` and so on, kept as text), HTML tags and scripts. The `lossy`
 list names the kinds of formatting that were not reproduced. As with plain text, whatever the note's author typed,
 including link addresses, goes to the model provider (see above).
