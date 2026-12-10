@@ -1,6 +1,8 @@
 # upnote-mcp
 <!-- mcp-name: io.github.Ddoobyddooby/upnote-mcp -->
 
+English | [한국어](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/README.ko.md)
+
 > **Status: v0.6.3 (alpha, macOS and Windows).** Not affiliated with or endorsed by UpNote.
 > Unofficial: it only reads the local data of the UpNote desktop app.
 
@@ -37,7 +39,7 @@ claude mcp add upnote -- uvx upnote-mcp
 # Codex CLI
 codex mcp add upnote -- uvx upnote-mcp
 ```
-Pin a release with `uvx --from 'upnote-mcp==0.5.0' upnote-mcp` as the command. Remove with
+Pin a release with `uvx --from 'upnote-mcp==0.6.3' upnote-mcp` as the command. Remove with
 `claude mcp remove upnote` / `codex mcp remove upnote` (add `-s <scope>` for Claude Code if needed).
 (`pip install upnote-mcp` also works **[ran]**: 0.5.0 in a clean Python 3.12 venv on macOS, `upnote-mcp` entry point answered `initialize`; register the `upnote-mcp` command.)
 
@@ -104,6 +106,18 @@ Errors are returned as `{"code": ..., "message": ...}`:
 `response_too_large`, `internal`, `app_unavailable` (`create_note` could not open UpNote), and source errors `source_missing`, `permission_denied`,
 `schema_unsupported`, `source_corrupt`, `busy`; `create_note` only: `notebook_not_found`, `ambiguous_notebook`,
 `notebook_unaddressable`, `space_uncertain`; `notebook_not_found` also for `open_notebook`. Meanings and fixes: [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#8-troubleshooting).
+
+## Why no edit or delete
+- UpNote's official `x-callback-url` endpoints (checked 2026-12-10,
+  <https://help.getupnote.com/resources/x-callback-url-endpoints>) can open a note (`openNote`), create a note
+  (`note/new`), open or create a notebook, and show tags, filters and views. There is no endpoint to edit, append to
+  or delete an existing note, and that page lists no public API.
+- What is left is writing the SQLite database directly or automating the app's screen. Both risk sync conflicts and
+  overwrites with UpNote's cloud, database corruption while the app is running, silent breakage when the schema
+  changes, and deletions that cannot be undone. So this server does not do either; it opens the database read-only.
+- Instead: ask for a corrected copy with `create_note`, then open the original with `open_note` and tidy up in the app.
+- If UpNote ever provides an official edit or delete path, it will be reconsidered like `create_note`: off by
+  default and asked about on every call.
 
 ## Examples
 Example prompts (use your own note titles; nothing below is real data):
