@@ -820,6 +820,13 @@ def test_two_requests_with_the_same_title_do_not_confirm_each_other():
 # Each pair: a request, and the body of ANOTHER note that the fake app adds under the same title.
 # The old key turned both into the same words, so the other note was reported as "created".
 _OTHER_BODY_CASES = [
+    (">     \\# literal", ">     # literal"),  # indented code after a quote mark
+    ("-     \\# literal", "-     # literal"),  # after a list mark
+    ("1.     \\# literal", "1.     # literal"),
+    (" \t\\# literal", " \t# literal"),  # spaces then a tab: still column four
+    ("  \t\\# literal", "  \t# literal"),
+    ("   \t\\# literal", "   \t# literal"),
+    ("> a\n>\n>     \\* item", "> a\n>\n>     * item"),
     ("    \\# literal", "    # literal"),  # indented code block: the backslash is code
     ("text\n\n\t\\# literal", "text\n\n\t# literal"),  # tab-indented code block
     ("- item\n\n    \\# literal", "- item\n\n    # literal"),  # indent inside a list
@@ -866,6 +873,7 @@ def test_body_key_keeps_a_body_with_an_indented_line_outside_fences():
     assert body_key("a\n\n\t\\* x", True) == stored_body_key("T\na\n\n\t\\* x")
     # indented lines inside a fence, and two-space nesting, do not trigger it
     assert body_key("```\n    code\n```\n\\# t", True) == stored_body_key("T\n    code\n# t")
+    assert body_key("> a\n>\n>     \\* x", True) == stored_body_key("T\n> a\n>\n>     \\* x")
     assert body_key("- a\n  - b", True) == stored_body_key("T\na\nb")
 
 

@@ -164,8 +164,12 @@ def _unclosed(line: str) -> bool:
 
 
 def _indented(line: str) -> bool:
-    """A non-blank line that starts with a tab or at least four spaces."""
-    return bool(line.strip()) and (line.startswith("\t") or line.startswith("    "))
+    """Does the line hold a tab or four spaces in a row, anywhere?
+
+    Such a run may open an indented code block (also after a quote or list marker, or after
+    a few spaces and a tab), where a backslash is literal. That is not told apart here.
+    """
+    return bool(line.strip()) and ("\t" in line or "    " in line)
 
 
 def _crosses_lines(lines: list[str]) -> bool:
@@ -173,8 +177,7 @@ def _crosses_lines(lines: list[str]) -> bool:
 
     Block rules (rules, underlines, markers) cannot be judged line by line inside such a
     construct, so the caller then keeps the whole body as written. The same goes for a line
-    outside a fence that starts with a tab or four spaces: it may be an indented code block
-    (or a list continuation), where a backslash is literal, and that is not told apart here.
+    outside a fence with a tab or four spaces in a row (see ``_indented``).
     """
     fence = ""
     for raw in lines:
