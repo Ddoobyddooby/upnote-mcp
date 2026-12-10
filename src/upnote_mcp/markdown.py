@@ -345,9 +345,11 @@ def _raw_text(node: _Node, *, br: str) -> str:
         child = cur.children[idx]
         if isinstance(child, str):
             out.append(child)
+        elif child.tag in DROP or _is_hidden(child.attrs):
+            continue  # a hidden <br> adds no line break either
         elif child.tag == "br":
             out.append(br)
-        elif child.tag not in DROP and not _is_hidden(child.attrs):
+        else:
             stack.append((child, 0))
     return "".join(out)
 
@@ -368,7 +370,7 @@ class _Ctx:
                 self.lossy.add("highlight")
             elif name.startswith("shine-collapsible-section"):
                 self.lossy.add("collapse")
-        for prop, value in _declarations(_style_readings(attrs.get("style", ""))[0]):
+        for prop, value in _declarations(_style_readings(attrs.get("style", ""))[0][0]):
             if prop == "text-align":
                 if value not in ("", "left", "start", "initial", "inherit", "unset"):
                     self.lossy.add("align")
@@ -528,28 +530,62 @@ def _declarations(style: str) -> list[tuple[str, str]]:
     return out
 
 
-def _style_readings(style: str) -> list[str]:
+_CSS_ESCAPE = re.compile(
+    r"\\(?:([0-9A-Fa-f]{1,6})(?:\r\n|[ \t\n\r\f])?|([^\n\r\f0-9A-Fa-f])|([\n\r\f])|\Z)"
+)
+
+
+def _css_decode(text: str) -> tuple[str, bool]:
+    """Decode CSS escapes the standard way. A backslash with 1-6 hex digits (and one optional
+    white space) is that code point (0, a surrogate or beyond U+10FFFF gives U+FFFD), a backslash
+    before any other character is that character, a lone backslash at the end is U+FFFD. A
+    backslash before a line break is no escape: it stays and the flag is set (caller fails
+    closed)."""
+    bad = False
+
+    def one(m: re.Match[str]) -> str:
+        nonlocal bad
+        if m.group(1):
+            code = int(m.group(1), 16)
+            if code == 0 or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+                return "\ufffd"
+            return chr(code)
+        if m.group(2):
+            return m.group(2)
+        if m.group(3):
+            bad = True
+            return m.group(0)
+        return "\ufffd"
+
+    return _CSS_ESCAPE.sub(one, text), bad
+
+
+def _css_unescape(text: str) -> str:
+    return _css_decode(text)[0]
+
+
+def _style_readings(style: str) -> list[tuple[str, bool]]:
     """The inline style read in every plausible way: comments removed (an unterminated one runs
-    to the end, or only its opener is dropped), with and without backslash escapes. Hiding checks
-    use all of them (fail closed); the first one is the normal reading."""
+    to the end, or only its opener is dropped), then CSS escapes decoded; each reading comes with
+    its "has an invalid escape" flag. Hiding checks use all of them (fail closed); the first one
+    is the normal reading."""
     bare = _CSS_COMMENT.sub("", style)
     readings = [bare.split("/*", 1)[0], bare.replace("/*", "")] if "/*" in bare else [bare]
-    return readings + [r.replace("\\", "") for r in readings if "\\" in r]
+    return [_css_decode(r) for r in readings]
 
 
 def _is_hidden(attrs: dict[str, str]) -> bool:
     """Elements the app does not show (``hidden`` attribute, ``display:none``): plain text leaves
-    them out, so Markdown must not reveal them either. Ambiguous CSS counts as hidden."""
+    them out, so Markdown must not reveal them either. Fail closed: a style that still holds a
+    backslash after decoding (not a valid escape) counts as hidden."""
     if "hidden" in attrs:
         return True
     style = attrs.get("style", "")
-    if (
-        "none" not in style.lower()
-        and "hidden" not in style.lower()
-        and "collapse" not in style.lower()
-    ):
+    if not style:
         return False
-    for reading in _style_readings(style):
+    for reading, invalid in _style_readings(style):
+        if invalid:
+            return True
         for prop, value in _declarations(reading):
             if (prop == "display" and value == "none") or (
                 prop == "visibility" and value in ("hidden", "collapse")

@@ -415,3 +415,63 @@ def test_transparent_nesting_does_not_copy_per_level():
     start = time.perf_counter()
     out, _ = conv(html)
     assert time.perf_counter() - start < 5 and out.startswith("w0 w1")
+
+
+# ---------------------------------------------------------------- re-review 1: CSS escapes
+
+ESCAPED_HIDDEN = [
+    "\\64 isplay:none", "\\64isplay:none", "d\\69 splay:none", "\\000064 isplay:none",
+    "display:n\\6f ne", "display:\\6e one", "display:\\6E\\6F\\6E\\65",
+    "display: \\6e\\6f\\6e\\65 ",
+    "visibility:\\68 idden", "\\76isibility:hidden", "dis\\70lay:none", "\\64 \\69 \\73 play:none",
+    "display:none\\9 ", "d\\\nisplay:none", "\\64 isplay:\\6e one /* c */",
+    "\\64 isplay:/* c */none", "display:none/* \\2a/ */", "color:red;\\64 isplay:none",
+    "display:\\6e\\6f\\6e\\65 !important", "display:\\6e\\6f\\6e\\65\r\n",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("style", ESCAPED_HIDDEN)
+def test_css_hex_escapes_cannot_smuggle_a_hidden_element(style):
+    attr = style.replace('"', "&quot;")
+    out, lossy = conv(f'<div>seen</div><div style="{attr}">SECRET</div>')
+    assert out == "seen" and lossy == ["unknown"]
+    code, _ = conv(f'<pre>a<span style="{attr}">SECRET</span>b</pre>')
+    assert code == "```\nab\n```"
+
+
+@pytest.mark.parametrize(
+    "style",
+    ["display:n\\6fn", "\\64 isplay:block", "colo\\72:red", "display:\\62lock", "x\\64 isplay:none",
+     "font-family:\\22 Serif\\22 ", "content:\\\\", "display:none\\21 "],
+)  # fmt: skip
+def test_valid_escapes_that_do_not_hide_leave_the_element_visible(style):
+    attr = style.replace('"', "&quot;")
+    assert conv(f'<div style="{attr}">visible</div>')[0] == "visible"
+
+
+@pytest.mark.parametrize("style", ["color:red\\\n", "width:1px\\\r\n;", "display:block\\\n"])
+def test_a_style_that_still_holds_a_backslash_after_decoding_is_hidden(style):
+    attr = style.replace("\r", "&#13;").replace("\n", "&#10;")
+    assert conv(f'<div style="{attr}">x</div>') == ("", ["unknown"])
+
+
+def test_css_unescape_follows_the_standard():
+    from upnote_mcp.markdown import _css_decode
+    from upnote_mcp.markdown import _css_unescape as dec
+
+    assert dec("\\64 isplay") == "display" and dec("\\64isplay") == "display"
+    assert dec("\\41 B") == "AB" and dec("\\41B") == chr(0x41B)
+    assert dec("\\0 x") == "\ufffdx" and dec("\\110000 x") == "\ufffdx"
+    assert dec("\\d800 x") == "\ufffdx"
+    assert dec("a\\") == "a\ufffd" and dec("\\z\\*") == "z*" and dec("\\41\r\nb") == "Ab"
+    assert dec("\\1F600 x") == "\U0001f600x" and dec("\\1f600x") == chr(0x1F600) + "x"
+    assert dec("\\\\") == "\\"  # an escaped backslash is one backslash and valid
+    assert _css_decode("\\\\") == ("\\", False) and _css_decode("\\\\\n") == ("\\\n", False)
+    assert _css_decode("a\\\n") == ("a\\\n", True)  # backslash-newline is no escape
+
+
+def test_hidden_br_inside_code_adds_no_line_break():
+    html = 'a<br hidden>b<br style="display: none /* c */">c<br style="display:\\6e one">d<br>e'
+    assert conv(f"<pre>{html}</pre>")[0] == "```\nabcd\ne\n```"
+    assert conv(f"<div>x<code>{html}</code></div>")[0] == "x`abcd e`"
+    assert conv(f"<div>{html}</div>")[0] == "abcd  \ne"
