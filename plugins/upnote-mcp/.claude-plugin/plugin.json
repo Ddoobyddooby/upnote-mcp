@@ -6,5 +6,6 @@
   "homepage": "https://github.com/Ddoobyddooby/upnote-mcp",
   "repository": "https://github.com/Ddoobyddooby/upnote-mcp",
   "license": "MIT",
-  "keywords": ["upnote", "notes", "mcp"]
+  "keywords": ["upnote", "notes", "mcp"],
+  "network": { "hosts": ["pypi.org", "files.pythonhosted.org"] }
 }
