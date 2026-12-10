@@ -488,3 +488,45 @@ def test_plain_styles_keep_their_text_visible(style):
 )  # fmt: skip
 def test_plain_hiding_declarations_still_hide(style):
     assert conv(f'<div>a</div><div style="{style}">SECRET</div>')[0] == "a"
+
+
+# ---- extra review: no regex backtracking
+
+
+def test_style_check_is_fast_on_the_backtracking_reproduction():
+    for n in (22, 1000, 20_000):
+        attr = "a: x;" * n + "&#39;"
+        start = time.perf_counter()
+        out = conv(f'<div style="{attr}">x</div>')
+        assert time.perf_counter() - start < 0.5 and out == ("", ["unknown"])
+
+
+@pytest.mark.parametrize(
+    "style",
+    ["a:" + " " * 200_000 + "'", "a:" + "x " * 100_000 + "'", " " * 200_000 + "a",
+     "a:b" + " " * 200_000 + "!", "a:b" + " !" * 100_000, ";" * 200_000 + "'",
+     "a:" + "(" * 100_000 + "'", "-" * 200_000 + "'"],
+)  # fmt: skip
+def test_hostile_style_shapes_are_judged_in_linear_time(style):
+    from upnote_mcp.markdown import _is_hidden
+
+    start = time.perf_counter()
+    assert _is_hidden({"style": style}) is True
+    assert time.perf_counter() - start < 0.05
+
+
+def test_a_thousand_declarations_and_a_trailing_quote_hide_within_50ms():
+    from upnote_mcp.markdown import _is_hidden
+
+    style = "a: x;" * 1000 + "'"
+    start = time.perf_counter()
+    assert _is_hidden({"style": style}) is True
+    assert time.perf_counter() - start < 0.05
+    assert _is_hidden({"style": "a: x;" * 1000}) is False  # and a long plain style stays visible
+
+
+def test_empty_pieces_are_allowed_and_the_value_must_start_after_strip():
+    out = conv('<div style=";;color: red;;">v</div>')[0]
+    assert out == "v"
+    assert conv('<div style="color:;">v</div>') == ("", ["unknown"])
+    assert conv('<div style="color: !important">v</div>') == ("", ["unknown"])

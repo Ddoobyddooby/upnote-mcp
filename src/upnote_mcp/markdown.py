@@ -148,12 +148,8 @@ BOLD, ITALIC, STRIKE = (
     ),
 )
 
-_SIMPLE_STYLE = re.compile(
-    r"[ \t\n\r\f]*(?:[a-z-]+[ \t\n\r\f]*:[ \t\n\r\f]*[a-z0-9 \t\n\r\f#%.,()-]+"
-    r"(?:![ \t\n\r\f]*important[ \t\n\r\f]*)?(?:;[ \t\n\r\f]*|\Z))*",
-    re.IGNORECASE,
-)
-_IMPORTANT = re.compile(r"\s*!\s*important\s*$")
+_STYLE_PROP = re.compile(r"[a-z-]+", re.IGNORECASE)
+_STYLE_VALUE = re.compile(r"[a-z0-9 \t\n\r\f#%.,()-]+", re.IGNORECASE)
 _WS = re.compile(r"[ \t\n\r\f]+")
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f]")
 _SURROGATE = re.compile("[\ud800-\udfff]")
@@ -526,15 +522,23 @@ def _fence(node: _Node, ctx: _Ctx) -> str:
 
 
 def _declarations(style: str) -> list[tuple[str, str]] | None:
-    """``(property, value)`` pairs (lower case, ``!important`` removed) when the inline style uses
-    only the plain grammar, else ``None``. No CSS is interpreted beyond this grammar."""
-    if not _SIMPLE_STYLE.fullmatch(style):
-        return None
+    """``(property, value)`` pairs (lower case, ``!important`` removed) when every declaration of
+    the inline style uses the plain grammar, else ``None``. No CSS is interpreted beyond this.
+    Each declaration is matched on its own with single character classes (no nested quantifiers),
+    so the time stays linear however the input is shaped."""
     out = []
     for decl in style.split(";"):
-        prop, _, value = decl.partition(":")
-        if prop.strip():
-            out.append((prop.strip().lower(), _IMPORTANT.sub("", value.strip().lower())))
+        prop, colon, value = decl.partition(":")
+        prop, value = prop.strip(), value.strip().lower()
+        if not colon and not prop:
+            continue  # empty piece
+        if value.endswith("important"):
+            head = value[: -len("important")].rstrip()
+            if head.endswith("!"):
+                value = head[:-1].rstrip()
+        if not (colon and _STYLE_PROP.fullmatch(prop) and _STYLE_VALUE.fullmatch(value)):
+            return None
+        out.append((prop.lower(), value))
     return out
 
 
