@@ -40,8 +40,11 @@ def test_manifest_has_no_extra_components_or_permissions() -> None:
         "repository",
         "license",
         "keywords",
+        "network",
     }
     assert set(manifest) <= allowed
+    # only uvx's package download; the server itself makes no network calls (PRIVACY.md)
+    assert manifest["network"] == {"hosts": ["pypi.org", "files.pythonhosted.org"]}
     for folder in ("skills", "hooks", "agents", "commands", "settings.json"):
         assert not (PLUGIN / folder).exists(), folder
 
@@ -63,7 +66,19 @@ def test_mcp_config_runs_the_pinned_pypi_server() -> None:
         }
     }
     # .mcp.json belongs at the plugin root, not inside .claude-plugin/
-    assert sorted(p.name for p in (PLUGIN / ".claude-plugin").iterdir()) == ["plugin.json"]
+    assert sorted(p.name for p in (PLUGIN / ".claude-plugin").iterdir()) == [
+        "icon.png",
+        "plugin.json",
+    ]
+
+
+def test_icon_meets_the_directory_limits() -> None:
+    data = (PLUGIN / ".claude-plugin" / "icon.png").read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR"
+    width, height = int.from_bytes(data[16:20]), int.from_bytes(data[20:24])
+    # directory: square PNG, 512-2048 px a side, under 2 MB
+    assert width == height and 512 <= width <= 2048
+    assert len(data) < 2 * 1024 * 1024
 
 
 def test_marketplace_lists_the_plugin_by_relative_path() -> None:
