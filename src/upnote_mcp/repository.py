@@ -41,6 +41,7 @@ _SQL_SEARCH_IDS = (
     "title LIKE ?1 ESCAPE '\\' OR text LIKE ?1 ESCAPE '\\' OR summary LIKE ?1 ESCAPE '\\') "
     f"{_SQL_ORDER}"
 )
+_SQL_NOTE_HTML = "SELECT html FROM notes WHERE id = ? AND deleted = 0 AND trashed = 0"
 _SQL_NOTE = (
     "SELECT id, title, text, createdAt, updatedAt, revision FROM notes "
     "WHERE id = ? AND deleted = 0 AND trashed = 0"
@@ -173,6 +174,18 @@ class _UpNoteSnapshot:
         if note_id not in self._access.visible_notes:
             return None  # protected == missing
         return self._fetch(note_id)
+
+    def is_note_visible(self, note_id: str) -> bool:
+        return note_id in self._access.visible_notes
+
+    def get_note_html(self, note_id: str) -> str | None:
+        if note_id not in self._access.visible_notes:
+            return None  # protected == missing
+        try:
+            row = self._con.execute(_SQL_NOTE_HTML, (note_id,)).fetchone()
+        except sqlite3.Error:
+            return None  # no html column: the caller falls back to the plain text
+        return row[0] if row is not None and isinstance(row[0], str) else None
 
     def list_notebooks(self) -> Sequence[NotebookRecord]:
         a = self._access

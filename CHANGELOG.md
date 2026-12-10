@@ -5,6 +5,16 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `get_note` accepts `format="markdown"` (default `"plain"`, unchanged). The note's stored HTML is converted to
+  Markdown (headings, lists and checkboxes, quotes, code blocks, tables, bold/italic/strikethrough, links) and returned
+  with `contentFormat: "markdown"` and a `lossy` list of formatting that is not reproduced (`color`, `highlight`,
+  `font`, `align`, `collapse`, `image`, `attachment`, `mergedCell`, `formula`, `unknown`, `fallback`). Chunking, version
+  token, size limit, protection and error codes are as for plain text. Links keep only `http`, `https` and `mailto`
+  addresses and `openNote` links to visible notes; download URLs, local paths, other schemes and image addresses are
+  never returned. Verified against a real UpNote app's HTML structure on macOS with invented notes (POC 2026-12-10);
+  formulas, merged cells and Windows HTML are unverified.
+
 ### Fixed
 - `create_note` with a Markdown body that holds a horizontal rule (`---`), a fenced code block with a language
   (```` ```python ````) or backslash escapes (`\[`, `\#`, ...) was created but reported `unconfirmed`. The body match

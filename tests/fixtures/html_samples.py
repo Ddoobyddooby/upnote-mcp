@@ -245,3 +245,261 @@ SAMPLES["boundary_preview_zwj"] = _straddle("preview zwj", _ZWJ_FAMILY, PREVIEW_
 FORBIDDEN_IN_OUTPUT: list[str] = sorted(
     {m for s in SAMPLES.values() for m in s["hidden_markers"] if m.startswith("SYNTH-")}
 )
+
+
+# ---------------------------------------------------------------------------------------------
+# M-01: HTML -> Markdown cases (SPEC F-15). Expected values are written by hand from the mapping
+# in PLAN 3.15, not copied from the converter. ``(case id, html, markdown, lossy)``.
+# ---------------------------------------------------------------------------------------------
+MD_CASES: list[tuple[str, str, str, list[str]]] = [
+    ("empty", "", "", []),
+    ("h2_keeps_title_duplicate", "<h2>Title</h2><div>Body</div>", "## Title\n\nBody", []),
+    (
+        "heading_levels",
+        "<h2>a</h2><h3>b</h3><h4>c</h4><h5>d</h5>",
+        "## a\n\n### b\n\n#### c\n\n##### d",
+        [],
+    ),
+    (
+        "paragraphs_and_blank_div",
+        "<div>one</div><div><br></div><div>two</div>",
+        "one\n\ntwo",
+        [],
+    ),
+    ("hard_break", "<div>L1<br>L2</div>", "L1  \nL2", []),
+    (
+        "inline_marks",
+        '<div><b>b</b> <i>i</i> <s>s</s> <code spellcheck="false">c</code></div>',
+        "**b** *i* ~~s~~ `c`",
+        [],
+    ),
+    ("emphasis_edge_space_moves_out", "<div>a<b> bold </b>z</div>", "a **bold** z", []),
+    ("empty_emphasis_vanishes", "<div>a<b></b><i> </i>z</div>", "a z", []),
+    ("nested_same_mark_once", "<div><b>x<b>y</b></b></div>", "**xy**", []),
+    ("adjacent_bold_merges", "<div><b>a</b><b>b</b></div>", "**ab**", []),
+    (
+        "nested_list_inside_li",
+        "<ul><li>a<ul><li>a1</li></ul></li><li>b</li></ul>",
+        "- a\n  - a1\n- b",
+        [],
+    ),
+    (
+        "nested_list_as_sibling_ul",
+        "<ul><li>a</li><ul><li>a1</li></ul><li>b</li></ul>",
+        "- a\n  - a1\n- b",
+        [],
+    ),
+    ("ordered_list_start", '<ol start="3"><li>x</li><li>y</li></ol>', "3. x\n4. y", []),
+    (
+        "ordered_nested_indent",
+        "<ol><li>a<ol><li>b</li></ol></li></ol>",
+        "1. a\n   1. b",
+        [],
+    ),
+    (
+        "checklist",
+        '<ul><li data-checked="true">done</li><li data-checked="false">open</li>'
+        "<li>plain</li></ul>",
+        "- [x] done\n- [ ] open\n- plain",
+        [],
+    ),
+    ("unclosed_li", "<ul><li>a<li>b</ul>", "- a\n- b", []),
+    ("empty_li", "<ul><li></li><li>x</li></ul>", "-\n- x", []),
+    (
+        "blockquote",
+        "<blockquote>\nquoted <b>b</b>\n</blockquote>",
+        "> quoted **b**",
+        [],
+    ),
+    (
+        "nested_blockquote",
+        "<blockquote><div>a</div><blockquote><div>b</div></blockquote></blockquote>",
+        "> a\n>\n> > b",
+        [],
+    ),
+    (
+        "code_block_with_language",
+        '<pre data-code-language="python">def f():\n    return 1\n</pre>',
+        "```python\ndef f():\n    return 1\n```",
+        [],
+    ),
+    (
+        "code_block_fence_grows",
+        "<pre>a ``` b\n````\n</pre>",
+        "`````\na ``` b\n````\n`````",
+        [],
+    ),
+    (
+        "code_block_bad_language_dropped",
+        '<pre data-code-language="py thon&quot;">x</pre>',
+        "```\nx\n```",
+        [],
+    ),
+    ("code_block_not_escaped", "<pre>*a* _b_ [c]</pre>", "```\n*a* _b_ [c]\n```", []),
+    ("inline_code_with_backtick", "<div><code>a`b</code></div>", "``a`b``", []),
+    ("inline_code_edge_backtick", "<div><code>`x`</code></div>", "`` `x` ``", []),
+    ("hr", "<div><hr></div><div>after</div>", "---\n\nafter", []),
+    (
+        "table_header_first_row",
+        '<div class="shine-table-wrapper"><table><colgroup><col style="width:10px">'
+        "<col></colgroup><tbody><tr><th>H1</th><th>H2</th></tr>"
+        "<tr><td>a</td><td>b</td></tr></tbody></table></div>",
+        "| H1 | H2 |\n| --- | --- |\n| a | b |",
+        [],
+    ),
+    (
+        "table_cell_escapes",
+        "<table><tr><th>a|b</th></tr><tr><td><div>x</div><div>y</div></td></tr></table>",
+        "| a\\|b |\n| --- |\n| x y |",
+        [],
+    ),
+    (
+        "table_merged_cells_expand",
+        '<table><tr><td colspan="2">m</td><td>c</td></tr>'
+        '<tr><td rowspan="2">r</td><td>a</td><td>b</td></tr><tr><td>x</td><td>y</td></tr></table>',
+        "| m |  | c |\n| --- | --- | --- |\n| r | a | b |\n|  | x | y |",
+        ["mergedCell"],
+    ),
+    (
+        "external_links",
+        '<div><a href="https://example.com/a?x=1">web</a> <a href="http://example.com">h</a> '
+        '<a href="mailto:me@example.com">mail</a></div>',
+        "[web](https://example.com/a?x=1) [h](http://example.com) [mail](mailto:me@example.com)",
+        [],
+    ),
+    (
+        "link_address_escaped",
+        '<div><a href="https://example.com/a b(1)">t</a></div>',
+        "[t](https://example.com/a%20b%281%29)",
+        [],
+    ),
+    (
+        "disallowed_link_schemes_keep_text_only",
+        '<div><a href="javascript:alert(1)">js</a> <a href="data:text/html,x">d</a> '
+        '<a href="file:///etc/passwd">f</a> <a href="/relative">r</a> <a href="ftp://h/x">ftp</a> '
+        '<a href="JaVa\tScRiPt:alert(1)">tab</a> <a href="https:">nohost</a> <a>none</a></div>',
+        "js d f r ftp tab nohost none",
+        [],
+    ),
+    (
+        "visible_note_link",
+        '<div><a href="upnote://x" data-note-id="vis-1" data-non-editable="true">Other</a></div>',
+        "[Other](upnote://x-callback-url/openNote?noteId=vis-1)",
+        [],
+    ),
+    (
+        "note_link_id_is_quoted",
+        '<div><a data-note-id="vis/2 3">Odd</a></div>',
+        "[Odd](upnote://x-callback-url/openNote?noteId=vis%2F2%203)",
+        [],
+    ),
+    (
+        "hidden_note_link_text_only",
+        '<div><a href="upnote://x" data-note-id="hidden-1">Secret</a></div>',
+        "Secret",
+        [],
+    ),
+    (
+        "attachment_and_tag",
+        '<div><a data-file-id="f1" href="https://files.example/dl?token=T">report.pdf</a> '
+        '<a data-upnote-tag="t1">#tag</a> <a data-file-id="f2"></a></div>',
+        "[첨부: report.pdf] #tag [첨부]",
+        ["attachment"],
+    ),
+    (
+        "image_placeholder",
+        '<div><img width="10" src="https://img.example/p.png" alt="private alt"></div>',
+        "[이미지]",
+        ["image"],
+    ),
+    (
+        "color_highlight_align",
+        '<div style="text-align: center"><span class="shine-text-red">r</span>'
+        '<span class="shine-highlight-yellow">h</span></div>',
+        "rh",
+        ["align", "color", "highlight"],
+    ),
+    (
+        "font_style",
+        '<div><span style="font-family: serif; font-size: 20px">f</span></div>',
+        "f",
+        ["font"],
+    ),
+    (
+        "left_align_is_not_lossy",
+        '<div style="text-align: left">l</div>',
+        "l",
+        [],
+    ),
+    (
+        "collapsible_section_unfolded",
+        '<div class="shine-collapsible-section shine-section-collapsed">'
+        '<div class="shine-section-title-wrapper"><div class="shine-section-title-inner">'
+        "<h3>Section</h3></div></div>"
+        '<div class="shine-section-content-inner"><div>inside</div></div>'
+        '<div class="shine-section-content-inner"><div>more</div></div></div>',
+        "### Section\n\ninside\n\nmore",
+        ["collapse"],
+    ),
+    (
+        "formula",
+        '<div>x <span data-upnote-formula="E=mc^2">E=mc2</span> y '
+        '<span data-upnote-formula="a^2"></span></div>',
+        "x E=mc2 y [수식]",
+        ["formula"],
+    ),
+    (
+        "unknown_tags_keep_text",
+        "<div>a <u>under</u> <foo>f</foo></div>",
+        "a under f",
+        ["unknown"],
+    ),
+    (
+        "dropped_elements_vanish",
+        "<div>a</div><script>alert('x')</script><style>p{}</style>"
+        '<iframe src="https://evil.example">frame text</iframe><object>obj</object><div>b</div>',
+        "a\n\nb",
+        ["unknown"],
+    ),
+    (
+        "specials_are_escaped",
+        "<div>*a* _b_ `c` [d](e) &lt;tag&gt; x~y \\ &amp;amp; a&amp;b</div>",
+        "\\*a\\* \\_b\\_ \\`c\\` \\[d\\](e) \\<tag> x\\~y \\\\ \\&amp; a&b",
+        [],
+    ),
+    (
+        "line_start_specials_are_escaped",
+        "<div>1. one<br># h<br>- d<br>+ p<br>&gt; q<br>---<br>=== <br>| t</div>",
+        "1\\. one  \n\\# h  \n\\- d  \n\\+ p  \n\\> q  \n\\---  \n\\===  \n\\| t",
+        [],
+    ),
+    (
+        "heading_trailing_hash",
+        "<h3>C #</h3>",
+        "### C \\#",
+        [],
+    ),
+    (
+        "korean_emoji_nbsp_zwsp",
+        "<div>한국어 😀 a b​c</div>",
+        "한국어 😀 a b​c",
+        [],
+    ),
+    (
+        "nbsp_at_emphasis_edge_moves_out",
+        "<div><b> x </b></div>",
+        " **x** ",
+        [],
+    ),
+    ("nbsp_only_paragraph_is_kept", "<div> </div>", " ", []),
+    ("whitespace_collapses", "<div>a \n\t  b</div>", "a b", []),
+    ("entities_decoded", "<div>caf&eacute; &#x1F600; &lt;3</div>", "café 😀 \\<3", []),
+    (
+        "broken_html_recovers",
+        "<div>a<b>bold<i>both</div><div>next</b>",
+        "a**bold*both***\n\nnext",
+        [],
+    ),
+    ("control_chars_removed", "<div>a\x01b\x7fc</div>", "abc", []),
+    ("comment_and_doctype_ignored", "<!--c--><!DOCTYPE html><div>x</div>", "x", []),
+]

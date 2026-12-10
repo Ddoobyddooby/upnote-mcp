@@ -315,6 +315,7 @@ notebook in UpNote"; it is meant to be called only when you ask.
 | `response_too_large` | The result would exceed the 64 KiB limit | Lower `limit` or read the note in smaller chunks. |
 | `internal` | Unexpected server error (details are not exposed) | Retry; if it persists, report the steps without note content. |
 | `app_unavailable` | `create_note` or `open_note` could not open the UpNote app | Install or start UpNote, then ask again (`create_note`: check UpNote first, see section 7 about duplicates). |
+| `conversion_failed` | `get_note` with `format="markdown"`: the note could not be converted (too large or too deeply nested); nothing about the content is reported | Read it with `format="plain"`. |
 | `notebook_not_found` | `create_note` or `open_notebook`: no readable notebook with that name or id (`open_notebook` then does not touch the app) | Use an id from `list_notebooks`. |
 | `ambiguous_notebook` | `create_note`: several notebooks share that name | Choose one from the candidates and call again with `notebook_id`. |
 | `notebook_unaddressable` | `create_note`: the notebook cannot be reached safely by path | Create without a notebook and move the note in UpNote (section 7). |

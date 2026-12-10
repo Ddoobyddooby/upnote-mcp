@@ -56,6 +56,7 @@ from upnote_mcp.create import (
     open_url_foreground,
     stored_body_key,
 )
+from upnote_mcp.markdown import MarkdownError, text_to_markdown, to_markdown
 from upnote_mcp.models import (
     CreateNoteOut,
     NotebookItem,
@@ -347,16 +348,21 @@ def make_preview(title: str, text: str) -> str:
     return _clip(body.lstrip(), PREVIEW_LEN)
 
 
-def version_token(rec: NoteRecord) -> str:
-    """Opaque change token: updatedAt + revision + a hash of the text (hash only here)."""
-    digest = hashlib.sha256(rec.text.encode("utf-8", "surrogatepass")).hexdigest()[:16]
+def version_token(rec: NoteRecord, markdown: str | None = None) -> str:
+    """Opaque change token: updatedAt + revision + a hash of the text (hash only here).
+
+    For a Markdown read the hash covers the converted string and the prefix differs ("v1m"), so
+    chunks of the two formats never mix: the other format's token gives ``note_changed``.
+    """
+    body = rec.text if markdown is None else markdown
+    digest = hashlib.sha256(body.encode("utf-8", "surrogatepass")).hexdigest()[:16]
     if rec.updated_at_ms is None:
         upd = "n"
     else:  # non-finite/out-of-range times get a fixed marker; the text hash still detects edits
         value = time_ms(rec.updated_at_ms)
         upd = "na" if value is None else str(value)
     rev = "n" if rec.revision is None else str(rec.revision)
-    return f"v1.{upd}.{rev}.{digest}"
+    return f"v1.{upd}.{rev}.{digest}" if markdown is None else f"v1m.{upd}.{rev}.{digest}"
 
 
 # ---------------------------------------------------------------------- validation
@@ -564,7 +570,10 @@ class NoteService:
         offset: int = 0,
         limit: int = DEFAULT_CHUNK,
         version: str | None = None,
+        format: str = "plain",  # noqa: A002 - the tool argument name
     ) -> NoteDetail:
+        if format not in ("plain", "markdown"):
+            raise ServiceError("invalid_argument", "format must be 'plain' or 'markdown'.")
         nid = _check_id("note_id", note_id)
         off = _int("offset", offset, 0, MAX_OFFSET * 100)
         lim = _int("limit", limit, 1, MAX_CHUNK)
@@ -575,27 +584,57 @@ class NoteService:
                 "invalid_argument",
                 "version is required when offset > 0: pass the version returned by the first call.",
             )
+        body, lossy = None, None
         with self._snap() as snap:  # fresh snapshot: visibility is re-checked on every call
             rec = snap.get_note(nid)
+            if rec is not None and format == "markdown":
+                body, lossy = self._markdown(snap, rec)  # html only of a visible note
         if rec is None:
             raise ServiceError("not_found", NOT_FOUND_MESSAGE)
-        token = version_token(rec)
+        token = version_token(rec, body)
         if version is not None and version != token:
             raise ServiceError(
                 "note_changed",
                 "The note changed since it was first read. Restart reading from offset 0.",
             )
-        total = len(rec.text)
+        text = rec.text if body is None else body
+        total = len(text)
         if off > total:
             raise ServiceError("invalid_argument", "offset is beyond the end of the note.")
-        return self._fit_detail(rec, token, off, lim, total)
+        return self._fit_detail(rec, token, off, lim, total, text, lossy)
+
+    @staticmethod
+    def _markdown(snap: Snapshot, rec: NoteRecord) -> tuple[str, list[str]]:
+        """Markdown of a visible note. A NULL or blank html column falls back to the escaped
+        plain text (reported as ``fallback``). Any failure is one fixed error."""
+        try:
+            html = snap.get_note_html(rec.id)
+            if html is None or not html.strip():
+                return text_to_markdown(rec.text), ["fallback"]
+            return to_markdown(html, is_note_visible=snap.is_note_visible)
+        except MarkdownError:
+            raise ServiceError(
+                "conversion_failed",
+                "The note could not be converted to Markdown. Use format 'plain'.",
+            ) from None
 
     def _detail(
-        self, rec: NoteRecord, token: str, off: int, end: int, total: int, forced: bool, k: int
+        self,
+        rec: NoteRecord,
+        token: str,
+        off: int,
+        end: int,
+        total: int,
+        forced: bool,
+        k: int,
+        text: str,
+        lossy: list[str] | None,
     ) -> NoteDetail:
-        content = rec.text[off:end]
+        content = text[off:end]
         more = end < total
         return NoteDetail(
+            contentFormat="plain" if lossy is None else "markdown",
+            lossy=lossy,
             id=rec.id,
             title=_clip(rec.title, MAX_TITLE_LEN),
             content=content,
@@ -613,17 +652,24 @@ class NoteService:
         )
 
     def _fit_detail(
-        self, rec: NoteRecord, token: str, off: int, lim: int, total: int
+        self,
+        rec: NoteRecord,
+        token: str,
+        off: int,
+        lim: int,
+        total: int,
+        text: str,
+        lossy: list[str] | None,
     ) -> NoteDetail:
         """Chunk of at most ``lim`` code points, shrunk until the DTO fits the response cap."""
         k = MAX_LIST_FIELD_ITEMS
         while True:
             end, forced = off, False
             if off < total:
-                back = cut_back(rec.text, off, off + lim)
+                back = cut_back(text, off, off + lim)
                 end = back if back is not None else min(off + lim, total)
                 forced = back is None
-            dto = self._detail(rec, token, off, end, total, forced, k)
+            dto = self._detail(rec, token, off, end, total, forced, k, text, lossy)
             if _size(dto) <= MAX_RESPONSE_BYTES:
                 return dto
             if lim > 1:

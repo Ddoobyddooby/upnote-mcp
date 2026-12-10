@@ -71,6 +71,7 @@ class FakeSource:
         self.state_error: Exception | None = None
         self.enter_error: SourceError | Exception | None = None
         self.calls: list[tuple] = []
+        self.html: dict[str, str | None] = {}  # M-01: html column per note id (default NULL)
 
     @contextmanager
     def snapshot(self) -> Iterator[FakeSnapshot]:
@@ -111,6 +112,15 @@ class FakeSnapshot:
 
     def get_note(self, note_id):
         return next((n for n in self.src.visible if n.id == note_id), None)
+
+    def is_note_visible(self, note_id):
+        return any(n.id == note_id for n in self.src.visible)
+
+    def get_note_html(self, note_id):
+        self.src.calls.append(("html", note_id))
+        if not self.is_note_visible(note_id):
+            return None
+        return self.src.html.get(note_id)
 
     def list_notebooks(self):
         if self.src.notebooks is not None:
