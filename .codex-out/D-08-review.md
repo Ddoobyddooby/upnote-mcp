@@ -446,3 +446,39 @@
 
 - UnknownIssuer 원래 증상은 현재 PC 실행 환경에서 재현되지 않았다. 다른 인증서 검사 프록시 환경에서의 동작은 미검증이다.
 - Windows 항목은 사용자 설정 불일치와 Claude CLI Connected 미확인 때문에 **통과로 판정하지 않는다**. 사용자 설정 파일을 임의 복원하지 않았고, macOS 분담(B)과 합친 D-08 전체 판정은 claude-main이 결정해야 한다.
+
+## 최종 채널 검증
+
+지적 있음
+최종 게이트: 보류
+
+- 대상은 `main 5a5b59e`, 게시 태그 `v0.6.3 → 76e9aeb`, 공개 `directory 205ab55`다. macOS에서 직접 확인한 결과와 같은 파일의 Windows 분담(A)을 합쳤다. 대상은 PyPI·MCP Registry·자체 Marketplace 세 채널이다.
+
+### macOS 직접 확인
+
+| 범위 | 결과 |
+|---|---|
+| ① 공개 PyPI | 캐시 없는 `uvx --no-cache upnote-mcp==0.6.3`의 MCP initialize 버전 0.6.3, 기본 Tool 8개, 생성 활성화된 플러그인 명령은 9개다. 여덟/아홉 Tool 모두 title과 annotations가 일치했다. 읽기 6개는 readOnlyHint=true, 열기 2개 및 생성은 false이고 destructiveHint는 모두 false다. 생성 Tool의 `_meta.anthropic/requiresUserInteraction=true`를 확인했다. 6개 읽기 Tool을 호출했고 열기·생성은 호출하지 않았다. [PyPI 0.6.3](https://pypi.org/project/upnote-mcp/0.6.3/) |
+| ② MCP Registry·버전 | 공개 검색에서 `io.github.Ddoobyddooby/upnote-mcp` 0.6.3이 active·isLatest이고 `upnote-mcp@0.6.3` PyPI stdio로 등록됐다. `server.json`의 서버·패키지와 pyproject, 공개 Marketplace 및 `directory`의 plugin.json/.mcp.json을 대조했다. [Registry 공개 응답](https://registry.modelcontextprotocol.io/v0.1/servers?search=upnote-mcp) |
+| ③ 자체 Marketplace | Claude Code 2.1.341, 별도 `CLAUDE_CONFIG_DIR` 및 임시 project scope. 공개 HTTPS URL의 add→install→marketplace update→plugin update(이미 0.6.3)→disable/enable→uninstall→재설치→uninstall→marketplace remove를 실행했다. disable/enable의 상태 전환과 마지막 카탈로그·플러그인·MCP 등록 소거를 확인했다. 공개 clone은 `5a5b59e`. 설치본 PR #40 아이콘 해시 `135a51c4f754aaa47d7424913bb84ebd7802129747c13028a01ee8bc22d6f054`는 main 및 directory와 동일하고, hosts 두 항목도 유지됐다. 설치본의 MCP 명령을 직접 시작해 Tool 9개 및 읽기 호출을 확인했다. **CLI 자체 Connected는 아래와 같이 미검증이다.** |
+| ④ Codex 등록 | Codex CLI 0.174.0, 별도 `CODEX_HOME`에서 INSTALL §3 형태로 0.6.3 pin을 add/list/get/remove 했다. test entry의 command·args·enabled와 제거 후 빈 목록을 확인했다. 모델 호출은 이 범위에 포함하지 않았다. |
+| ⑤ 품질·배포물 | `uv sync --locked`, Ruff check/format `.`, pytest **1,221개**, `uv build`, twine strict가 통과했다. main·태그 커밋·PR #40 CI 각각 7/7, Release의 빌드·PyPI·Registry job이 모두 성공했다. 실제 공개 wheel/sdist를 PyPI 메타데이터의 SHA-256과 대조한 뒤, 로컬 빌드와 바이트 단위로 일치하며 양쪽 모두 release.yml의 allow-list를 통과함을 확인했다. 별도 export한 `directory`에서 plugin strict directory와 marketplace strict 검사가 통과했다. [main CI](https://github.com/Ddoobyddooby/upnote-mcp/actions/runs/48505610948) · [태그 CI](https://github.com/Ddoobyddooby/upnote-mcp/actions/runs/48334845454) · [PR #40 CI](https://github.com/Ddoobyddooby/upnote-mcp/actions/runs/48445299636) · [Release](https://github.com/Ddoobyddooby/upnote-mcp/actions/runs/48338631034) |
+| ⑥ 권한·보안 | 릴리스 샘플의 SHA-256은 공시값과 전후 모두 동일하고, 샘플·정책 합성 DB의 논리 dump가 전후 동일했다. 공개 wheel의 별도 합성 DB 스냅샷은 `query_only=1`, 행 조건이 거짓인 UPDATE도 읽기 전용 오류로 거부했다. 샘플은 공개 메모 12건, 잠금/비허용 스페이스 등을 포함한 정책 fixture는 기대 공개 메모 22건만 반환했다. 보호 ID 30건 대 미존재 조회와 금지 마커 38건의 검색을 대조했고, 실사용 경로·DB 경로·보호 마커가 결과 및 stderr에서 관찰되지 않았다. 실제 UpNote 앱·DB는 사용하지 않았다. [릴리스 샘플](https://github.com/Ddoobyddooby/upnote-mcp/releases/tag/v0.6.3) |
+
+### Windows 지적과 최종 판정
+
+1. **Windows 지적 1, 설정 손상을 근거로 한 High 보류는 해제.** (A)의 사용자 설정·Marketplace·플러그인 파일은 동일했고, 상태 파일 `~/.claude.json`의 해시 변경만 관찰됐다. 다른 세션도 같은 파일을 갱신했다는 claude-main 관찰은 가능한 설명이지만, Windows에서 어느 항목이 왜 변경됐는지는 당시 의미 비교가 없어 미확정이다. Mac에서도 첫 시험 호출부터 격리했다. 제거 직후에는 사용자 파일 전체가 시작과 동일했다. 이후 Claude 명령 없이 보고서를 작성하는 사이 사용자 `~/.claude.json`의 해시가 바뀌는 것을 확인했다. `settings.json`, 두 플러그인 상태 파일, Codex `config.toml` 및 존재 여부는 마지막까지 동일했다. 이 관측은 상태 파일의 해시 변화만으로 플러그인 설정 손상을 판정할 수 없음을 보여주며, 어느 프로세스가 어떤 항목을 갱신했는지는 미확정이다. 기존 사용자 플러그인과 파일은 복원·수정하지 않았다.
+2. **Windows 지적 2, Medium 유지.** (A)는 격리 Claude에서 `Connected`를 확인하지 못했고 claude-main의 신뢰된 사용자 세션에서 연결됐다는 보고는 직접 재현과 구분한다. Mac에서도 `claude mcp list`는 격리 폴더에서 `Not checked (folder not trusted)`를 반환했다. 해당 폴더의 표준 TUI는 로그인을 요구했으며 인증 없이 종료했다. 설치본 직접 stdio 및 도구 검사는 통과했지만 Claude CLI 자체의 연결·발견을 대신하지 않는다. 해제 조건은 정상 로그인과 폴더 신뢰 절차를 거친 격리 프로젝트에서 Claude CLI의 `Connected`와 같은 0.6.3 서버 Tool 발견을 확인하고 설정 불변을 다시 대조하는 것이다. Windows의 새 격리 CLI 연결은 현재 증거로는 미검증이다.
+3. Windows의 빈 캐시·기본 인증서 TLS, 별도 시스템 인증서, 따뜻한 캐시의 오프라인 실행은 (A) 실측 통과다. 원래 `UnknownIssuer`가 발생했던 환경 조건은 미확정이다. macOS에서 독립 다운로드 보조 도구인 Python urllib만 인증서 확인에 실패했으며, TLS 검증을 유지한 curl과 두 uvx 경로는 정상 동작했다. Marketplace의 상위 버전으로의 업데이트, 실제 앱 동작과 외부 디렉터리 제출은 이번 시험으로 확인하지 않았다.
+
+**D-08·Phase 5 완료 판정은 보류한다.** 채널 버전·패키지·등록·보안 검사는 통과했고, 남은 게이트는 격리 Claude CLI에서 자체 Marketplace의 실제 연결·도구 발견 증거다.
+
+### 지적 2 추가 확인
+
+통과
+최종 게이트: 해제
+
+- macOS Claude Code 2.1.341에서 별도 임시 HOME, `CLAUDE_CONFIG_DIR`, project scope, 빈 uv 캐시를 사용했다. 공개 자체 Marketplace에서 0.6.3을 새로 설치했다. `claude mcp list`는 신뢰 설정 전 `Not checked`, 임시 설정 파일에 시험 폴더의 신뢰 상태만 설정한 뒤 `plugin:upnote-mcp:upnote: uvx upnote-mcp==0.6.3 - ✔ Connected`를 표시했다. 사용자 폴더 신뢰나 자격 증명은 변경하지 않았다.
+- 로그아웃 상태가 확인된 같은 격리 환경에서 `claude -p --output-format stream-json`의 로컬 `system/init` 이벤트를 검사했다. 기본은 서버 상태 `connected`와 Tool 9개(읽기 6개·열기 2개·생성 1개)가 일치했다. 임시 프로젝트의 deny 설정으로 `create_note`만 제한한 대조는 `connected`와 나머지 8개였다. 두 실행은 이후 로그인 필요로 종료됐고 API 실행 시간·비용은 0이었다. 모델 및 Tool 호출, 생성·열기 동작은 수행하지 않았다.
+- 샘플 DB SHA-256은 전후 `9c606ba795d7af230f4e43d8fa48f17261d54beafa1152d02751756fa9807553`로 같았다. 사용자 `~/.claude.json`, `settings.json`, `known_marketplaces.json`, `installed_plugins.json`, Codex `config.toml`의 전후 해시가 같았다. 격리 설치·카탈로그 제거 후 CLI 목록이 비었고, 임시 영역을 정리했다.
+- **지적 2와 D-08 최종 게이트를 해제한다.** 공개 Marketplace 설치본을 같은 버전의 격리 Claude CLI가 연결해 Tool을 발견했다. Windows 분담의 설치본 직접 MCP와 TLS 증거 및 macOS 직접 CLI 증거를 합산했다. Windows 격리 폴더의 CLI `Connected` 표시는 따로 재실행하지 않았고 사용자 환경 관찰은 보고된 증거다. 모델 대화에서의 호출과 실제 UpNote 앱 동작은 이번 추가 확인에서 검증하지 않았다.
