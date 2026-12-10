@@ -14,7 +14,15 @@ from mcp.client.client import Client
 
 from tests.fakes import FakeSnapshot, FakeSource, note
 from upnote_mcp.config import ENV_ENABLE_CREATE, load_settings
-from upnote_mcp.create import MAX_URL_LEN, OpenError, body_key, note_url, open_url, stored_body_key
+from upnote_mcp.create import (
+    MAX_URL_LEN,
+    OpenError,
+    _opens_fence,
+    body_key,
+    note_url,
+    open_url,
+    stored_body_key,
+)
 from upnote_mcp.records import SourceError
 from upnote_mcp.server import create_server
 from upnote_mcp.service import NoteService, ServiceError
@@ -438,10 +446,10 @@ def test_body_key_matches_link_and_table_results(request_text, stored_body):
     assert body_key(request_text, True) == stored_body_key("Title\n" + stored_body)
 
 
-def test_body_key_leaves_images_and_plain_rules_unmatched():
+def test_body_key_leaves_images_and_stray_equals_unmatched():
     # not converted by the key: such a body ends in "unconfirmed" (the safe side)
     assert body_key("![alt](pic.png)", True) != stored_body_key("T\nalt")
-    assert body_key("---", True) == "---"  # no pipe: not a table separator
+    assert body_key("===", True) == "==="  # no text line above: could be body text
 
 
 def test_body_key_edge_cases():
@@ -664,3 +672,235 @@ def test_a_note_with_the_spaced_text_is_not_taken_for_a_code_request(request_tex
 
     out = NoteService(src, opener=opener, wait_s=0.1, poll_s=0.01).create_note("T", request_text)
     assert out.status == "unconfirmed" and out.id is None
+
+
+# -- C-03: Markdown bodies the key could not match (rules, fences, backslash escapes) ----------
+
+# BODY_1/STORED_1: the measured pair of the first failing request (synthetic POC note, macOS
+# app, 2026-12-10; the stored text is the part the app wrote at creation).
+# second one (escaped title, bold escaped sub-headings, a lone "-", several rules, curly quotes) in
+# invented words; its stored form follows the measured one: no rule, no escape, no trace of "-".
+BODY_1 = """## 제목 2단계
+
+### 제목 3단계
+
+#### 제목 4단계
+
+문단 하나. **굵게**, *기울임*, ~~취소선~~, `인라인 코드`, 특수문자 * _ [ ] # > | 그리고 이모지 📕.
+
+- 목록 1
+- 목록 2
+  - 중첩 목록
+1. 번호 1
+2. 번호 2
+
+> 인용 블록
+
+```python
+print("hello")
+```
+
+---
+
+| 열1 | 열2 |
+|---|---|
+| 가 | 나 |
+
+[외부 링크](https://example.com)"""
+STORED_1 = (
+    "제목 2단계\n제목 3단계\n제목 4단계\n"
+    "문단 하나. 굵게, 기울임, 취소선, 인라인 코드, 특수문자 * _ [ ] # > | 그리고 이모지 📕.\n"
+    "목록 1\n목록 2\n중첩 목록\n번호 1\n번호 2\n인용 블록\n"
+    'print("hello")\n열1\t열2\n가\t나\n외부 링크'
+)
+BODY_2 = (
+    "## \\[ 도서 제목 \\]\n\n도서 이미지\n\n이 책을 고른 이유와 첫인상\n\n---\n\n"
+    '### **\\[ 개 요 \\]**\n\n“핵심 주제”\n\n“핵심 메시지"\n\n-\n\n---\n\n'
+    "### **\\[ 목 차 \\]**\n\n---\n\n### **\\[ 요 약 \\]**\n\n### **장 제목**\n\n"
+    "『』, 저자, 책 이름, p.쪽\n\n---\n\n### \\[ 감 상 \\]\n\n---"
+)
+STORED_2 = (
+    "[ 도서 제목 ]\n도서 이미지\n이 책을 고른 이유와 첫인상\n[ 개 요 ]\n“핵심 주제”\n"
+    '“핵심 메시지"\n[ 목 차 ]\n[ 요 약 ]\n장 제목\n『』, 저자, 책 이름, p.쪽\n[ 감 상 ]\n'
+)
+
+
+@pytest.mark.parametrize(("request_text", "stored"), [(BODY_1, STORED_1), (BODY_2, STORED_2)])
+def test_body_key_matches_the_c03_bodies(request_text, stored):
+    assert body_key(request_text, True) == stored_body_key("제목\n" + stored)
+
+
+@pytest.mark.parametrize(
+    ("request_text", "stored_body"),
+    [
+        (r"## \[ 책 제목 \]", "[ 책 제목 ]"),
+        (r"\* \_ \[ \] \# \> \| \\ \`", "* _ [ ] # > | \\ `"),
+        ("a\n---\nb", "a\nb"),  # rule
+        ("a\n***\n* * *\n___\n- - -\nb", "a\nb"),
+        ("Title\n===\nSub\n---\nbody", "Title\nSub\nbody"),  # setext underlines
+        ("```python\nprint(1)\n```", "print(1)"),
+        ("~~~js\nlet a;\n~~~", "let a;"),
+        ("````\n```\ninner\n```\n````", "```\ninner\n```"),  # longer fence closes only on >=
+        ("```\nunterminated", "unterminated"),
+        ("```\n---\n- x\n# not heading\n```", "---\n- x\n# not heading"),  # code stays as is
+        ("~~~\nx\n```\ny", "x\n```\ny"),  # another fence character does not close: code
+        ("```\nx\n``\ny\n```", "x\n``\ny"),  # a shorter run does not close: code
+    ],
+)
+def test_body_key_matches_what_the_app_keeps(request_text, stored_body):
+    assert body_key(request_text, True) == stored_body_key("T\n" + stored_body)
+
+
+@pytest.mark.parametrize(
+    ("request_text", "stored_body"),
+    [
+        ("```\nfoo\n```", "foo bar"),
+        ("a\n---\nb", "a\nc"),
+        ("```python\nx\n```", "python x"),  # the language word is not body text
+        ("```\n- x\n```", "x"),  # a code line keeps its marker; a list item does not
+        ("===", ""),  # no text line above: not an underline
+        ("![alt](pic.png)", "alt"),
+        (r"\a", "a"),  # a backslash before a letter is kept
+    ],
+)
+def test_body_key_still_refuses_what_it_cannot_prove(request_text, stored_body):
+    assert body_key(request_text, True) != stored_body_key("T\n" + stored_body)
+
+
+def test_plain_mode_is_not_touched_by_the_markdown_rules():
+    assert body_key("a\n---\nb", False) == "a --- b"
+    assert body_key(r"\[x\]", False) == r"\[x\]"
+    assert body_key("```py\nx\n```", False) == "py x"
+
+
+def _app_storing(src, stored_for):
+    def opener(url):
+        p = _params(url)
+        src.visible.append(
+            note(
+                f"n{len(src.visible)}",
+                p["title"],
+                text=f"{p['title']}\n{stored_for}",
+                created=time.time() * 1000,
+            )
+        )
+
+    return opener
+
+
+@pytest.mark.parametrize(("request_text", "stored"), [(BODY_1, STORED_1), (BODY_2, STORED_2)])
+def test_c03_bodies_are_reported_created(request_text, stored):
+    src = FakeSource([])
+    out = NoteService(src, opener=_app_storing(src, stored), wait_s=0.5, poll_s=0.01).create_note(
+        "제목", request_text
+    )
+    assert out.status == "created" and out.id
+
+
+def test_a_different_note_with_the_same_title_is_still_not_taken_for_ours():
+    # same title, same words except one: ours is not found, never a wrong "created"
+    src = FakeSource([])
+    other = STORED_1.replace("하나", "둘")
+    out = NoteService(src, opener=_app_storing(src, other), wait_s=0.3, poll_s=0.01).create_note(
+        "제목", BODY_1
+    )
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_two_requests_with_the_same_title_do_not_confirm_each_other():
+    src = FakeSource([])
+    svc = NoteService(src, opener=_app_storing(src, STORED_2), wait_s=0.3, poll_s=0.01)
+    assert svc.create_note("제목", BODY_2).status == "created"
+    # the app now stores the OTHER body; the first note (before the call) must not count
+    svc = NoteService(src, opener=_app_storing(src, STORED_1), wait_s=0.3, poll_s=0.01)
+    assert svc.create_note("제목", BODY_2).status == "unconfirmed"
+
+
+# -- C-03 review (claude-main for codex-main): same-title notes with another body ----------------
+# Each pair: a request, and the body of ANOTHER note that the fake app adds under the same title.
+# The old key turned both into the same words, so the other note was reported as "created".
+_OTHER_BODY_CASES = [
+    ("```\nA\x0c```\n\\# x\n```", "A\n# x"),  # odd separators are no line end: no closing fence
+    ("```\nA\x85```\n\\# x\n```", "A\n# x"),
+    ("```\nA\u2028```\n\\# x\n```", "A\n# x"),
+    ("a\x0b---", "a"),  # no setext underline: the line goes on
+    (">     \\# literal", ">     # literal"),  # indented code after a quote mark
+    ("-     \\# literal", "-     # literal"),  # after a list mark
+    ("1.     \\# literal", "1.     # literal"),
+    (" \t\\# literal", " \t# literal"),  # spaces then a tab: still column four
+    ("  \t\\# literal", "  \t# literal"),
+    ("   \t\\# literal", "   \t# literal"),
+    ("> a\n>\n>     \\* item", "> a\n>\n>     * item"),
+    ("    \\# literal", "    # literal"),  # indented code block: the backslash is code
+    ("text\n\n\t\\# literal", "text\n\n\t# literal"),  # tab-indented code block
+    ("- item\n\n    \\# literal", "- item\n\n    # literal"),  # indent inside a list
+    pytest.param("\\# literal", "literal", id="escaped-heading-mark"),
+    pytest.param("`\\# literal`", "# literal", id="backslash-inside-code-span"),
+    pytest.param("```kept```\n\nrest", "rest", id="one-line-triple-backtick-is-inline-code"),
+    pytest.param("# Heading\n===\nrest", "Heading\nrest", id="equals-line-under-atx-heading"),
+    pytest.param("```txt\n[a](http://x.invalid)\n```", "a", id="link-syntax-inside-a-fence"),
+    pytest.param(
+        "`alpha\n\\# literal\nomega`", "alpha # literal omega", id="span-over-lines-escape"
+    ),
+    pytest.param("`alpha\n---\nomega`", "alpha omega", id="span-over-lines-rule"),
+    pytest.param("[alpha\n---\nomega](http://x.invalid)", "alpha omega", id="link-over-lines-rule"),
+]
+
+
+@pytest.mark.parametrize(("request_text", "other_body"), _OTHER_BODY_CASES)
+def test_another_note_with_the_same_title_is_never_created(request_text, other_body):
+    src = FakeSource([])
+    svc = NoteService(src, opener=_app_storing(src, other_body), wait_s=0.3, poll_s=0.01)
+    out = svc.create_note("제목", request_text)
+    assert out.status == "unconfirmed" and out.id is None
+
+
+@pytest.mark.parametrize(
+    ("request_text", "stored_body"),
+    [
+        ("\\# literal", "# literal"),  # an escaped mark is text
+        ("`\\# literal`", "\\# literal"),  # a code span is kept as written
+        ("```kept```\n\nrest", "kept\n\nrest"),
+        ("# Heading\n===\nrest", "Heading\n===\nrest"),  # not an underline: the text stays
+        ("```txt\n[a](http://x.invalid)\n```", "[a](http://x.invalid)"),
+        ("Title\n===\n[l](u) `c` \\* x", "Title\nl c * x"),  # real setext and inline rules
+        ("- item\n===\nrest", "item\n===\nrest"),  # in a list the line is not trusted
+        ("`open\nstill code\\#`", "open\nstill code\\#"),  # a span the line cannot close
+    ],
+)
+def test_body_key_keeps_what_it_cannot_prove_to_be_markup(request_text, stored_body):
+    assert body_key(request_text, True) == stored_body_key("T\n" + stored_body)
+
+
+def test_body_key_keeps_a_body_with_an_indented_line_outside_fences():
+    assert body_key("    \\# literal", True) == stored_body_key("T\n    \\# literal")
+    assert body_key("a\n\n\t\\* x", True) == stored_body_key("T\na\n\n\t\\* x")
+    # indented lines inside a fence, and two-space nesting, do not trigger it
+    assert body_key("```\n    code\n```\n\\# t", True) == stored_body_key("T\n    code\n# t")
+    assert body_key("> a\n>\n>     \\* x", True) == stored_body_key("T\n> a\n>\n>     \\* x")
+    assert body_key("- a\n  - b", True) == stored_body_key("T\na\nb")
+
+
+def test_body_key_fence_opening_follows_commonmark():
+    assert _opens_fence("```python") == "```" and _opens_fence("~~~ a`b") == "~~~"
+    assert _opens_fence("```kept```") == "" and _opens_fence("``` a`b") == ""
+    assert _opens_fence("    ```") == ""  # four spaces: indented code, not a fence
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "`alpha\n\\# literal\nomega`",
+        "`alpha\n---\nomega`",
+        "[alpha\n---\nomega](http://x.invalid)",
+        "``a\n`b\n===\nc``",
+    ],
+)
+def test_body_key_keeps_a_body_whose_inline_construct_crosses_lines(request_text):
+    key = body_key(request_text, True)
+    assert any(mark in key for mark in ("\\#", "---", "==="))  # the lines survive as written
+    assert body_key(request_text, True) != stored_body_key("T\nalpha omega")
+
+
+def test_closed_inline_constructs_and_lone_brackets_are_still_normalized():
+    assert body_key("a [ ] b `c` [t](u)\n---\nd", True) == stored_body_key("T\na [ ] b c t\nd")
