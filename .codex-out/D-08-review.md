@@ -413,3 +413,36 @@
 - SSH 키가 없는 PC의 축약형 add(이 PC는 SSH로 clone)
 - macOS, uv가 없는 PC, 인증서 검사 프록시 환경, 실DB, TCC
 - GitHub source에서 plugin 버전을 바꿨을 때 update 전달(로컬 사본으로는 위 6에서 확인, GitHub 경로는 다음 릴리스)
+
+## 최종 채널 검증 (Windows)
+
+지적 있음
+
+### 범위·환경
+
+- 대상: main `3f5eeb2ea46f747539a36611d1d74c8e8a616159`(v0.6.3). Claude Code 2.1.341, uv/uvx 0.13.13.
+- 검증은 별도 `CLAUDE_CONFIG_DIR`, 임시 프로젝트, 분리된 `UV_CACHE_DIR`, Release 합성 DB로 수행했다. 샘플 DB SHA-256은 요청값 `9c606ba795d7af230f4e43d8fa48f17261d54beafa1152d02751756fa9807553`과 일치했고 검증 뒤에도 동일했다. 임시 설정·프로젝트·캐시는 제거했다. 실제 UpNote 앱·DB는 사용하지 않았다.
+
+### Marketplace·Plugin 흐름
+
+- `claude plugin marketplace add Ddoobyddooby/upnote-mcp --scope project`와 `claude plugin install upnote-mcp@ddooby-upnote --scope project` 성공. clone된 기본 ref는 대상 main `3f5eeb2`와 같다.
+- 설치본 버전 `0.6.3`. `icon.png`가 marketplace 원본과 설치본에서 SHA-256 일치(`135a51c4f754aaa47d7424913bb84ebd7802129747c13028a01ee8bc22d6f054`); `network.hosts`에 `pypi.org`, `files.pythonhosted.org`가 남아 있다.
+- MCP stdio 직접 초기화는 성공: Tool 9개, `create_note`의 `_meta`에 `anthropic/requiresUserInteraction: true`, 샘플 DB `get_source_status` 오류 없음. 따라서 매니페스트·아이콘·hosts가 서버 설치 및 직접 로드에 문제를 일으키지 않는 것은 확인했다.
+- Update는 `already at the latest version (0.6.3)`로 정상 종료(상위 버전으로의 전환 자체는 없음). Disable 후 `enabled=false`, enable 후 `enabled=true`. Uninstall → 0.6.3 재설치 → uninstall → project scope marketplace remove 모두 성공했고 마지막 목록은 비어 있다.
+- **Claude Code의 Connected 표시는 확인되지 않았다.** `claude mcp list`는 임시 프로젝트가 신뢰되지 않아 `Not checked (folder not trusted)`를 반환했다. 해당 폴더에서 `claude`를 시작해 신뢰 화면을 확인하려 했지만 `api.anthropic.com: ECONNREFUSED`로 시작이 중단됐다. MCP 프로토콜 직접 연결은 성공했으나 CLI의 Connected 표시는 대체 증거로 간주하지 않는다.
+
+### Windows uv TLS 경로
+
+- 빈 분리 캐시에서, TLS 환경 변수 없이 `uvx upnote-mcp==0.6.3`이 PyPI 패키지를 내려받고 30개 패키지를 설치했다. `invalid peer certificate: UnknownIssuer`는 재현되지 않았다.
+- 별도 빈 캐시에서 `UV_SYSTEM_CERTS=1`로 같은 MCP stdio 연결도 성공했다.
+- 따뜻한 분리 캐시에서는 `UV_SYSTEM_CERTS` 없이 `UV_OFFLINE=1`을 설정해도 같은 uvx 명령이 초기화되고 Tool 9개를 반환했다. 따라서 이 실행 환경에서는 캐시 유무와 관계없이 TLS 실패가 없었고, 사용자용 TLS 우회 안내가 필요한 증거도 얻지 못했다. 프록시·인증서 번들 환경 변수는 설정돼 있지 않았다. claude-main이 보고한 UnknownIssuer와의 환경 차이는 확인 필요다.
+
+### 지적 사항
+
+1. **높음 · 사용자 Claude 설정 해시가 검증 중 달라짐** (`~/.claude.json`, JSON 설정 파일이라 줄 번호 없음). 시작 SHA-256 `bfa4e8402c9ce1faf88d069cf97b2da0ec2a211ec72582189eb457184dd029c2`, 종료 `1e0d0c24ba9bb5f8bd883aa875288efe4d5bee462b65dcb5b54271e43469a482`. `~/.claude/settings.json`, `~/.claude/plugins/known_marketplaces.json`, `~/.claude/plugins/installed_plugins.json`은 시작·종료 해시가 각각 동일했다. 이 세션에서 `claude plugin marketplace list --json` 한 번을 격리 변수 없이 실행한 사실이 있어 사용자 설정 변경의 후보 원인이지만, 어느 호출이 파일을 바꿨는지는 확정하지 못했다. 시작 해시와 일치하는 백업은 없고 더 오래된 백업만 있어 임의 복원은 하지 않았다. **수정 제안·해제 조건:** 사용자가 본인의 안전한 백업과 현재 `.claude.json`을 대조해 필요한 경우 복원한다. 재검증 때는 첫 Claude 호출부터 `CLAUDE_CONFIG_DIR`를 강제하고, 설정 해시 불일치가 없어야 한다.
+2. **중간 · Claude Code의 실제 MCP Connected 표시 미검증** (`plugins/upnote-mcp/.mcp.json:3`은 `uvx` 실행 명령). 재현: `claude mcp list`가 임시 폴더 미신뢰로 `Not checked`를 반환했고, Claude TUI 시작은 Anthropic API 연결 거부로 중단됐다. **제안·수용 기준:** 네트워크가 가능한 신뢰된 격리 프로젝트에서 `claude mcp list`의 `Connected`와 Tool 표시를 다시 확인한다. 현 재현은 플러그인 결함을 입증하지 않으며 직접 MCP 연결·Tool 검증은 통과했다.
+
+### 미검증·종합 판정
+
+- UnknownIssuer 원래 증상은 현재 PC 실행 환경에서 재현되지 않았다. 다른 인증서 검사 프록시 환경에서의 동작은 미검증이다.
+- Windows 항목은 사용자 설정 불일치와 Claude CLI Connected 미확인 때문에 **통과로 판정하지 않는다**. 사용자 설정 파일을 임의 복원하지 않았고, macOS 분담(B)과 합친 D-08 전체 판정은 claude-main이 결정해야 한다.
