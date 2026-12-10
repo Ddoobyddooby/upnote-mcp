@@ -255,6 +255,11 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 진행(2026-12-10): README.md(영어, 언어 전환 링크, 'Why no edit or delete'), README.ko.md(번역, 코드·명령·Tool 이름 원문 유지). 근거: UpNote x-callback-url 문서에 수정·덧붙이기·삭제 엔드포인트 없음(2026-12-10 조회).
   - 리뷰: 저위험 문서 변경이라 독립 리뷰 생략(사유: 코드 변경 없음, claude-main diff 검토).
 
+## 4.12 v0.7.0 Markdown 본문 읽기 (사용자 승인 2026-12-10, KI-B02 1차)
+- [ ] **M-01** claude-main 계약·POC, claude-1 변환기·연결 구현, claude-2 fixture·문서, codex-main 독립 QA(새 노출 정보: 링크 주소·내부 링크 ID라 보안 리뷰 필수) — `get_note(format="markdown")`(SPEC F-15, AC-15, PLAN 3절 15). 브랜치 feat/M-01-markdown.
+  - 결정(사용자 2026-12-10): 추천안 승인 — `get_note`에 `format` 추가, 외부 링크 http/https/mailto만, 내부 링크는 보이는 대상만 openNote URL. Markdown으로 표현 가능한 서식만 지원(색·글꼴 등은 `lossy` 보고)으로 충분.
+  - 순서: POC(합성 메모 html 구조·변환 방식 확정) → 구현·fixture → codex-main QA → 0.7.0 릴리스(D-09 절차, 별도 사용자 승인) → Plugin 고정 버전 갱신.
+
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
@@ -266,7 +271,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 | ID | 후보 작업 | 선행/완료 기준 | QA 이유 |
 |---|---|---|---|
 | KI-B01 | 표준 Domain Model·메타데이터·링크·첨부 정보 계약 | Core 이후, 원본 ID/관계·optional·날짜·지원 필드 확인, 기존 Tool 호환 | 누락·관계 왜곡·민감 URL/경로 노출 |
-| KI-B02 | Markdown Export POC 및 계약 (Core 이후 KI 1순위, P-01 결정) | B01, frontmatter·원본 보존·손실 보고·개별/일괄 경계 검증, Baalda Markdown 형식 호환 확인 | 변환 손실·경로 탈출·덮어쓰기 |
+| KI-B02 | Markdown Export POC 및 계약 (Core 이후 KI 1순위, P-01 결정; 1차 단일 메모 읽기는 M-01로 승인 2026-12-10) | B01, frontmatter·원본 보존·손실 보고·개별/일괄 경계 검증, Baalda Markdown 형식 호환 확인 | 변환 손실·경로 탈출·덮어쓰기 |
 | KI-B03 | 증분 조회 POC | B01, 정렬/커서·revision/hash·동일 timestamp·삭제/권한변화·snapshot diff 검증 | 누락·중복·거짓 삭제 |
 | KI-B04 | 확장 읽기 정책/후속 변경 Tool 안전성 | B01~03 관련 계약, 공통 fail-closed·명시적 승인·충돌/복구·멱등성 검증. 변경 기능은 공식 지원 확인 전 보류 | 보호 정보 유출·데이터 손상 |
 | KI-B05 | Deployment Readiness | Core 및 해당 KI 기능 검증 후, OS/headless/Docker/NAS/remote 지원 매트릭스, 인증·권한·설치 및 장애 검증 | 접근 제어·호환·운영 리스크 |
