@@ -5,6 +5,16 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `get_note` accepts `format="markdown"` (default `"plain"`, unchanged). The note's stored HTML is converted to
+  Markdown (headings, lists and checkboxes, quotes, code blocks, tables, bold/italic/strikethrough, links) and returned
+  with `contentFormat: "markdown"` and a `lossy` list of formatting that is not reproduced (`color`, `highlight`,
+  `font`, `align`, `collapse`, `image`, `attachment`, `mergedCell`, `formula`, `unknown`, `fallback`). Chunking, version
+  token, size limit, protection and error codes are as for plain text. Links keep only `http`, `https` and `mailto`
+  addresses and `openNote` links to visible notes; download URLs, local paths, other schemes and image addresses are
+  never returned. Verified against a real UpNote app's HTML structure on macOS with invented notes (POC 2026-12-10);
+  formulas, merged cells and Windows HTML are unverified.
+
 ## [0.6.3] - 2026-12-10 (alpha, macOS and Windows)
 
 Preparation for the claude.ai plugin directory.
