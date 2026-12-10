@@ -148,10 +148,8 @@ BOLD, ITALIC, STRIKE = (
     ),
 )
 
-_HIDDEN_STYLE = re.compile(
-    r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!important\s*)?(?:;|$)",
-    re.IGNORECASE,
-)
+_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+_IMPORTANT = re.compile(r"\s*!\s*important\s*$")
 _WS = re.compile(r"[ \t\n\r\f]+")
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f]")
 _SURROGATE = re.compile("[\ud800-\udfff]")
@@ -203,7 +201,7 @@ def _paragraph(raw: str) -> str:
         lines.pop()
     if not lines:
         return ""
-    return "  \n".join(_line_start(line) for line in lines).replace("****", "").replace("~~~~", "")
+    return "  \n".join(_line_start(line) for line in lines)
 
 
 def text_to_markdown(text: str) -> str:
@@ -370,9 +368,7 @@ class _Ctx:
                 self.lossy.add("highlight")
             elif name.startswith("shine-collapsible-section"):
                 self.lossy.add("collapse")
-        for decl in attrs.get("style", "").split(";"):
-            prop, _, value = decl.partition(":")
-            prop, value = prop.strip().lower(), value.strip().lower()
+        for prop, value in _declarations(_style_readings(attrs.get("style", ""))[0]):
             if prop == "text-align":
                 if value not in ("", "left", "start", "initial", "inherit", "unset"):
                     self.lossy.add("align")
@@ -395,8 +391,43 @@ class _Ctx:
             self.lossy.add("formula")
 
 
+def _ends_with(text: str, tail: str) -> bool:
+    """``text`` ends with ``tail`` and no backslash escapes its first character."""
+    if not text.endswith(tail):
+        return False
+    body = text[: len(text) - len(tail)]
+    return (len(body) - len(body.rstrip("\\"))) % 2 == 0
+
+
+def _join_pieces(prev: list[str], text: str) -> str:
+    """The piece to append after ``prev``: where two pieces meet, a Markdown token must not
+    change meaning (plain ``!`` + link = image, ``]`` + ``(`` = link, ``` `a``b` ```, ``****``)."""
+    last = prev[-1]
+    if text.startswith("[") and _ends_with(last, "!"):
+        prev[-1] = last[:-1] + "\\!"
+    elif text.startswith("(") and _ends_with(last, "]"):
+        return "\\" + text
+    elif text.startswith("`") and _ends_with(last, "`"):
+        return " " + text
+    else:
+        for mark in ("**", "~~"):  # two touching emphasis spans of one kind become one
+            if (
+                last.endswith(mark)
+                and text.startswith(mark)
+                and last[-3:-2] != mark[0]
+                and text[2:3] != mark[0]
+                and _ends_with(last, mark)
+            ):
+                prev[-1] = last[:-2]
+                return text[2:]
+    return text
+
+
 class _Frame:
-    __slots__ = ("data", "idx", "items", "kind", "marks", "node")
+    """Children results of one element. Inline text is gathered as a list of pieces and joined
+    once, so many small pieces cost time linear in their total size."""
+
+    __slots__ = ("_items", "data", "idx", "kind", "marks", "node", "parts")
 
     def __init__(self, node: _Node, kind: str, marks: frozenset[str], data: object = None) -> None:
         self.node = node
@@ -404,18 +435,40 @@ class _Frame:
         self.marks = marks
         self.data = data
         self.idx = 0
-        self.items: list[Item] = []
+        self._items: list[Item] = []
+        self.parts: list[str] = []
+
+    def _flush(self) -> None:
+        if self.parts:
+            text = "".join(self.parts)
+            if len(text) > MAX_OUTPUT_CHARS:
+                raise MarkdownError("output too large")
+            self._items.append(("i", text, None))
+            self.parts = []
+
+    @property
+    def items(self) -> list[Item]:
+        self._flush()
+        return self._items
 
     def add(self, item: Item) -> None:
-        if item[0] == "i":
-            if not item[1]:
-                return
-            if self.items and self.items[-1][0] == "i":
-                self.items[-1] = ("i", self.items[-1][1] + item[1], None)
-                return
-        self.items.append(item)
+        if item[0] != "i":
+            self._flush()
+            self._items.append(item)
+            return
+        text = item[1]
+        if not text:
+            return
+        if not self.parts and self._items and self._items[-1][0] == "i":
+            self.parts = [self._items.pop()[1]]  # continue the run that was adopted whole
+        self.parts.append(_join_pieces(self.parts, text) if self.parts else text)
 
     def extend(self, items: list[Item]) -> None:
+        if not items:
+            return
+        if not self._items and not self.parts:
+            self._items = items  # adopt: no per-level copying through transparent nesting
+            return
         for item in items:
             self.add(item)
 
@@ -466,10 +519,43 @@ def _fence(node: _Node, ctx: _Ctx) -> str:
     return f"{fence}{info}\n{body}\n{fence}" if body else f"{fence}{info}\n{fence}"
 
 
+def _declarations(style: str) -> list[tuple[str, str]]:
+    """Lower-cased ``(property, value)`` pairs of an inline style (``!important`` removed)."""
+    out = []
+    for decl in style.split(";"):
+        prop, _, value = decl.partition(":")
+        out.append((prop.strip().lower(), _IMPORTANT.sub("", value.strip().lower())))
+    return out
+
+
+def _style_readings(style: str) -> list[str]:
+    """The inline style read in every plausible way: comments removed (an unterminated one runs
+    to the end, or only its opener is dropped), with and without backslash escapes. Hiding checks
+    use all of them (fail closed); the first one is the normal reading."""
+    bare = _CSS_COMMENT.sub("", style)
+    readings = [bare.split("/*", 1)[0], bare.replace("/*", "")] if "/*" in bare else [bare]
+    return readings + [r.replace("\\", "") for r in readings if "\\" in r]
+
+
 def _is_hidden(attrs: dict[str, str]) -> bool:
     """Elements the app does not show (``hidden`` attribute, ``display:none``): plain text leaves
-    them out, so Markdown must not reveal them either."""
-    return "hidden" in attrs or bool(_HIDDEN_STYLE.search(attrs.get("style", "")))
+    them out, so Markdown must not reveal them either. Ambiguous CSS counts as hidden."""
+    if "hidden" in attrs:
+        return True
+    style = attrs.get("style", "")
+    if (
+        "none" not in style.lower()
+        and "hidden" not in style.lower()
+        and "collapse" not in style.lower()
+    ):
+        return False
+    for reading in _style_readings(style):
+        for prop, value in _declarations(reading):
+            if (prop == "display" and value == "none") or (
+                prop == "visibility" and value in ("hidden", "collapse")
+            ):
+                return True
+    return False
 
 
 def _int_attr(attrs: dict[str, str], name: str, default: int, low: int, high: int) -> int:

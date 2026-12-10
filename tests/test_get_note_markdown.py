@@ -269,3 +269,23 @@ async def test_tool_input_schema_lists_the_two_formats_with_plain_default():
     assert fmt["enum"] == ["plain", "markdown"] and fmt["default"] == "plain"
     assert "format" not in tool.input_schema.get("required", [])
     assert "markdown" in tool.description and "lossy" in tool.description
+
+
+@pytest.mark.anyio
+async def test_output_schema_declares_lossy_as_an_optional_field():
+    async with Client(create_server(make()[1])) as c:
+        tool = next(t for t in (await c.list_tools()).tools if t.name == "get_note")
+    schema = tool.output_schema
+    assert "lossy" in schema["properties"] and "lossy" not in schema.get("required", [])
+    assert "contentFormat" in schema["required"] or "contentFormat" in schema["properties"]
+    # the other fields are exactly the ones a plain response carries
+    assert [k for k in schema["properties"] if k != "lossy"] == PLAIN_KEYS
+
+
+def test_plain_serialization_omits_lossy_and_markdown_keeps_it_last():
+    svc, _ = make()
+    plain, md_ = svc.get_note("n1"), svc.get_note("n1", format="markdown")
+    assert plain.lossy is None and "lossy" not in json.loads(plain.model_dump_json())
+    assert "lossy" not in plain.model_dump() and "lossy" not in plain.model_dump(mode="json")
+    assert list(json.loads(md_.model_dump_json()))[-1] == "lossy"
+    assert md_.lossy == []  # an empty list is still reported, only None is omitted

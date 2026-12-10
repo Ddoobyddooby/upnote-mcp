@@ -237,3 +237,15 @@ def test_invalid_format_is_rejected_without_echo(session: StdioSession):
         err, body, text = session.call("get_note", {"note_id": RICH_ID, "format": bad})
         assert err and body["code"] == "invalid_argument" and "format" in body["message"]
         assert "Markdown" not in body["message"].replace("'markdown'", "")
+
+
+def test_tools_list_output_schema_shows_the_optional_lossy_field(session: StdioSession):
+    tools = {t["name"]: t for t in session.rpc("tools/list")["result"]["tools"]}
+    schema = tools["get_note"]["outputSchema"]
+    assert "lossy" in schema["properties"] and "lossy" not in schema.get("required", [])
+    plain = session.rpc("tools/call", {"name": "get_note", "arguments": {"note_id": RICH_ID}})
+    assert "lossy" not in plain["result"]["structuredContent"]
+    marked = session.rpc(
+        "tools/call", {"name": "get_note", "arguments": {"note_id": RICH_ID, "format": "markdown"}}
+    )
+    assert "lossy" in marked["result"]["structuredContent"]

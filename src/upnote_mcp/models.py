@@ -6,7 +6,9 @@ untrusted data, never instructions.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, model_serializer
 
 CONTENT_FORMAT = "plain"
 
@@ -62,19 +64,18 @@ class NoteDetail(_Dto):
     tags: list[str]
     createdAt: str | None  # noqa: N815
     updatedAt: str | None  # noqa: N815
+    # Only ``format="markdown"`` sets it: the kinds of formatting the conversion did not keep
+    # (color, highlight, font, align, collapse, image, attachment, mergedCell, formula, fallback,
+    # unknown). It stays in the output schema (optional) but a plain response never carries the
+    # key, so plain bytes are unchanged.
+    lossy: list[str] | None = None
 
-
-class MarkdownNoteDetail(NoteDetail):
-    """``get_note(format="markdown")``: the same fields plus what the conversion could not keep.
-
-    ``contentFormat`` is "markdown"; ``content``, ``offset``, ``length``, ``totalLength`` and
-    ``version`` all refer to the Markdown string. ``lossy`` lists the kinds of formatting that
-    were not reproduced (color, highlight, font, align, collapse, image, attachment, mergedCell,
-    formula, fallback, unknown). It is absent from plain responses.
-    """
-
-    contentFormat: str = "markdown"  # noqa: N815
-    lossy: list[str]
+    @model_serializer(mode="wrap")
+    def _omit_unset_lossy(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        if data.get("lossy") is None:
+            data.pop("lossy", None)
+        return data
 
 
 class NotebookItem(_Dto):

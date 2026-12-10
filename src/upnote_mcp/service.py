@@ -59,7 +59,6 @@ from upnote_mcp.create import (
 from upnote_mcp.markdown import MarkdownError, text_to_markdown, to_markdown
 from upnote_mcp.models import (
     CreateNoteOut,
-    MarkdownNoteDetail,
     NotebookItem,
     NotebookList,
     NoteDetail,
@@ -633,10 +632,9 @@ class NoteService:
     ) -> NoteDetail:
         content = text[off:end]
         more = end < total
-        extra = {} if lossy is None else {"lossy": lossy}
-        cls = NoteDetail if lossy is None else MarkdownNoteDetail
-        return cls(  # type: ignore[call-arg]
-            **extra,
+        return NoteDetail(
+            contentFormat="plain" if lossy is None else "markdown",
+            lossy=lossy,
             id=rec.id,
             title=_clip(rec.title, MAX_TITLE_LEN),
             content=content,

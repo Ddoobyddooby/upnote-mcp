@@ -264,3 +264,154 @@ def test_text_fallback_escapes_and_makes_paragraphs():
 def test_text_fallback_cannot_inject_html_or_links():
     out = text_to_markdown("<script>x</script> [t](javascript:alert(1)) <https://x.example>")
     assert not re.search(r"(?<!\\)[<\[\]]", out)  # no tag, no link syntax
+
+
+# ---------------------------------------------------------------- QA findings 1-4 (M-01 review)
+
+
+def _no_image_or_link_from_plain(out: str) -> bool:
+    """True when no unescaped '!' touches a '[' (an image) and the only links are generated."""
+    return re.search(r"(?<!\\)!\[", out) is None
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        (
+            '<div>wow!<a href="https://example.com/a">x</a></div>',
+            "wow\\![x](https://example.com/a)",
+        ),
+        ('<div>!<a href="https://example.com/a">x</a></div>', "\\![x](https://example.com/a)"),
+        (
+            '<div>hey!<a data-note-id="vis-1">n</a></div>',
+            "hey\\![n](upnote://x-callback-url/openNote?noteId=vis-1)",
+        ),
+        ('<div>ok!<a data-file-id="f">doc</a></div>', "ok\\![첨부: doc]"),
+        ('<div>ok!<img src="https://x.example/i.png"></div>', "ok\\![이미지]"),
+        (
+            '<div>a!<span><a href="https://example.com/a">x</a></span></div>',
+            "a\\![x](https://example.com/a)",
+        ),
+        ("<div>Hello! world!</div>", "Hello! world!"),  # a '!' that touches nothing stays plain
+        ('<div>x! <a href="https://example.com/a">y</a></div>', "x! [y](https://example.com/a)"),
+        (
+            '<div>\\!<a href="https://example.com/a">y</a></div>',
+            "\\\\\\![y](https://example.com/a)",
+        ),
+    ],
+)
+def test_plain_exclamation_before_a_link_never_becomes_an_image(html, expected):
+    out, _ = conv(html)
+    assert out == expected and _no_image_or_link_from_plain(out)
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        ('<div><img src="x">(javascript:alert(1))</div>', "[이미지]\\(javascript:alert(1))"),
+        (
+            '<div><a data-file-id="f">d</a>(https://evil.example)</div>',
+            "[첨부: d]\\(https://evil.example)",
+        ),
+        ("<div>(plain) paren</div>", "(plain) paren"),
+    ],
+)
+def test_text_after_a_bracket_token_cannot_extend_it_into_a_link(html, expected):
+    assert conv(html)[0] == expected
+
+
+def test_a_finished_link_followed_by_a_parenthesis_needs_no_escape():
+    out = conv('<div><a href="https://example.com/a">x</a>(more)</div>')[0]
+    assert out == "[x](https://example.com/a)(more)"
+
+
+def test_touching_code_spans_stay_two_spans():
+    assert conv("<div><code>a</code><code>b</code></div>")[0] == "`a` `b`"
+    assert conv("<div><code>a</code>x<code>b</code></div>")[0] == "`a`x`b`"
+
+
+HIDDEN_STYLES = [
+    "display: none /* c */", "display:none/**/", "display:/**/none", "/* x */display:none",
+    "DISPLAY : NONE !important", "display:none ! IMPORTANT", "color:red;display:none /*; x*/",
+    "visibility:hidden /* c */", "dis\\play:none", "display:none/* unterminated",
+    "display:none;/* a */ /* b */", "display\n:\nnone",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("style", HIDDEN_STYLES)
+def test_hidden_elements_are_dropped_even_with_css_comments_and_odd_spelling(style):
+    attr = style.replace('"', "&quot;")
+    html = (
+        f'<div>seen</div><div style="{attr}">SECRET</div>'
+        f'<div>after<span style="{attr}">SECRET</span></div>'
+    )
+    out, lossy = conv(html)
+    assert out == "seen\n\nafter" and lossy == ["unknown"]
+    code, _ = conv(f'<pre>a<span style="{attr}">SECRET</span>b</pre>')
+    assert code == "```\nab\n```"
+    inline, _ = conv(f'<div>x<code>c<span style="{attr}">SECRET</span>d</code></div>')
+    assert inline == "x`cd`"
+
+
+@pytest.mark.parametrize(
+    "style",
+    [
+        "display:block /* display:none */", "color:red; /* display:none */", "display: block",
+        "display:none-ish", "x-display:none", "color: none", "visibility: visible",
+    ],
+)  # fmt: skip
+def test_comments_and_lookalikes_do_not_hide_visible_elements(style):
+    out, _ = conv(f'<div style="{style}">visible</div>')
+    assert out == "visible"
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        "https://example.com/a~~~~b",
+        "https://example.com/****",
+        "https://example.com/~~~~~~~~",
+        "https://example.com/a****b~~~~c",
+    ],
+)
+def test_cleanup_never_touches_a_link_address(href):
+    assert conv(f'<div><a href="{href}">t</a></div>')[0] == f"[t]({href})"
+    out, _ = conv(f'<div>a<b>x</b><b>y</b> <a href="{href}">t</a></div>')
+    assert out == f"a**xy** [t]({href})"
+    out, _ = conv(f'<table><tr><td><a href="{href}">t</a></td><td>~~~~ ****</td></tr></table>')
+    assert f"[t]({href})" in out and "\\~\\~\\~\\~ \\*\\*\\*\\*" in out
+
+
+def test_literal_stars_and_tildes_stay_literal_next_to_emphasis():
+    out, _ = conv("<div>~~~~ **** <b>b</b><b>c</b> ~~~~<s>s</s><s>t</s></div>")
+    assert out == "\\~\\~\\~\\~ \\*\\*\\*\\* **bc** \\~\\~\\~\\~~~st~~"
+
+
+def _span_html(n: int) -> str:
+    return "<div>" + "".join(f"<span>w{i} </span>" for i in range(n)) + "</div>"
+
+
+def test_many_inline_pieces_scale_roughly_linearly():
+    def best(n: int) -> float:
+        html, runs = _span_html(n), []
+        for _ in range(3):
+            start = time.perf_counter()
+            conv(html)
+            runs.append(time.perf_counter() - start)
+        return min(runs)
+
+    small, large = best(10_000), best(80_000)
+    assert large / small < 11, (small, large)  # quadratic copying gave about 14x for 8x input
+
+
+def test_transparent_nesting_does_not_copy_per_level():
+    html = (
+        "<div>"
+        + "<span>" * 400
+        + "".join(f"w{i} " for i in range(60_000))
+        + "</span>" * 400
+        + "</div>"
+    )
+    start = time.perf_counter()
+    out, _ = conv(html)
+    assert time.perf_counter() - start < 5 and out.startswith("w0 w1")
