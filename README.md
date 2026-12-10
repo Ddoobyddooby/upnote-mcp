@@ -3,7 +3,7 @@
 
 English | [한국어](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/README.ko.md)
 
-> **Status: v0.6.3 (alpha, macOS and Windows).** Not affiliated with or endorsed by UpNote.
+> **Status: v0.7.0 (alpha, macOS and Windows).** Not affiliated with or endorsed by UpNote.
 > Unofficial: it only reads the local data of the UpNote desktop app.
 
 A read-only [MCP](https://modelcontextprotocol.io/) server that lets AI agent CLIs
@@ -39,7 +39,7 @@ claude mcp add upnote -- uvx upnote-mcp
 # Codex CLI
 codex mcp add upnote -- uvx upnote-mcp
 ```
-Pin a release with `uvx --from 'upnote-mcp==0.6.3' upnote-mcp` as the command. Remove with
+Pin a release with `uvx --from 'upnote-mcp==0.7.0' upnote-mcp` as the command. Remove with
 `claude mcp remove upnote` / `codex mcp remove upnote` (add `-s <scope>` for Claude Code if needed).
 (`pip install upnote-mcp` also works **[ran]**: 0.5.0 in a clean Python 3.12 venv on macOS, `upnote-mcp` entry point answered `initialize`; register the `upnote-mcp` command.)
 

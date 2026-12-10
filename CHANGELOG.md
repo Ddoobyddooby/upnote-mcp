@@ -5,6 +5,10 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-11 (alpha, macOS and Windows)
+
+Read notes as Markdown.
+
 ### Added
 - `get_note` accepts `format="markdown"` (default `"plain"`, unchanged). The note's stored HTML is converted to
   Markdown (headings, lists and checkboxes, quotes, code blocks, tables, bold/italic/strikethrough, links) and returned
