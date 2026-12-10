@@ -103,7 +103,14 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
    - 안전: HTML은 파싱만 하고 실행·원격 로드 없음. 재귀 대신 명시적 스택 또는 깊이 한도. 주소 허용 목록(http/https/mailto), 내부 링크 대상 가시성은 기존 정책 함수로 확인(숨김이면 글자만, 존재 비노출). 첨부·이미지는 자리 표시만, files.downloadURL·sourcePath 미사용.
    - 출력: `contentFormat: "markdown"`, `lossy: list[str]`(정렬·중복 제거, 후보 `color`·`highlight`·`font`·`align`·`collapse`·`image`·`attachment`·`mergedCell`·`formula`·`unknown`). 분할·버전 토큰·64KiB 제한은 Markdown 문자열 기준. plain 경로는 코드·응답 불변.
    - POC(구현 전): 이 Mac 실제 앱에서 합성 메모(`[upnote-mcp POC]` 접두, 서식 종류별)를 만들고 해당 메모의 html만 읽기 전용으로 확인해 매핑 규칙·fixture를 확정. 변환 방식(표준 라이브러리 html.parser 직접 구현 vs 의존성 추가) 결정. POC 메모는 사용자가 앱에서 삭제.
-   - 미확인: 접힌 섹션·수식·병합 셀의 실제 html, Windows 앱 html 동일성.
+   - POC 결과(2026-12-10, macOS 앱, 합성 `[upnote-mcp POC] Markdown 서식` 메모 + 사용자 수동 서식, html 읽기 전용, `[ 독서노트 ]` 템플릿은 태그 구조만 확인·내용 미기록):
+     - 첫 블록은 제목과 같은 `<h2>`(plain의 첫 줄 제목 중복과 같은 규칙으로 유지). 문단은 `<div>`, 빈 줄은 `<div><br></div>`. create_note `##`→`<h2>`, `###`→`<h3>`, `####`→`<h4>`이므로 왕복 일치를 위해 h2→`##`, h3→`###`, h4→`####`, h5→`#####`.
+     - 인라인: `<b>` `<i>` `<s>` `<code spellcheck>`. 목록 `<ul>/<ol>/<li>`, 중첩 목록은 `<li>` 다음 형제 `<ul>`(li 안이 아님). 체크박스 `<ul><li data-checked="true|false">`. 인용 `<blockquote>`(앞뒤 개행 포함 텍스트). 코드 `<pre data-code-language="python">`. 구분선 `<div><hr></div>`.
+     - 표 `<div class="shine-table-wrapper"><table><colgroup><col style=width>…<tbody><tr><th>…<td>`(thead 없음, 첫 행 th). 외부 링크 `<a href="https://…">`. 내부 링크 `<a href="upnote://…" data-note-id="…" data-non-editable="true">`. 이미지 `<img width src="http…">`(원격 URL, 블록 수준).
+     - 글자색 `<span class="shine-text-<색>">`, 형광펜 `<span class="shine-highlight-<색>">`, 정렬 `style="text-align: center"`(템플릿의 유일한 style 속성). 접기 `div.shine-collapsible-section[.shine-section-collapsed]` > `.shine-section-title-wrapper .shine-section-title-inner`(제목, 안에 h3 가능) + `.shine-section-content-inner`(내용, 여러 개 가능). placeholder 속성(`data-upnote-placeholder*`)은 무시.
+     - 템플릿 구조: h2·h3(+b)·div·hr·접기 섹션·ul 및 text-align → 접기는 제목+내용으로 펼치고 `collapse`, 정렬은 `align`으로 `lossy` 보고하면 구조(제목·굵게·구분선·목록)가 유지됨.
+     - 변환 방식 결정: 표준 라이브러리 `html.parser` 기반 직접 구현(새 의존성 없음, 명시적 스택으로 깊이 처리).
+   - 미확인: 수식·병합 셀·Windows 앱 html 동일성(Windows 확인은 QA 단계).
 
 ## 4. 사용자 접점
 CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README 설치/제거 가이드. GUI/시안/포트 없음. 양 CLI의 현재 버전별 로컬 stdio 등록 구문을 문서/실제 실행으로 검증한다. 앱 전체 디스크 권한을 일괄 부여하도록 강제하지 않는다.
