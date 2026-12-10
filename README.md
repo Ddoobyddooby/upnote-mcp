@@ -57,7 +57,7 @@ Full instructions (scopes, configuration, removal, macOS permissions, Windows no
 | Tool | Purpose |
 |---|---|
 | `search_notes` | Literal keyword search in title, text and summary; optional notebook and date filters. Each hit has `matchCount` and up to 3 `snippets` (excerpts around matches in the text) |
-| `get_note` | Read one note as plain text in chunks (`contentFormat: "plain"`) |
+| `get_note` | Read one note in chunks. Default `format="plain"` (plain text, `contentFormat: "plain"`); `format="markdown"` converts the note's formatting to Markdown (`contentFormat: "markdown"`) and adds a `lossy` list; see below |
 | `list_notes` | List notes (including uncategorized ones), all or per notebook; optional date filters |
 | `list_notebooks` | Accessible notebooks with the verified hierarchy |
 | `list_tags` | Accessible tags with note counts |
@@ -101,6 +101,18 @@ also run `search_notes` for the date in several notations *without* date filters
 around each match; `…` marks a cut end; `matchCount` counts matches in the text, at most 999) before calling
 `get_note`. A title- or summary-only match has no snippets.
 
+### Reading a note as Markdown
+`get_note` with `format="markdown"` (default `"plain"`, unchanged) returns the note body as Markdown, split into
+chunks like plain text (`offset` and the version token count Markdown characters). Shown as Markdown: headings,
+paragraphs and line breaks, bold, italic, strikethrough, bullet, numbered and nested lists, checkboxes with their state,
+quotes, code blocks (with language) and inline code, horizontal rules and tables (merged cells are expanded). Links:
+`http`, `https` and `mailto` addresses are kept, other addresses become plain text; a link to another note that the
+server may show becomes an `upnote://x-callback-url/openNote?noteId=<id>` link, otherwise plain text. Images and
+attachments appear only as placeholders (`[이미지]` and `[첨부: <link text>]`, where the text is what the note already shows; no file name, path or address from the database), never as addresses or files.
+Not reproduced, and listed in the response's `lossy` array when present: `color`, `highlight`, `font`, `align`,
+`collapse`, `image`, `attachment`, `mergedCell`, `formula`, `unknown` (an unrecognized tag keeps its text), `fallback`.
+Locked and hidden notes still give `not_found`; sizes, the 64 KiB limit and error codes are as for plain text.
+
 Errors are returned as `{"code": ..., "message": ...}`:
 `invalid_argument`, `not_found` (missing and protected notes look identical), `note_changed`,
 `response_too_large`, `internal`, `app_unavailable` (`create_note` could not open UpNote), and source errors `source_missing`, `permission_denied`,
@@ -123,6 +135,8 @@ Errors are returned as `{"code": ..., "message": ...}`:
 Example prompts (use your own note titles; nothing below is real data):
 - "Search my UpNote notes for 'meeting notes' and show where it appears." (`search_notes`, snippets)
 - "Read my note about the weekly plan and summarize it." (`search_notes`, then `get_note`)
+- "Read my reading-note template as Markdown and create a new note with the same structure." (`get_note` with
+  `format="markdown"`, then `create_note`; see the lossy list for what is not carried over)
 - "Which notes did I edit last week?" or "What did I do on 2024-08-21?" (`list_notes` date filters, `search_notes`)
 - "List my notebooks, then show the notes in 'Projects'." (`list_notebooks`, `list_notes`)
 - "Open my 'Projects' notebook in UpNote." (`open_notebook`; the app comes to the front)

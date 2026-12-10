@@ -55,7 +55,7 @@ codex mcp add upnote -- uv run --directory "$PWD" upnote-mcp
 | Tool | 용도 |
 |---|---|
 | `search_notes` | 제목·본문·요약에서 문자 그대로 키워드 검색. 노트북·날짜 필터 선택 가능. 각 결과에 `matchCount`와 최대 3개의 `snippets`(본문 일치 주변 발췌)가 있음 |
-| `get_note` | 메모 하나를 일반 텍스트로 나누어 읽기 (`contentFormat: "plain"`) |
+| `get_note` | 메모 하나를 나누어 읽기. 기본 `format="plain"`(일반 텍스트, `contentFormat: "plain"`), `format="markdown"`이면 메모의 서식을 Markdown으로 변환(`contentFormat: "markdown"`)하고 `lossy` 목록을 추가. 아래 참고 |
 | `list_notes` | 메모 목록(미분류 포함), 전체 또는 노트북별. 날짜 필터 선택 가능 |
 | `list_notebooks` | 접근 가능한 노트북과 검증된 계층 구조 |
 | `list_tags` | 접근 가능한 태그와 메모 수 |
@@ -90,6 +90,15 @@ codex mcp add upnote -- uv run --directory "$PWD" upnote-mcp
 발췌 최대 3개, `…`는 잘린 끝, `matchCount`는 본문 일치 수로 최대 999)를 읽은 뒤 `get_note`를 호출하라고 안내합니다. 제목·요약만 일치한 결과에는
 snippets가 없습니다.
 
+### 메모를 Markdown으로 읽기
+`get_note`에 `format="markdown"`(기본 `"plain"`은 그대로)을 주면 본문을 Markdown으로 반환하며, 일반 텍스트처럼 나누어 읽습니다
+(`offset`과 버전 토큰은 Markdown 글자 수 기준). Markdown으로 보이는 서식: 제목, 문단·줄바꿈, 굵게, 기울임, 취소선, 글머리·번호·중첩 목록,
+체크박스와 체크 상태, 인용, 코드 블록(언어 포함)·인라인 코드, 구분선, 표(병합 셀은 펼침). 링크: `http`·`https`·`mailto` 주소는 유지하고 그 밖의
+주소는 글자만 남깁니다. 서버가 보여줄 수 있는 다른 메모로의 링크는 `upnote://x-callback-url/openNote?noteId=<id>` 링크가 되고, 아니면 글자만
+남습니다. 이미지와 첨부는 자리 표시(`[이미지]`, `[첨부: 링크 글자]`)만 나옵니다. 링크 글자는 메모에 이미 보이는 글자이며, 데이터베이스의 파일명·경로·주소는 나오지 않습니다. 재현하지 않는 서식은 있으면 응답의 `lossy` 배열에 나열됩니다: `color`,
+`highlight`, `font`, `align`, `collapse`, `image`, `attachment`, `mergedCell`, `formula`, `unknown`(모르는 태그는 글자만 유지), `fallback`.
+잠긴·숨겨진 메모는 여전히 `not_found`이고, 크기·64 KiB 한도·오류 코드는 일반 텍스트와 같습니다.
+
 오류는 `{"code": ..., "message": ...}` 형태로 반환됩니다:
 `invalid_argument`, `not_found`(없는 메모와 보호된 메모는 구분되지 않음), `note_changed`,
 `response_too_large`, `internal`, `app_unavailable`(`create_note`가 UpNote를 열지 못함), 그리고 원본 오류 `source_missing`, `permission_denied`,
@@ -110,6 +119,8 @@ snippets가 없습니다.
 예시 프롬프트(자신의 메모 제목을 쓰세요. 아래는 실제 데이터가 아닙니다):
 - "내 UpNote 메모에서 'meeting notes'를 검색하고 어디에 나오는지 보여줘." (`search_notes`, snippets)
 - "주간 계획에 관한 메모를 읽고 요약해줘." (`search_notes`, 이어서 `get_note`)
+- "독서노트 템플릿을 Markdown으로 읽어서 같은 구조로 새 메모를 만들어줘." (`get_note`의 `format="markdown"`, 이어서
+  `create_note`; 옮겨지지 않는 서식은 `lossy` 목록 참고)
 - "지난주에 수정한 메모는?" 또는 "2024-08-21에 뭐 했지?" (`list_notes` 날짜 필터, `search_notes`)
 - "내 노트북을 나열하고 'Projects'의 메모를 보여줘." (`list_notebooks`, `list_notes`)
 - "UpNote에서 'Projects' 노트북을 열어줘." (`open_notebook`; 앱이 앞으로 옴)
