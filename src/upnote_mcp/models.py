@@ -64,6 +64,19 @@ class NoteDetail(_Dto):
     updatedAt: str | None  # noqa: N815
 
 
+class MarkdownNoteDetail(NoteDetail):
+    """``get_note(format="markdown")``: the same fields plus what the conversion could not keep.
+
+    ``contentFormat`` is "markdown"; ``content``, ``offset``, ``length``, ``totalLength`` and
+    ``version`` all refer to the Markdown string. ``lossy`` lists the kinds of formatting that
+    were not reproduced (color, highlight, font, align, collapse, image, attachment, mergedCell,
+    formula, fallback, unknown). It is absent from plain responses.
+    """
+
+    contentFormat: str = "markdown"  # noqa: N815
+    lossy: list[str]
+
+
 class NotebookItem(_Dto):
     id: str
     title: str

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from typing import Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -121,7 +122,11 @@ def register_tools(
             "10,000), cut at character boundaries; forcedSplit=true marks the rare cut inside "
             "one oversized character sequence. "
             "To continue, pass nextOffset as offset and the version returned by the first call "
-            "(required when offset > 0); a changed note returns note_changed." + DATA_NOTICE
+            "(required when offset > 0); a changed note returns note_changed. "
+            "format='markdown' returns Markdown instead (offset, limit and version then count the "
+            "Markdown, do not mix formats while continuing): images and attachments become "
+            "placeholders and `lossy` lists formatting that was not kept (color, highlight, "
+            "font, align, collapse, mergedCell, ...)." + DATA_NOTICE
         ),
     )
     def get_note(
@@ -129,8 +134,9 @@ def register_tools(
         offset: StrictInt = 0,
         limit: StrictInt = DEFAULT_CHUNK,
         version: StrictStr | None = None,
+        format: Literal["plain", "markdown"] = "plain",  # noqa: A002 - the documented name
     ) -> NoteDetail:
-        return _run(lambda: service.get_note(note_id, offset, limit, version))
+        return _run(lambda: service.get_note(note_id, offset, limit, version, format))
 
     @server.tool(
         **_read("List notes"),
