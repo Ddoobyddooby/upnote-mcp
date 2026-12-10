@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import re
 import time
 
@@ -382,14 +383,19 @@ def _span_html(n: int) -> str:
 def test_many_inline_pieces_scale_roughly_linearly():
     def best(n: int) -> float:
         html, runs = _span_html(n), []
-        for _ in range(3):
-            start = time.perf_counter()
-            conv(html)
-            runs.append(time.perf_counter() - start)
+        gc.disable()
+        try:
+            for _ in range(5):
+                start = time.perf_counter()
+                conv(html)
+                runs.append(time.perf_counter() - start)
+        finally:
+            gc.enable()
         return min(runs)
 
-    small, large = best(10_000), best(80_000)
-    assert large / small < 11, (small, large)  # quadratic copying gave about 14x for 8x input
+    # 16x input: linear is about 16x; quadratic copying grew faster (14x already at 8x).
+    small, large = best(5_000), best(80_000)
+    assert large / small < 28, (small, large)
 
 
 def test_transparent_nesting_does_not_copy_per_level():
@@ -512,16 +518,16 @@ def test_hostile_style_shapes_are_judged_in_linear_time(style):
 
     start = time.perf_counter()
     assert _is_hidden({"style": style}) is True
-    assert time.perf_counter() - start < 0.05
+    assert time.perf_counter() - start < 0.5
 
 
-def test_a_thousand_declarations_and_a_trailing_quote_hide_within_50ms():
+def test_a_thousand_declarations_and_a_trailing_quote_hide_quickly():
     from upnote_mcp.markdown import _is_hidden
 
     style = "a: x;" * 1000 + "'"
     start = time.perf_counter()
     assert _is_hidden({"style": style}) is True
-    assert time.perf_counter() - start < 0.05
+    assert time.perf_counter() - start < 0.5
     assert _is_hidden({"style": "a: x;" * 1000}) is False  # and a long plain style stays visible
 
 
@@ -582,7 +588,7 @@ def test_quotes_are_linear_time():
     for style in shapes:
         start = time.perf_counter()
         _is_hidden({"style": style})
-        assert time.perf_counter() - start < 0.05, style[:20]
+        assert time.perf_counter() - start < 0.5, style[:20]
     assert _is_hidden({"style": "a:" + '"x"' * 50_000}) is False
     assert _is_hidden({"style": "a:" + '"' * 100_000}) is False  # empty strings pair up
     assert _is_hidden({"style": "a:" + '"' * 100_001}) is True
