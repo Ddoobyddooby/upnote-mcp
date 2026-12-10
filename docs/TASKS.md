@@ -259,6 +259,13 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 - [ ] **M-01** claude-main 계약·POC, claude-1 변환기·연결 구현, claude-2 fixture·문서, codex-main 독립 QA(새 노출 정보: 링크 주소·내부 링크 ID라 보안 리뷰 필수) — `get_note(format="markdown")`(SPEC F-15, AC-15, PLAN 3절 15). 브랜치 feat/M-01-markdown.
   - 결정(사용자 2026-12-10): 추천안 승인 — `get_note`에 `format` 추가, 외부 링크 http/https/mailto만, 내부 링크는 보이는 대상만 openNote URL. Markdown으로 표현 가능한 서식만 지원(색·글꼴 등은 `lossy` 보고)으로 충분.
   - 순서: POC(합성 메모 html 구조·변환 방식 확정) → 구현·fixture → codex-main QA → 0.7.0 릴리스(D-09 절차, 별도 사용자 승인) → Plugin 고정 버전 갱신.
+- [x] **C-03** claude-main 조정, claude-1·claude-2 구현, 리뷰 codex-main(마지막 확인은 claude-review 대행) — Markdown 본문 `create_note`가 생성됐는데 `unconfirmed`로 보고되는 문제(PLAN 3절 10 C-03). 브랜치 fix/C-03-confirm-markdown.
+  - 원인(2026-12-10 분석): `body_key`가 저장 text에 남지 않는 `---`, 언어가 붙은 코드 펜스, 백슬래시 이스케이프를 몰라 키가 어긋남. 이미지는 저장 형태 미실측이라 범위 제외(미일치 유지).
+  - 구현: create.py `body_key`(코드 펜스 상태 추적, 가로줄·setext 밑줄 제거, ASCII 구두점 앞 백슬래시 제거). 시험 tests/test_create.py(구문별·음성·중복 오인 회귀·서비스 created 시험). CHANGELOG Unreleased Fixed.
+  - 리뷰(.codex-out/C-03-review.md): 첫 리뷰 High 3(이스케이프·펜스·setext·펜스 안 링크 오판으로 동명 오인 created) → 59d4cc7, 재리뷰 1 High(여러 줄 인라인 코드) → d0f8bd2, 재리뷰 2 High(들여쓴 코드) → 사용자 결정(2026-12-11) 재리뷰 한도 예외 추가 리뷰 1회 → 8cc1998·74e8bf5(펜스 밖 탭·연속 공백 4칸 있으면 원문 유지), 해소 확인 High(특수 줄 구분 문자) → 7f5b994(CRLF/CR/LF로만 분리, 특수 구분 문자 있으면 원문 유지). 해소 확인 2 **통과, 반영 보류 해제**(2026-12-11).
+  - 대행 사유: codex-main이 추가 리뷰 중 OpenAI 보안 요청 필터("This content can't be shown")로 진행 불가(2026-12-11) → claude-review 대행. 한계: 구현 탭과 같은 Claude 계열이라 사각지대가 겹칠 수 있음.
+  - 감수한 동작(사용자 결정): 여러 줄 인라인 구문·들여쓰기·탭·특수 줄 구분 문자가 있는 본문은 생성돼도 `unconfirmed`(안전 쪽). 이미지·엔티티 등 미실측 변환도 `unconfirmed`. 실제 앱 created 확인은 릴리스 후.
+  - 별도 추적(pre_existing, main에 이미 있음): `_BLOCK_MARK`의 `\s`가 NBSP·전각 공백을 공백으로 봐 `#\u00a0title` 등이 다른 본문의 동명 메모를 created로 확인 → 후속 C-04 후보(미배분).
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
