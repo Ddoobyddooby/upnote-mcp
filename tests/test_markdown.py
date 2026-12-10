@@ -461,8 +461,8 @@ def test_quotes_and_odd_characters_hide_instead_of_being_interpreted(style):
 
 @pytest.mark.parametrize(
     "style",
-    ["color:red /* c */", "x:y\\", "a:b'c'", "a:b;;c:d\\", "a:b@c", "a:b{c}", "a:b[c]", "a:b=c",
-     "a:\"b\"", "a:b/c", "a:b\u00e9", "a b", ":x", "a:", "color:red!", "url(a):b"],
+    ["color:red /* c */", "x:y\\", "a:b;;c:d\\", "a:b@c", "a:b{c}", "a:b[c]", "a:b=c",
+     "a:b/c", "a:b\u00e9", "a b", ":x", "a:", "color:red!", "url(a):b"],
 )  # fmt: skip
 def test_style_outside_the_plain_grammar_is_hidden(style):
     attr = style.replace('"', "&quot;")
@@ -530,3 +530,59 @@ def test_empty_pieces_are_allowed_and_the_value_must_start_after_strip():
     assert out == "v"
     assert conv('<div style="color:;">v</div>') == ("", ["unknown"])
     assert conv('<div style="color: !important">v</div>') == ("", ["unknown"])
+
+
+# ---------------------------------------------------------------- simple quoted strings allowed
+
+QUOTED_VISIBLE = [
+    'font-family:"Helvetica Neue", Arial, sans-serif',
+    "font-family:'Apple SD Gothic Neo'",
+    "font-family: 'a', \"b c\" ;color:red",
+    'font-family:""',
+    "font-family:''",
+    "content:'a-b, c.d 1'",
+    'font-family:"Noto Sans" !important',
+]
+
+
+@pytest.mark.parametrize("style", QUOTED_VISIBLE)
+def test_simple_quoted_values_keep_the_text_visible(style):
+    attr = style.replace('"', "&quot;")
+    out, lossy = conv(f'<div style="{attr}">visible</div>')
+    assert out == "visible" and ("font" in lossy) == style.startswith("font")
+    assert conv(f'<pre style="{attr}">a\nb</pre>')[0] == "```\na\nb\n```"
+
+
+QUOTED_HIDDEN = [
+    'font-family:"a\\b"', "font-family:'a\\'b'", 'font-family:"a;b"', 'font-family:"a\nb"',
+    'font-family:"a\tb"', 'font-family:"unclosed', "font-family:'unclosed", 'font-family:"a"b"',
+    "font-family:\"a'b\"", 'font-family:"a/*b*/"', 'font-family:"é"', 'font-family:"a(b)"',
+    'display:"none"', "display:'none'", 'display:"block"', "display: none, 'x'",
+    'visibility:"visible"', "visibility:'hidden'", "display:'a' 'b'", 'a:"x":"y"',
+    '--a:"/*";display:none;--b:"*/"', '--x:"a\\;b";display:none',
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("style", QUOTED_HIDDEN)
+def test_complex_or_ambiguous_quotes_and_quoted_display_values_hide(style):
+    attr = style.replace('"', "&quot;").replace("\n", "&#10;").replace("\t", "&#9;")
+    assert conv(f'<div>a</div><div style="{attr}">SECRET</div>') == ("a", ["unknown"])
+    code, _ = conv(f'<pre>a<span style="{attr}">SECRET</span>b</pre>')
+    assert code == "```\nab\n```"
+
+
+def test_quotes_are_linear_time():
+    from upnote_mcp.markdown import _is_hidden
+
+    shapes = [
+        "a:" + '"' * 100_000, "a:" + "''" * 100_000, "a:" + '"x"' * 50_000,
+        "a:" + "'" + "x" * 200_000, "a:" + '"' + " " * 200_000 + "'",
+        "a: x;" * 1000 + '"', "a:" + "'a' " * 50_000 + "'",
+    ]  # fmt: skip
+    for style in shapes:
+        start = time.perf_counter()
+        _is_hidden({"style": style})
+        assert time.perf_counter() - start < 0.05, style[:20]
+    assert _is_hidden({"style": "a:" + '"x"' * 50_000}) is False
+    assert _is_hidden({"style": "a:" + '"' * 100_000}) is False  # empty strings pair up
+    assert _is_hidden({"style": "a:" + '"' * 100_001}) is True

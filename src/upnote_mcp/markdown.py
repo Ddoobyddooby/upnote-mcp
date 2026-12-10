@@ -149,7 +149,13 @@ BOLD, ITALIC, STRIKE = (
 )
 
 _STYLE_PROP = re.compile(r"[a-z-]+", re.IGNORECASE)
-_STYLE_VALUE = re.compile(r"[a-z0-9 \t\n\r\f#%.,()-]+", re.IGNORECASE)
+# A value is a run of plain characters and simple quoted strings. The alternatives start with
+# different characters and the quoted bodies exclude the quote, so nothing can match two ways
+# (linear time). Inside quotes only letters, digits, space, comma, dot and hyphen: no backslash,
+# semicolon, nested quote, comment or line break.
+_STYLE_VALUE = re.compile(
+    r"""(?:[a-z0-9 \t\n\r\f#%.,()-]|"[a-z0-9 ,.-]*"|'[a-z0-9 ,.-]*')+""", re.IGNORECASE
+)
 _WS = re.compile(r"[ \t\n\r\f]+")
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f]")
 _SURROGATE = re.compile("[\ud800-\udfff]")
@@ -521,6 +527,10 @@ def _fence(node: _Node, ctx: _Ctx) -> str:
     return f"{fence}{info}\n{body}\n{fence}" if body else f"{fence}{info}\n{fence}"
 
 
+def _has_quote(value: str) -> bool:
+    return '"' in value or "'" in value
+
+
 def _declarations(style: str) -> list[tuple[str, str]] | None:
     """``(property, value)`` pairs (lower case, ``!important`` removed) when every declaration of
     the inline style uses the plain grammar, else ``None``. No CSS is interpreted beyond this.
@@ -545,7 +555,7 @@ def _declarations(style: str) -> list[tuple[str, str]] | None:
 def _is_hidden(attrs: dict[str, str]) -> bool:
     """Elements the app does not show (``hidden`` attribute, ``display:none``): plain text leaves
     them out, so Markdown must not reveal them either. Fail closed: a ``style`` outside the plain
-    grammar (quotes, comments, backslashes, odd characters) counts as hidden."""
+    grammar (comments, backslashes, complex quotes, odd characters) counts as hidden."""
     if "hidden" in attrs:
         return True
     style = attrs.get("style", "")
@@ -555,8 +565,9 @@ def _is_hidden(attrs: dict[str, str]) -> bool:
     if decls is None:
         return True
     return any(
-        (prop == "display" and value == "none")
-        or (prop == "visibility" and value in ("hidden", "collapse"))
+        # a quoted value for display/visibility is never judged by its content: hide (safe side)
+        (prop == "display" and (value == "none" or _has_quote(value)))
+        or (prop == "visibility" and (value in ("hidden", "collapse") or _has_quote(value)))
         for prop, value in decls
     )
 
