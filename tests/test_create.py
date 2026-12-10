@@ -668,23 +668,53 @@ def test_a_note_with_the_spaced_text_is_not_taken_for_a_code_request(request_tex
 
 # -- C-03: Markdown bodies the key could not match (rules, fences, backslash escapes) ----------
 
-# Stored forms are what the real app kept in the two failing requests (2026-12-10): no rule, no
-# fence line, no language word, no backslash. Texts below are invented with the same structure.
-BODY_1 = (
-    "## 개요\n\n**굵게** *기울임* ~~취소~~ `code` 😀\n\n"
-    "- 항목\n  - 하위\n1. 하나\n> 인용\n\n---\n\n"
-    "```python\nprint(1)\nif x:\n    pass\n```\n\n| 열1 | 열2 |\n|---|---|\n| a | b |\n\n"
-    "[링크](https://example.com)\n\n## 끝\n"
-)
+# BODY_1/STORED_1: the measured pair of the first failing request (synthetic POC note, macOS
+# app, 2026-12-10; the stored text is the part the app wrote at creation).
+# second one (escaped title, bold escaped sub-headings, a lone "-", several rules, curly quotes) in
+# invented words; its stored form follows the measured one: no rule, no escape, no trace of "-".
+BODY_1 = """## 제목 2단계
+
+### 제목 3단계
+
+#### 제목 4단계
+
+문단 하나. **굵게**, *기울임*, ~~취소선~~, `인라인 코드`, 특수문자 * _ [ ] # > | 그리고 이모지 📕.
+
+- 목록 1
+- 목록 2
+  - 중첩 목록
+1. 번호 1
+2. 번호 2
+
+> 인용 블록
+
+```python
+print("hello")
+```
+
+---
+
+| 열1 | 열2 |
+|---|---|
+| 가 | 나 |
+
+[외부 링크](https://example.com)"""
 STORED_1 = (
-    "개요\n\n굵게 기울임 취소 code 😀\n\n항목\n하위\n하나\n인용\n\n\n"
-    "print(1)\nif x:\n    pass\n\n열1\t열2\na\tb\n\n링크\n\n끝\n"
+    "제목 2단계\n제목 3단계\n제목 4단계\n"
+    "문단 하나. 굵게, 기울임, 취소선, 인라인 코드, 특수문자 * _ [ ] # > | 그리고 이모지 📕.\n"
+    "목록 1\n목록 2\n중첩 목록\n번호 1\n번호 2\n인용 블록\n"
+    'print("hello")\n열1\t열2\n가\t나\n외부 링크'
 )
 BODY_2 = (
-    "## \\[ 책 제목 \\]\n\n---\n\n### **\\[ 개 요 \\]**\n-\n---\n---\n\n"
-    "“인용” \\* \\_ \\# \\> \\|\n---\n"
+    "## \\[ 도서 제목 \\]\n\n도서 이미지\n\n이 책을 고른 이유와 첫인상\n\n---\n\n"
+    '### **\\[ 개 요 \\]**\n\n“핵심 주제”\n\n“핵심 메시지"\n\n-\n\n---\n\n'
+    "### **\\[ 목 차 \\]**\n\n---\n\n### **\\[ 요 약 \\]**\n\n### **장 제목**\n\n"
+    "『』, 저자, 책 이름, p.쪽\n\n---\n\n### \\[ 감 상 \\]\n\n---"
 )
-STORED_2 = "[ 책 제목 ]\n\n\n[ 개 요 ]\n\n\n\n“인용” * _ # > |\n\n"
+STORED_2 = (
+    "[ 도서 제목 ]\n도서 이미지\n이 책을 고른 이유와 첫인상\n[ 개 요 ]\n“핵심 주제”\n"
+    '“핵심 메시지"\n[ 목 차 ]\n[ 요 약 ]\n장 제목\n『』, 저자, 책 이름, p.쪽\n[ 감 상 ]\n'
+)
 
 
 @pytest.mark.parametrize(("request_text", "stored"), [(BODY_1, STORED_1), (BODY_2, STORED_2)])
