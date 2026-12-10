@@ -63,6 +63,19 @@ def _squash(text: str) -> str:
     return _SPACES.sub(" ", _DROPPED.sub("", text)).strip()
 
 
+_LINE_END = re.compile(r"\r\n|\r|\n")
+# str.splitlines() also cuts at these; CommonMark does not treat them as a line end
+_ODD_BREAKS = re.compile("[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
+
+
+def _split_lines(text: str) -> list[str]:
+    """Lines as CommonMark sees them: ``\\r\\n``, ``\\r`` and ``\\n`` only."""
+    lines = _LINE_END.split(text)
+    if lines and not lines[-1]:
+        lines.pop()  # a final line end opens no new line (as splitlines does)
+    return lines
+
+
 def _breaks_to_space(text: str) -> str:
     """UpNote stores a line that is only ``<br>`` as an empty line (measured 2026-12-08).
 
@@ -72,7 +85,7 @@ def _breaks_to_space(text: str) -> str:
     """
     if "`" in text or "~~~" in text:
         return text
-    lines = ["" if _BREAK_LINE.fullmatch(ln) else ln for ln in text.splitlines()]
+    lines = ["" if _BREAK_LINE.fullmatch(ln) else ln for ln in _split_lines(text)]
     return "\n".join(lines)
 
 
@@ -204,7 +217,9 @@ def body_key(text: str, markdown: bool) -> str:
         fence = ""  # the opening fence while inside a code block
         para = False  # the previous line is an open paragraph (a setext underline may follow)
         container = False  # in a list or quote until the next blank line (continuations unclear)
-        source = _breaks_to_space(text).splitlines()
+        if _ODD_BREAKS.search(text):
+            return _squash(text)  # a line separator Markdown ignores: keep everything
+        source = _split_lines(_breaks_to_space(text))
         if _crosses_lines(source):
             return _squash("\n".join(source))  # cannot judge line by line: keep everything
         for raw in source:

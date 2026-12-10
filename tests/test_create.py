@@ -820,6 +820,10 @@ def test_two_requests_with_the_same_title_do_not_confirm_each_other():
 # Each pair: a request, and the body of ANOTHER note that the fake app adds under the same title.
 # The old key turned both into the same words, so the other note was reported as "created".
 _OTHER_BODY_CASES = [
+    ("```\nA\x0c```\n\\# x\n```", "A\n# x"),  # odd separators are no line end: no closing fence
+    ("```\nA\x85```\n\\# x\n```", "A\n# x"),
+    ("```\nA\u2028```\n\\# x\n```", "A\n# x"),
+    ("a\x0b---", "a"),  # no setext underline: the line goes on
     (">     \\# literal", ">     # literal"),  # indented code after a quote mark
     ("-     \\# literal", "-     # literal"),  # after a list mark
     ("1.     \\# literal", "1.     # literal"),
