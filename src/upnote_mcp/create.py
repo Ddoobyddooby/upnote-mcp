@@ -139,6 +139,45 @@ def _inline(line: str) -> str:
     return re.sub(f"{_MASK_OPEN}(\\d+){_MASK_CLOSE}", lambda m: held[int(m.group(1))], text)
 
 
+def _unclosed(line: str) -> bool:
+    """True when ``line`` opens a code span or a link text ``[`` it does not close itself."""
+    i, n, depth = 0, len(line), 0
+    while i < n:
+        ch = line[i]
+        if ch == "\\" and i + 1 < n and line[i + 1] in _PUNCT:
+            i += 2
+        elif ch == "`":
+            run = _TICKS.match(line, i)
+            if run is None:
+                return True
+            width = run.end() - i
+            closer = next(
+                (m for m in _TICKS.finditer(line, run.end()) if m.end() - m.start() == width), None
+            )
+            if closer is None:
+                return True
+            i = closer.end()
+        else:
+            depth += (ch == "[") - (ch == "]" and depth > 0)
+            i += 1
+    return depth > 0
+
+
+def _crosses_lines(lines: list[str]) -> bool:
+    """Outside fences: does an inline construct (code span, link text) run past its line?
+
+    Block rules (rules, underlines, markers) cannot be judged line by line inside such a
+    construct, so the caller then keeps the whole body as written.
+    """
+    fence = ""
+    for raw in lines:
+        if fence:
+            fence = "" if _closes_fence(raw, fence) else fence
+        elif not (fence := _opens_fence(raw)) and _unclosed(raw):
+            return True
+    return False
+
+
 def body_key(text: str, markdown: bool) -> str:
     """Comparable form of a note body: what UpNote keeps when it converts ``text``.
 
@@ -155,7 +194,10 @@ def body_key(text: str, markdown: bool) -> str:
         fence = ""  # the opening fence while inside a code block
         para = False  # the previous line is an open paragraph (a setext underline may follow)
         container = False  # in a list or quote until the next blank line (continuations unclear)
-        for raw in _breaks_to_space(text).splitlines():
+        source = _breaks_to_space(text).splitlines()
+        if _crosses_lines(source):
+            return _squash("\n".join(source))  # cannot judge line by line: keep everything
+        for raw in source:
             if fence:
                 if _closes_fence(raw, fence):
                     fence = ""  # closing fence: no text of its own

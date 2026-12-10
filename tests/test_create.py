@@ -825,6 +825,11 @@ _OTHER_BODY_CASES = [
     pytest.param("```kept```\n\nrest", "rest", id="one-line-triple-backtick-is-inline-code"),
     pytest.param("# Heading\n===\nrest", "Heading\nrest", id="equals-line-under-atx-heading"),
     pytest.param("```txt\n[a](http://x.invalid)\n```", "a", id="link-syntax-inside-a-fence"),
+    pytest.param(
+        "`alpha\n\\# literal\nomega`", "alpha # literal omega", id="span-over-lines-escape"
+    ),
+    pytest.param("`alpha\n---\nomega`", "alpha omega", id="span-over-lines-rule"),
+    pytest.param("[alpha\n---\nomega](http://x.invalid)", "alpha omega", id="link-over-lines-rule"),
 ]
 
 
@@ -857,3 +862,22 @@ def test_body_key_fence_opening_follows_commonmark():
     assert _opens_fence("```python") == "```" and _opens_fence("~~~ a`b") == "~~~"
     assert _opens_fence("```kept```") == "" and _opens_fence("``` a`b") == ""
     assert _opens_fence("    ```") == ""  # four spaces: indented code, not a fence
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "`alpha\n\\# literal\nomega`",
+        "`alpha\n---\nomega`",
+        "[alpha\n---\nomega](http://x.invalid)",
+        "``a\n`b\n===\nc``",
+    ],
+)
+def test_body_key_keeps_a_body_whose_inline_construct_crosses_lines(request_text):
+    key = body_key(request_text, True)
+    assert any(mark in key for mark in ("\\#", "---", "==="))  # the lines survive as written
+    assert body_key(request_text, True) != stored_body_key("T\nalpha omega")
+
+
+def test_closed_inline_constructs_and_lone_brackets_are_still_normalized():
+    assert body_key("a [ ] b `c` [t](u)\n---\nd", True) == stored_body_key("T\na [ ] b c t\nd")
