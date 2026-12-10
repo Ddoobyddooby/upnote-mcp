@@ -14,7 +14,15 @@ from mcp.client.client import Client
 
 from tests.fakes import FakeSnapshot, FakeSource, note
 from upnote_mcp.config import ENV_ENABLE_CREATE, load_settings
-from upnote_mcp.create import MAX_URL_LEN, OpenError, body_key, note_url, open_url, stored_body_key
+from upnote_mcp.create import (
+    MAX_URL_LEN,
+    OpenError,
+    _opens_fence,
+    body_key,
+    note_url,
+    open_url,
+    stored_body_key,
+)
 from upnote_mcp.records import SourceError
 from upnote_mcp.server import create_server
 from upnote_mcp.service import NoteService, ServiceError
@@ -806,3 +814,46 @@ def test_two_requests_with_the_same_title_do_not_confirm_each_other():
     # the app now stores the OTHER body; the first note (before the call) must not count
     svc = NoteService(src, opener=_app_storing(src, STORED_1), wait_s=0.3, poll_s=0.01)
     assert svc.create_note("제목", BODY_2).status == "unconfirmed"
+
+
+# -- C-03 review (claude-main for codex-main): same-title notes with another body ----------------
+# Each pair: a request, and the body of ANOTHER note that the fake app adds under the same title.
+# The old key turned both into the same words, so the other note was reported as "created".
+_OTHER_BODY_CASES = [
+    pytest.param("\\# literal", "literal", id="escaped-heading-mark"),
+    pytest.param("`\\# literal`", "# literal", id="backslash-inside-code-span"),
+    pytest.param("```kept```\n\nrest", "rest", id="one-line-triple-backtick-is-inline-code"),
+    pytest.param("# Heading\n===\nrest", "Heading\nrest", id="equals-line-under-atx-heading"),
+    pytest.param("```txt\n[a](http://x.invalid)\n```", "a", id="link-syntax-inside-a-fence"),
+]
+
+
+@pytest.mark.parametrize(("request_text", "other_body"), _OTHER_BODY_CASES)
+def test_another_note_with_the_same_title_is_never_created(request_text, other_body):
+    src = FakeSource([])
+    svc = NoteService(src, opener=_app_storing(src, other_body), wait_s=0.3, poll_s=0.01)
+    out = svc.create_note("제목", request_text)
+    assert out.status == "unconfirmed" and out.id is None
+
+
+@pytest.mark.parametrize(
+    ("request_text", "stored_body"),
+    [
+        ("\\# literal", "# literal"),  # an escaped mark is text
+        ("`\\# literal`", "\\# literal"),  # a code span is kept as written
+        ("```kept```\n\nrest", "kept\n\nrest"),
+        ("# Heading\n===\nrest", "Heading\n===\nrest"),  # not an underline: the text stays
+        ("```txt\n[a](http://x.invalid)\n```", "[a](http://x.invalid)"),
+        ("Title\n===\n[l](u) `c` \\* x", "Title\nl c * x"),  # real setext and inline rules
+        ("- item\n===\nrest", "item\n===\nrest"),  # in a list the line is not trusted
+        ("`open\nstill code\\#`", "open\nstill code\\#"),  # a span the line cannot close
+    ],
+)
+def test_body_key_keeps_what_it_cannot_prove_to_be_markup(request_text, stored_body):
+    assert body_key(request_text, True) == stored_body_key("T\n" + stored_body)
+
+
+def test_body_key_fence_opening_follows_commonmark():
+    assert _opens_fence("```python") == "```" and _opens_fence("~~~ a`b") == "~~~"
+    assert _opens_fence("```kept```") == "" and _opens_fence("``` a`b") == ""
+    assert _opens_fence("    ```") == ""  # four spaces: indented code, not a fence

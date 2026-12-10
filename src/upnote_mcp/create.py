@@ -53,8 +53,6 @@ _LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)]*\)")  # [text](url) keeps "text"; 
 _TABLE_RULE = re.compile(r"^[\s|:\-]*\|[\s|:\-]*$")  # |---|:-:| (needs a pipe: "---" is not one)
 _DROPPED = re.compile("[|​*_`~]")  # table pipes, zero-width space, inline markers
 _BREAK_LINE = re.compile(r"<br\s*/?>\s*", re.IGNORECASE)  # a whole line, no leading space
-_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")  # CommonMark: a backslash before ASCII punctuation
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _RULE = re.compile(r"^ {0,3}(?:-[ \t]*){3,}$|^ {0,3}(?:\*[ \t]*){3,}$|^ {0,3}(?:_[ \t]*){3,}$")
 _SETEXT = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")  # heading underline under a text line
 _SPACES = re.compile(r"\s+")  # any whitespace run (incl. U+00A0 and line breaks) = one space
@@ -78,6 +76,69 @@ def _breaks_to_space(text: str) -> str:
     return "\n".join(lines)
 
 
+_OPEN_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_PUNCT = frozenset("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
+_TICKS = re.compile(r"`+")
+_MASK_OPEN, _MASK_CLOSE = "\ue000", "\ue001"
+
+
+def _opens_fence(line: str) -> str:
+    """The fence run when ``line`` opens a fenced code block, else "" (CommonMark 4.5: the info
+    string of a backtick fence holds no backtick, so a one-line ```code``` is inline code)."""
+    m = _OPEN_FENCE.match(line)
+    if not m or (m.group(1)[0] == "`" and "`" in m.group(2)):
+        return ""
+    return m.group(1)
+
+
+def _closes_fence(line: str, fence: str) -> bool:
+    m = _OPEN_FENCE.match(line)
+    return bool(
+        m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not m.group(2).strip()
+    )
+
+
+def _inline(line: str) -> str:
+    """Link text and backslash escapes outside code spans; code spans are kept exactly.
+
+    Anything it cannot place with certainty (a backtick run without its closer, which may be a
+    code span that goes on in the next line) is returned untouched, so information is kept
+    and the body ends as ``unconfirmed`` rather than as a wrong ``created``.
+    """
+    if _MASK_OPEN in line or _MASK_CLOSE in line:
+        return line
+    held: list[str] = []
+
+    def hold(piece: str) -> str:
+        held.append(piece)
+        return f"{_MASK_OPEN}{len(held) - 1}{_MASK_CLOSE}"
+
+    out: list[str] = []
+    i, n = 0, len(line)
+    while i < n:
+        ch = line[i]
+        if ch == "\\" and i + 1 < n and line[i + 1] in _PUNCT:
+            out.append(hold(line[i + 1]))  # an escaped mark is plain text, never syntax
+            i += 2
+        elif ch == "`":
+            run = _TICKS.match(line, i)
+            if run is None:  # unreachable: line[i] is a backtick
+                return line
+            width = run.end() - i
+            closer = next(
+                (m for m in _TICKS.finditer(line, run.end()) if m.end() - m.start() == width), None
+            )
+            if closer is None:
+                return line
+            out.append(hold(line[i : closer.end()]))  # the code span, backslashes and all
+            i = closer.end()
+        else:
+            out.append(ch)
+            i += 1
+    text = _LINK.sub(r"\1", "".join(out))
+    return re.sub(f"{_MASK_OPEN}(\\d+){_MASK_CLOSE}", lambda m: held[int(m.group(1))], text)
+
+
 def body_key(text: str, markdown: bool) -> str:
     """Comparable form of a note body: what UpNote keeps when it converts ``text``.
 
@@ -85,38 +146,41 @@ def body_key(text: str, markdown: bool) -> str:
     what the conversion may change (block markers of Markdown, inline markers, link targets)
     and treats any whitespace run as one space, so the words and their spacing stay. An
     unexpected conversion simply does not match, which ends in ``unconfirmed`` (the safe side).
+
+    Lines are handled in order: fenced code first (kept as it is), then block markers on the
+    line as written (an escaped marker is no marker), then links and escapes outside code spans.
     """
     if markdown:
         lines: list[str] = []
         fence = ""  # the opening fence while inside a code block
-        prev_text = False  # the previous line was ordinary text (a setext underline may follow)
-        for line in _LINK.sub(r"\1", _breaks_to_space(text)).splitlines():
-            m = _FENCE.match(line)
+        para = False  # the previous line is an open paragraph (a setext underline may follow)
+        container = False  # in a list or quote until the next blank line (continuations unclear)
+        for raw in _breaks_to_space(text).splitlines():
             if fence:
-                if (
-                    m
-                    and m.group(1)[0] == fence[0]
-                    and len(m.group(1)) >= len(fence)
-                    and (not line.strip().strip(fence[0]))
-                ):
+                if _closes_fence(raw, fence):
                     fence = ""  # closing fence: no text of its own
                 else:
-                    lines.append(line)  # code is stored as it is: no markers are taken off
+                    lines.append(raw)  # code is stored as it is: nothing is taken off
                 continue
-            if m:
-                fence = m.group(1)  # opening fence and its language word: no text of their own
-                prev_text = False
+            if not raw.strip():
+                para = container = False
+                lines.append("")
                 continue
-            if _RULE.match(line) or (prev_text and _SETEXT.match(line)):
-                prev_text = False  # a rule or a heading underline leaves no text
+            if fence := _opens_fence(raw):  # opening fence and its info word: no text of their own
+                para = False
                 continue
-            if _TABLE_RULE.match(line):  # UpNote drops the header separator row
+            if _RULE.match(raw) or (para and _SETEXT.match(raw)):
+                para = False  # a rule or a heading underline leaves no text
                 continue
-            line = _ESCAPE.sub(r"\1", line)
+            if _TABLE_RULE.match(raw):  # UpNote drops the header separator row
+                para = False
+                continue
+            line, marked = raw, False
             while m := _BLOCK_MARK.match(line):
-                line = line[m.end() :]
-            prev_text = bool(line.strip())
-            lines.append(line)
+                line, marked = line[m.end() :], True
+            container = container or marked
+            para = not container and "|" not in raw and (len(raw) - len(raw.lstrip(" "))) < 4
+            lines.append(_inline(line))
         text = "\n".join(lines)
     return _squash(text)
 
