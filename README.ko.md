@@ -2,7 +2,7 @@
 
 [English](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/README.md) | 한국어
 
-> **상태: v0.6.3 (알파, macOS·Windows).** UpNote와 제휴하거나 UpNote의 보증을 받은 프로젝트가 아닙니다.
+> **상태: v0.7.0 (알파, macOS·Windows).** UpNote와 제휴하거나 UpNote의 보증을 받은 프로젝트가 아닙니다.
 > 비공식입니다: UpNote 데스크톱 앱의 로컬 데이터만 읽습니다.
 
 AI 에이전트 CLI(Claude Code, Codex CLI)가 macOS·Windows의 UpNote 데스크톱 앱이 로컬에 저장한 메모를 검색하고 읽을 수 있게 하는
@@ -37,7 +37,7 @@ claude mcp add upnote -- uvx upnote-mcp
 # Codex CLI
 codex mcp add upnote -- uvx upnote-mcp
 ```
-릴리스를 고정하려면 명령으로 `uvx --from 'upnote-mcp==0.6.3' upnote-mcp`를 사용하세요. 제거는
+릴리스를 고정하려면 명령으로 `uvx --from 'upnote-mcp==0.7.0' upnote-mcp`를 사용하세요. 제거는
 `claude mcp remove upnote` / `codex mcp remove upnote`입니다(Claude Code에서 필요하면 `-s <scope>` 추가).
 (`pip install upnote-mcp`도 동작합니다 **[ran]**: macOS의 깨끗한 Python 3.12 venv에서 0.5.0, `upnote-mcp` 진입점이 `initialize`에 응답함. 설치된 `upnote-mcp` 명령을 등록하세요.)
 

@@ -116,7 +116,7 @@ loads MCP servers already in your `~/.codex/config.toml` during this run. The bl
 or the database file is missing, so a failed creation never falls through to another path.
 
 ### Claude Code plugin **[ran]**
-`plugins/upnote-mcp` is a thin plugin that runs a pinned release, `uvx upnote-mcp==0.6.3`, with no
+`plugins/upnote-mcp` is a thin plugin that runs a pinned release, `uvx upnote-mcp==0.7.0`, with no
 skills, hooks, agents or permission rules. This repository is also its marketplace, `ddooby-upnote`
 (unofficial). It is served from `main` on GitHub; a local clone also works as the source:
 ```sh

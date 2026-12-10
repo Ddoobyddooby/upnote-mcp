@@ -265,6 +265,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - QA(.codex-out/M-01-review.md): 첫 QA High 2(평문 '!'+링크→이미지, CSS 주석 숨김 우회)·Medium 2·Low 1 → 259df38, 재리뷰 1 High(CSS 16진수 이스케이프) → e24fe21, 재리뷰 2 High·Medium(CSS 문자열 안 주석 모양·이스케이프 세미콜론) → 사용자 결정(2026-12-11) 재리뷰 한도 예외 추가 리뷰 1회 → 991f9f7(CSS 해석 제거, 엄격한 단순 문법 밖 style은 숨김), 추가 리뷰 High(정규식 지수 역추적) → 7160d02(선언별 판정), 사용자 결정 '단순 따옴표 허용' → 160e146. 확인 **통과, 반영 보류 해제**(2026-12-11). CI 시간 시험 불안정(Low)은 기준 완화로 처리.
   - 대행 사유: codex-main이 추가 리뷰 중 OpenAI 보안 요청 필터로 진행 불가(2026-12-11) → claude-review 대행(차등 퍼징 tinycss2 대조 포함). 한계: 구현 탭과 같은 Claude 계열.
   - 실제 영향(claude-main 집계, 이 Mac, 읽기 전용·내용 미기록): 메모 571개 중 단순 문법 밖 style이 있는 메모 1개(style 3개) → 해당 부분은 Markdown에서 숨김+`unknown`(plain에서는 보임).
+  - 배포(사용자 승인 2026-12-11): M-01·C-03을 0.7.0으로 묶어 배포. 버전 PR(chore/R-070-version) → main CI → 태그 v0.7.0 → release.yml(pypi 승인) → PyPI·Registry 확인 → GitHub Release(pre-release) → uvx 확인 → Plugin 0.7.0.
   - 순서: POC(합성 메모 html 구조·변환 방식 확정) → 구현·fixture → codex-main QA → 0.7.0 릴리스(D-09 절차, 별도 사용자 승인) → Plugin 고정 버전 갱신.
 - [x] **C-03** claude-main 조정, claude-1·claude-2 구현, 리뷰 codex-main(마지막 확인은 claude-review 대행) — Markdown 본문 `create_note`가 생성됐는데 `unconfirmed`로 보고되는 문제(PLAN 3절 10 C-03). 브랜치 fix/C-03-confirm-markdown.
   - 원인(2026-12-10 분석): `body_key`가 저장 text에 남지 않는 `---`, 언어가 붙은 코드 펜스, 백슬래시 이스케이프를 몰라 키가 어긋남. 이미지는 저장 형태 미실측이라 범위 제외(미일치 유지).
