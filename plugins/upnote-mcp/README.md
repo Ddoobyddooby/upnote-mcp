@@ -8,7 +8,7 @@ read tools), and always for `create_note`.
 Unofficial; not affiliated with UpNote.
 
 Requirements: [uv](https://docs.astral.sh/uv/) on `PATH` (for `uvx`), the UpNote desktop app on macOS or Windows.
-See the main [INSTALL guide](../../docs/INSTALL.md) for permissions, configuration and troubleshooting.
+See the main [INSTALL guide](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md) for permissions, configuration and troubleshooting.
 
 ## Examples
 Example prompts (use your own note titles; nothing below is real data):
@@ -20,10 +20,10 @@ Example prompts (use your own note titles; nothing below is real data):
 - "Create a note 'Reading list' with these three books in my 'Books' notebook." (`create_note`; on with this plugin, and Claude Code asks for approval each time)
 
 ## Privacy and support
-Unofficial. What is read and where notes can go: [PRIVACY](../../PRIVACY.md) (the server makes no network calls;
+Unofficial. What is read and where notes can go: [PRIVACY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/PRIVACY.md) (the server makes no network calls;
 tool results go to your Claude model provider). Questions and bugs: [GitHub Issues](https://github.com/Ddoobyddooby/upnote-mcp/issues).
-Security problems: [report privately](../../docs/SECURITY.md#reporting-a-vulnerability). Testing with sample notes only:
-[REVIEWER](../../docs/REVIEWER.md).
+Security problems: [report privately](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/SECURITY.md#reporting-a-vulnerability). Testing with sample notes only:
+[REVIEWER](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/REVIEWER.md).
 
 ## Install
 The repository is also the plugin's marketplace, `ddooby-upnote` (unofficial), served from `main` on GitHub. The
