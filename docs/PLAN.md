@@ -98,6 +98,13 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
    - 리뷰 반영(I-02): 앵커 일치 우선 예산, 스냅 후 병합, 발췌 불가 일치 skip(같은 비분할 구간은 1회 판정, 서로 다른 불가 구간 8개 초과 시 포기), 첫 NUL 앞까지만 일치(SQLite LIKE와 동일), 한글 확장 초성 U+A960–A97C 클러스터, 발췌 lone surrogate→U+FFFD. 알려진 한계(사용자 위험 수용 2026-12-08): 600 초과 단일 묶음 안 일치는 발췌 없음, 그 묶음 가운데 일치 9개 이상이면 뒤 정상 일치 발췌도 빌 수 있음.
    - Tool 설명(I-03 흡수): search_notes에 snippets/matchCount 설명. 날짜 안내는 "createdAt/updatedAt은 메모 자체의 시각, 일지형(한 메모에 여러 날짜) 메모는 본문에서 날짜를 여러 표기(2024-08-21, 2024.08.21, 2024.8.21, 24.08.21, 8월 21일, 08/21, Aug 21)로 search_notes 하고 snippets를 읽은 뒤 필요할 때만 get_note".
 
+15. Markdown 본문 읽기(M-01, F-15, KI-B02 1차, 목표 v0.7.0). 사용자 결정(2026-12-10): `get_note`에 `format` 추가(새 Tool 없음), 외부 링크 주소는 http/https/mailto만, 내부 메모 링크는 보이는 대상만 `openNote` URL.
+   - 입력: `notes.html`(읽기 전용, 기존 가시성 필터 통과 레코드만). 변환은 결정론적 순수 함수(모듈 후보 `markdown.py`)로 서비스 계층에서 호출, transport와 분리. 매핑 후보는 3절 5(T-02 조사)의 h2~h5·ul/ol/li·li[data-checked]·table·pre>code[data-code-language]·blockquote·a[data-note-id]·a[data-file-id]/a[data-upnote-tag]·img·shine-* class·data-upnote-formula.
+   - 안전: HTML은 파싱만 하고 실행·원격 로드 없음. 재귀 대신 명시적 스택 또는 깊이 한도. 주소 허용 목록(http/https/mailto), 내부 링크 대상 가시성은 기존 정책 함수로 확인(숨김이면 글자만, 존재 비노출). 첨부·이미지는 자리 표시만, files.downloadURL·sourcePath 미사용.
+   - 출력: `contentFormat: "markdown"`, `lossy: list[str]`(정렬·중복 제거, 후보 `color`·`highlight`·`font`·`align`·`collapse`·`image`·`attachment`·`mergedCell`·`formula`·`unknown`). 분할·버전 토큰·64KiB 제한은 Markdown 문자열 기준. plain 경로는 코드·응답 불변.
+   - POC(구현 전): 이 Mac 실제 앱에서 합성 메모(`[upnote-mcp POC]` 접두, 서식 종류별)를 만들고 해당 메모의 html만 읽기 전용으로 확인해 매핑 규칙·fixture를 확정. 변환 방식(표준 라이브러리 html.parser 직접 구현 vs 의존성 추가) 결정. POC 메모는 사용자가 앱에서 삭제.
+   - 미확인: 접힌 섹션·수식·병합 셀의 실제 html, Windows 앱 html 동일성.
+
 ## 4. 사용자 접점
 CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README 설치/제거 가이드. GUI/시안/포트 없음. 양 CLI의 현재 버전별 로컬 stdio 등록 구문을 문서/실제 실행으로 검증한다. 앱 전체 디스크 권한을 일괄 부여하도록 강제하지 않는다.
 

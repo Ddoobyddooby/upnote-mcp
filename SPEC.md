@@ -112,6 +112,13 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 
 - [x] AC-14: 합성 데이터로 보이는 노트북은 URL 1회(정확한 인코딩), 없는/숨김(잠금·잠금 상위·비허용 스페이스·삭제) 노트북은 앱 실행 0회 같은 `notebook_not_found` 응답, 인자 검증(`notebook_id`만, 빈 값·과다 길이 `invalid_argument`), `UPNOTE_MCP_ENABLE_OPEN=0`이면 open_note와 함께 미노출, 실행 실패 `app_unavailable`, 원본 불변. 실제 앱: macOS(POC 2026-12-08 통과, 앱 종료 상태는 사용자 확인 2026-12-08), Windows(2026-12-09 통과: 앱 실행 중·종료 상태 모두 노트북 목록 표시, 없는 id `notebook_not_found`·앱 미접촉).
 
+### F-15 Markdown 본문 읽기 (사용자 승인 2026-12-10, KI-B02 1차)
+| ID | 기능 | 요구사항 | 경계 |
+|---|---|---|---|
+| F-15 | get_note Markdown | `get_note`에 선택 인자 `format`(`"plain"` 기본, `"markdown"`) 추가. `markdown`이면 `notes.html`을 확인된 규칙으로 Markdown으로 변환해 `contentFormat: "markdown"`과 빠진 서식 종류 목록 `lossy`를 함께 반환. 변환: 제목(h2~h5→`##`~), 문단·줄바꿈, 굵게·기울임·취소선, 목록·번호 목록·중첩, 체크박스와 체크 상태, 인용, 코드 블록(언어)·인라인 코드, 구분선, 표(병합 셀은 펼침). 외부 링크는 `http`·`https`·`mailto`만 주소 유지, 그 밖은 글자만. 내부 메모 링크는 대상이 보이는 메모면 `upnote://x-callback-url/openNote?noteId=<id>`, 아니면 글자만. 이미지·첨부는 `[이미지]`·`[첨부: 파일명]` 자리 표시. 분할 조회·버전 토큰·크기 제한·잠금 보호·오류 코드는 기존 get_note와 같고 offset은 Markdown 문자 기준 | `format` 생략·`plain`은 기존 응답과 동일. 색·형광펜·글꼴·정렬·접힘은 재현하지 않고 `lossy`로 보고. 다운로드 URL·로컬 경로·`file:`/`javascript:`/`data:` 주소·숨김 대상 ID·HTML 태그·스크립트 비노출. 노트북/일괄 Export·파일 저장·frontmatter·검색 Markdown화·첨부 다운로드 제외(후속) |
+
+- [ ] AC-15: 기존 plain 응답·테스트 불변. 합성 HTML fixture로 변환 서식 전부와 한국어·이모지·NBSP·ZWSP·Markdown 특수문자 이스케이프·빈 본문/NULL 확인. 실제 앱 합성 메모의 html 구조가 fixture와 일치(실데이터 fixture 금지)하고, 독서노트형 합성 템플릿을 Markdown으로 읽어 create_note로 재생성 시 제목·굵게·목록·인용 구조 유지. 보안: 다운로드 URL·로컬 경로·금지 스킴·숨김 메모/노트북 ID·HTML/스크립트 비노출, 잠금 메모 `not_found`. 견고성: 깊은 중첩(관측 45, 테스트 200+)·깨진 HTML·모르는 태그(글자 유지+`lossy`)·대형 본문에서 오류 없이 크기 제한 준수, 변환 실패는 고정 오류. `lossy`가 빠진 서식 종류를 정확히 보고. 5종 검증·CI 7개·macOS/Windows·codex-main 독립 QA.
+
 상세 계약과 검증 후보는 docs/KNOWLEDGE_INTEGRATION.md에 둔다. 기존 F-01~08과 AC-01~08은 변경하지 않는다.
 
 ## 5. CLI 경험
