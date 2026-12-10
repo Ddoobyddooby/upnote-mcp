@@ -259,6 +259,9 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 - [ ] **M-01** claude-main 계약·POC, claude-1 변환기·연결 구현, claude-2 fixture·문서, codex-main 독립 QA(새 노출 정보: 링크 주소·내부 링크 ID라 보안 리뷰 필수) — `get_note(format="markdown")`(SPEC F-15, AC-15, PLAN 3절 15). 브랜치 feat/M-01-markdown.
   - 결정(사용자 2026-12-10): 추천안 승인 — `get_note`에 `format` 추가, 외부 링크 http/https/mailto만, 내부 링크는 보이는 대상만 openNote URL. Markdown으로 표현 가능한 서식만 지원(색·글꼴 등은 `lossy` 보고)으로 충분.
   - 순서: POC(합성 메모 html 구조·변환 방식 확정) → 구현·fixture → codex-main QA → 0.7.0 릴리스(D-09 절차, 별도 사용자 승인) → Plugin 고정 버전 갱신.
+- [ ] **C-03** claude-main 조정, claude-1 구현, 리뷰 codex-main — Markdown 본문 `create_note`가 생성됐는데 `unconfirmed`로 보고되는 문제(PLAN 3절 10 C-03). 브랜치 fix/C-03-confirm-markdown.
+  - 원인(2026-12-10 분석): `body_key`가 저장 text에 남지 않는 `---`, 언어가 붙은 코드 펜스, 백슬래시 이스케이프를 몰라 키가 어긋남. 이미지는 저장 형태 미실측이라 범위 제외(미일치 유지).
+  - 구현: create.py `body_key`(코드 펜스 상태 추적, 가로줄·setext 밑줄 제거, ASCII 구두점 앞 백슬래시 제거). 시험 tests/test_create.py(구문별·음성·중복 오인 회귀·서비스 created 시험). CHANGELOG Unreleased Fixed.
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.

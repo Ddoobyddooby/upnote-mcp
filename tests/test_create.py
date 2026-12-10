@@ -438,10 +438,10 @@ def test_body_key_matches_link_and_table_results(request_text, stored_body):
     assert body_key(request_text, True) == stored_body_key("Title\n" + stored_body)
 
 
-def test_body_key_leaves_images_and_plain_rules_unmatched():
+def test_body_key_leaves_images_and_stray_equals_unmatched():
     # not converted by the key: such a body ends in "unconfirmed" (the safe side)
     assert body_key("![alt](pic.png)", True) != stored_body_key("T\nalt")
-    assert body_key("---", True) == "---"  # no pipe: not a table separator
+    assert body_key("===", True) == "==="  # no text line above: could be body text
 
 
 def test_body_key_edge_cases():
@@ -664,3 +664,115 @@ def test_a_note_with_the_spaced_text_is_not_taken_for_a_code_request(request_tex
 
     out = NoteService(src, opener=opener, wait_s=0.1, poll_s=0.01).create_note("T", request_text)
     assert out.status == "unconfirmed" and out.id is None
+
+
+# -- C-03: Markdown bodies the key could not match (rules, fences, backslash escapes) ----------
+
+# Stored forms are what the real app kept in the two failing requests (2026-12-10): no rule, no
+# fence line, no language word, no backslash. Texts below are invented with the same structure.
+BODY_1 = (
+    "## 개요\n\n**굵게** *기울임* ~~취소~~ `code` 😀\n\n"
+    "- 항목\n  - 하위\n1. 하나\n> 인용\n\n---\n\n"
+    "```python\nprint(1)\nif x:\n    pass\n```\n\n| 열1 | 열2 |\n|---|---|\n| a | b |\n\n"
+    "[링크](https://example.com)\n\n## 끝\n"
+)
+STORED_1 = (
+    "개요\n\n굵게 기울임 취소 code 😀\n\n항목\n하위\n하나\n인용\n\n\n"
+    "print(1)\nif x:\n    pass\n\n열1\t열2\na\tb\n\n링크\n\n끝\n"
+)
+BODY_2 = (
+    "## \\[ 책 제목 \\]\n\n---\n\n### **\\[ 개 요 \\]**\n-\n---\n---\n\n"
+    "“인용” \\* \\_ \\# \\> \\|\n---\n"
+)
+STORED_2 = "[ 책 제목 ]\n\n\n[ 개 요 ]\n\n\n\n“인용” * _ # > |\n\n"
+
+
+@pytest.mark.parametrize(("request_text", "stored"), [(BODY_1, STORED_1), (BODY_2, STORED_2)])
+def test_body_key_matches_the_c03_bodies(request_text, stored):
+    assert body_key(request_text, True) == stored_body_key("제목\n" + stored)
+
+
+@pytest.mark.parametrize(
+    ("request_text", "stored_body"),
+    [
+        (r"## \[ 책 제목 \]", "[ 책 제목 ]"),
+        (r"\* \_ \[ \] \# \> \| \\ \`", "* _ [ ] # > | \\ `"),
+        ("a\n---\nb", "a\nb"),  # rule
+        ("a\n***\n* * *\n___\n- - -\nb", "a\nb"),
+        ("Title\n===\nSub\n---\nbody", "Title\nSub\nbody"),  # setext underlines
+        ("```python\nprint(1)\n```", "print(1)"),
+        ("~~~js\nlet a;\n~~~", "let a;"),
+        ("````\n```\ninner\n```\n````", "```\ninner\n```"),  # longer fence closes only on >=
+        ("```\nunterminated", "unterminated"),
+        ("```\n---\n- x\n# not heading\n```", "---\n- x\n# not heading"),  # code stays as is
+        ("~~~\nx\n```\ny", "x\n```\ny"),  # another fence character does not close: code
+        ("```\nx\n``\ny\n```", "x\n``\ny"),  # a shorter run does not close: code
+    ],
+)
+def test_body_key_matches_what_the_app_keeps(request_text, stored_body):
+    assert body_key(request_text, True) == stored_body_key("T\n" + stored_body)
+
+
+@pytest.mark.parametrize(
+    ("request_text", "stored_body"),
+    [
+        ("```\nfoo\n```", "foo bar"),
+        ("a\n---\nb", "a\nc"),
+        ("```python\nx\n```", "python x"),  # the language word is not body text
+        ("```\n- x\n```", "x"),  # a code line keeps its marker; a list item does not
+        ("===", ""),  # no text line above: not an underline
+        ("![alt](pic.png)", "alt"),
+        (r"\a", "a"),  # a backslash before a letter is kept
+    ],
+)
+def test_body_key_still_refuses_what_it_cannot_prove(request_text, stored_body):
+    assert body_key(request_text, True) != stored_body_key("T\n" + stored_body)
+
+
+def test_plain_mode_is_not_touched_by_the_markdown_rules():
+    assert body_key("a\n---\nb", False) == "a --- b"
+    assert body_key(r"\[x\]", False) == r"\[x\]"
+    assert body_key("```py\nx\n```", False) == "py x"
+
+
+def _app_storing(src, stored_for):
+    def opener(url):
+        p = _params(url)
+        src.visible.append(
+            note(
+                f"n{len(src.visible)}",
+                p["title"],
+                text=f"{p['title']}\n{stored_for}",
+                created=time.time() * 1000,
+            )
+        )
+
+    return opener
+
+
+@pytest.mark.parametrize(("request_text", "stored"), [(BODY_1, STORED_1), (BODY_2, STORED_2)])
+def test_c03_bodies_are_reported_created(request_text, stored):
+    src = FakeSource([])
+    out = NoteService(src, opener=_app_storing(src, stored), wait_s=0.5, poll_s=0.01).create_note(
+        "제목", request_text
+    )
+    assert out.status == "created" and out.id
+
+
+def test_a_different_note_with_the_same_title_is_still_not_taken_for_ours():
+    # same title, same words except one: ours is not found, never a wrong "created"
+    src = FakeSource([])
+    other = STORED_1.replace("하나", "둘")
+    out = NoteService(src, opener=_app_storing(src, other), wait_s=0.3, poll_s=0.01).create_note(
+        "제목", BODY_1
+    )
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_two_requests_with_the_same_title_do_not_confirm_each_other():
+    src = FakeSource([])
+    svc = NoteService(src, opener=_app_storing(src, STORED_2), wait_s=0.3, poll_s=0.01)
+    assert svc.create_note("제목", BODY_2).status == "created"
+    # the app now stores the OTHER body; the first note (before the call) must not count
+    svc = NoteService(src, opener=_app_storing(src, STORED_1), wait_s=0.3, poll_s=0.01)
+    assert svc.create_note("제목", BODY_2).status == "unconfirmed"

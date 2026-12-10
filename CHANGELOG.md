@@ -5,6 +5,12 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `create_note` with a Markdown body that holds a horizontal rule (`---`), a fenced code block with a language
+  (```` ```python ````) or backslash escapes (`\[`, `\#`, ...) was created but reported `unconfirmed`. The body match
+  now ignores what UpNote does not keep (rules, fence lines, escaping backslashes). Anything it cannot prove still ends
+  as `unconfirmed`, never as a wrong `created` (C-03).
+
 ## [0.6.3] - 2026-12-10 (alpha, macOS and Windows)
 
 Preparation for the claude.ai plugin directory.

@@ -53,6 +53,10 @@ _LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)]*\)")  # [text](url) keeps "text"; 
 _TABLE_RULE = re.compile(r"^[\s|:\-]*\|[\s|:\-]*$")  # |---|:-:| (needs a pipe: "---" is not one)
 _DROPPED = re.compile("[|​*_`~]")  # table pipes, zero-width space, inline markers
 _BREAK_LINE = re.compile(r"<br\s*/?>\s*", re.IGNORECASE)  # a whole line, no leading space
+_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")  # CommonMark: a backslash before ASCII punctuation
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_RULE = re.compile(r"^ {0,3}(?:-[ \t]*){3,}$|^ {0,3}(?:\*[ \t]*){3,}$|^ {0,3}(?:_[ \t]*){3,}$")
+_SETEXT = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")  # heading underline under a text line
 _SPACES = re.compile(r"\s+")  # any whitespace run (incl. U+00A0 and line breaks) = one space
 
 
@@ -83,12 +87,35 @@ def body_key(text: str, markdown: bool) -> str:
     unexpected conversion simply does not match, which ends in ``unconfirmed`` (the safe side).
     """
     if markdown:
-        lines = []
+        lines: list[str] = []
+        fence = ""  # the opening fence while inside a code block
+        prev_text = False  # the previous line was ordinary text (a setext underline may follow)
         for line in _LINK.sub(r"\1", _breaks_to_space(text)).splitlines():
+            m = _FENCE.match(line)
+            if fence:
+                if (
+                    m
+                    and m.group(1)[0] == fence[0]
+                    and len(m.group(1)) >= len(fence)
+                    and (not line.strip().strip(fence[0]))
+                ):
+                    fence = ""  # closing fence: no text of its own
+                else:
+                    lines.append(line)  # code is stored as it is: no markers are taken off
+                continue
+            if m:
+                fence = m.group(1)  # opening fence and its language word: no text of their own
+                prev_text = False
+                continue
+            if _RULE.match(line) or (prev_text and _SETEXT.match(line)):
+                prev_text = False  # a rule or a heading underline leaves no text
+                continue
             if _TABLE_RULE.match(line):  # UpNote drops the header separator row
                 continue
+            line = _ESCAPE.sub(r"\1", line)
             while m := _BLOCK_MARK.match(line):
                 line = line[m.end() :]
+            prev_text = bool(line.strip())
             lines.append(line)
         text = "\n".join(lines)
     return _squash(text)
