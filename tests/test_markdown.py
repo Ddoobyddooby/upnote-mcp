@@ -354,18 +354,6 @@ def test_hidden_elements_are_dropped_even_with_css_comments_and_odd_spelling(sty
 
 
 @pytest.mark.parametrize(
-    "style",
-    [
-        "display:block /* display:none */", "color:red; /* display:none */", "display: block",
-        "display:none-ish", "x-display:none", "color: none", "visibility: visible",
-    ],
-)  # fmt: skip
-def test_comments_and_lookalikes_do_not_hide_visible_elements(style):
-    out, _ = conv(f'<div style="{style}">visible</div>')
-    assert out == "visible"
-
-
-@pytest.mark.parametrize(
     "href",
     [
         "https://example.com/a~~~~b",
@@ -439,35 +427,10 @@ def test_css_hex_escapes_cannot_smuggle_a_hidden_element(style):
     assert code == "```\nab\n```"
 
 
-@pytest.mark.parametrize(
-    "style",
-    ["display:n\\6fn", "\\64 isplay:block", "colo\\72:red", "display:\\62lock", "x\\64 isplay:none",
-     "font-family:\\22 Serif\\22 ", "content:\\\\", "display:none\\21 "],
-)  # fmt: skip
-def test_valid_escapes_that_do_not_hide_leave_the_element_visible(style):
-    attr = style.replace('"', "&quot;")
-    assert conv(f'<div style="{attr}">visible</div>')[0] == "visible"
-
-
 @pytest.mark.parametrize("style", ["color:red\\\n", "width:1px\\\r\n;", "display:block\\\n"])
 def test_a_style_that_still_holds_a_backslash_after_decoding_is_hidden(style):
     attr = style.replace("\r", "&#13;").replace("\n", "&#10;")
     assert conv(f'<div style="{attr}">x</div>') == ("", ["unknown"])
-
-
-def test_css_unescape_follows_the_standard():
-    from upnote_mcp.markdown import _css_decode
-    from upnote_mcp.markdown import _css_unescape as dec
-
-    assert dec("\\64 isplay") == "display" and dec("\\64isplay") == "display"
-    assert dec("\\41 B") == "AB" and dec("\\41B") == chr(0x41B)
-    assert dec("\\0 x") == "\ufffdx" and dec("\\110000 x") == "\ufffdx"
-    assert dec("\\d800 x") == "\ufffdx"
-    assert dec("a\\") == "a\ufffd" and dec("\\z\\*") == "z*" and dec("\\41\r\nb") == "Ab"
-    assert dec("\\1F600 x") == "\U0001f600x" and dec("\\1f600x") == chr(0x1F600) + "x"
-    assert dec("\\\\") == "\\"  # an escaped backslash is one backslash and valid
-    assert _css_decode("\\\\") == ("\\", False) and _css_decode("\\\\\n") == ("\\\n", False)
-    assert _css_decode("a\\\n") == ("a\\\n", True)  # backslash-newline is no escape
 
 
 def test_hidden_br_inside_code_adds_no_line_break():
@@ -475,3 +438,53 @@ def test_hidden_br_inside_code_adds_no_line_break():
     assert conv(f"<pre>{html}</pre>")[0] == "```\nabcd\ne\n```"
     assert conv(f"<div>x<code>{html}</code></div>")[0] == "x`abcd e`"
     assert conv(f"<div>{html}</div>")[0] == "abcd  \ne"
+
+
+# ---------------------------------------------------------------- re-review 2: plain grammar only
+
+RE2_QUOTED = [
+    '--a:"/*";display:none;--b:"*/"',
+    "--a:'/*';display: none;--b:'*/'",
+    '--x:"a\\;b";display:none',
+    '--x:"a\\3b display:none"',
+]
+
+
+@pytest.mark.parametrize("style", RE2_QUOTED)
+def test_quotes_and_odd_characters_hide_instead_of_being_interpreted(style):
+    attr = style.replace('"', "&quot;")
+    out, lossy = conv(f'<div>seen</div><div style="{attr}">SECRET</div>')
+    assert out == "seen" and lossy == ["unknown"]
+    code, _ = conv(f'<pre>a<span style="{attr}">SECRET</span>b</pre>')
+    assert code == "```\nab\n```"
+
+
+@pytest.mark.parametrize(
+    "style",
+    ["color:red /* c */", "x:y\\", "a:b'c'", "a:b;;c:d\\", "a:b@c", "a:b{c}", "a:b[c]", "a:b=c",
+     "a:\"b\"", "a:b/c", "a:b\u00e9", "a b", ":x", "a:", "color:red!", "url(a):b"],
+)  # fmt: skip
+def test_style_outside_the_plain_grammar_is_hidden(style):
+    attr = style.replace('"', "&quot;")
+    assert conv(f'<div style="{attr}">x</div>') == ("", ["unknown"])
+
+
+@pytest.mark.parametrize(
+    "style",
+    ["text-align: center;", "text-align:left", "color: red", "background-color: #FFEE00;",
+     "font-size: 14px; color: rgb(1, 2, 3)", "COLOR : Red ;", "margin:0 auto;", "", " ",
+     "font-size:12pt;line-height:1.5em;", "display:block", "display:none-ish", "visibility:visible",
+     "color:red !important", "width:50%;"],
+)  # fmt: skip
+def test_plain_styles_keep_their_text_visible(style):
+    out, _ = conv(f'<div style="{style}">visible</div>')
+    assert out == "visible"
+
+
+@pytest.mark.parametrize(
+    "style",
+    ["display:none", "DISPLAY : NONE ;", "display:none !important", "visibility:hidden",
+     "visibility:collapse;", "color:red;display:none", "display:none;color:red"],
+)  # fmt: skip
+def test_plain_hiding_declarations_still_hide(style):
+    assert conv(f'<div>a</div><div style="{style}">SECRET</div>')[0] == "a"

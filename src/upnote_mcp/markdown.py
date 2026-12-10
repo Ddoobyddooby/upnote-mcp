@@ -148,7 +148,11 @@ BOLD, ITALIC, STRIKE = (
     ),
 )
 
-_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+_SIMPLE_STYLE = re.compile(
+    r"[ \t\n\r\f]*(?:[a-z-]+[ \t\n\r\f]*:[ \t\n\r\f]*[a-z0-9 \t\n\r\f#%.,()-]+"
+    r"(?:![ \t\n\r\f]*important[ \t\n\r\f]*)?(?:;[ \t\n\r\f]*|\Z))*",
+    re.IGNORECASE,
+)
 _IMPORTANT = re.compile(r"\s*!\s*important\s*$")
 _WS = re.compile(r"[ \t\n\r\f]+")
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f]")
@@ -370,7 +374,7 @@ class _Ctx:
                 self.lossy.add("highlight")
             elif name.startswith("shine-collapsible-section"):
                 self.lossy.add("collapse")
-        for prop, value in _declarations(_style_readings(attrs.get("style", ""))[0][0]):
+        for prop, value in _declarations(attrs.get("style", "")) or []:
             if prop == "text-align":
                 if value not in ("", "left", "start", "initial", "inherit", "unset"):
                     self.lossy.add("align")
@@ -521,77 +525,36 @@ def _fence(node: _Node, ctx: _Ctx) -> str:
     return f"{fence}{info}\n{body}\n{fence}" if body else f"{fence}{info}\n{fence}"
 
 
-def _declarations(style: str) -> list[tuple[str, str]]:
-    """Lower-cased ``(property, value)`` pairs of an inline style (``!important`` removed)."""
+def _declarations(style: str) -> list[tuple[str, str]] | None:
+    """``(property, value)`` pairs (lower case, ``!important`` removed) when the inline style uses
+    only the plain grammar, else ``None``. No CSS is interpreted beyond this grammar."""
+    if not _SIMPLE_STYLE.fullmatch(style):
+        return None
     out = []
     for decl in style.split(";"):
         prop, _, value = decl.partition(":")
-        out.append((prop.strip().lower(), _IMPORTANT.sub("", value.strip().lower())))
+        if prop.strip():
+            out.append((prop.strip().lower(), _IMPORTANT.sub("", value.strip().lower())))
     return out
-
-
-_CSS_ESCAPE = re.compile(
-    r"\\(?:([0-9A-Fa-f]{1,6})(?:\r\n|[ \t\n\r\f])?|([^\n\r\f0-9A-Fa-f])|([\n\r\f])|\Z)"
-)
-
-
-def _css_decode(text: str) -> tuple[str, bool]:
-    """Decode CSS escapes the standard way. A backslash with 1-6 hex digits (and one optional
-    white space) is that code point (0, a surrogate or beyond U+10FFFF gives U+FFFD), a backslash
-    before any other character is that character, a lone backslash at the end is U+FFFD. A
-    backslash before a line break is no escape: it stays and the flag is set (caller fails
-    closed)."""
-    bad = False
-
-    def one(m: re.Match[str]) -> str:
-        nonlocal bad
-        if m.group(1):
-            code = int(m.group(1), 16)
-            if code == 0 or code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
-                return "\ufffd"
-            return chr(code)
-        if m.group(2):
-            return m.group(2)
-        if m.group(3):
-            bad = True
-            return m.group(0)
-        return "\ufffd"
-
-    return _CSS_ESCAPE.sub(one, text), bad
-
-
-def _css_unescape(text: str) -> str:
-    return _css_decode(text)[0]
-
-
-def _style_readings(style: str) -> list[tuple[str, bool]]:
-    """The inline style read in every plausible way: comments removed (an unterminated one runs
-    to the end, or only its opener is dropped), then CSS escapes decoded; each reading comes with
-    its "has an invalid escape" flag. Hiding checks use all of them (fail closed); the first one
-    is the normal reading."""
-    bare = _CSS_COMMENT.sub("", style)
-    readings = [bare.split("/*", 1)[0], bare.replace("/*", "")] if "/*" in bare else [bare]
-    return [_css_decode(r) for r in readings]
 
 
 def _is_hidden(attrs: dict[str, str]) -> bool:
     """Elements the app does not show (``hidden`` attribute, ``display:none``): plain text leaves
-    them out, so Markdown must not reveal them either. Fail closed: a style that still holds a
-    backslash after decoding (not a valid escape) counts as hidden."""
+    them out, so Markdown must not reveal them either. Fail closed: a ``style`` outside the plain
+    grammar (quotes, comments, backslashes, odd characters) counts as hidden."""
     if "hidden" in attrs:
         return True
     style = attrs.get("style", "")
     if not style:
         return False
-    for reading, invalid in _style_readings(style):
-        if invalid:
-            return True
-        for prop, value in _declarations(reading):
-            if (prop == "display" and value == "none") or (
-                prop == "visibility" and value in ("hidden", "collapse")
-            ):
-                return True
-    return False
+    decls = _declarations(style)
+    if decls is None:
+        return True
+    return any(
+        (prop == "display" and value == "none")
+        or (prop == "visibility" and value in ("hidden", "collapse"))
+        for prop, value in decls
+    )
 
 
 def _int_attr(attrs: dict[str, str], name: str, default: int, low: int, high: int) -> int:
