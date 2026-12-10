@@ -259,6 +259,9 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 - [ ] **M-01** claude-main 계약·POC, claude-1 변환기·연결 구현, claude-2 fixture·문서, codex-main 독립 QA(새 노출 정보: 링크 주소·내부 링크 ID라 보안 리뷰 필수) — `get_note(format="markdown")`(SPEC F-15, AC-15, PLAN 3절 15). 브랜치 feat/M-01-markdown.
   - 결정(사용자 2026-12-10): 추천안 승인 — `get_note`에 `format` 추가, 외부 링크 http/https/mailto만, 내부 링크는 보이는 대상만 openNote URL. Markdown으로 표현 가능한 서식만 지원(색·글꼴 등은 `lossy` 보고)으로 충분.
   - POC(2026-12-10, 사용자 허용: 이 Mac 합성 POC 메모 생성·html 읽기 전용, 사용자 수동 서식 추가, `[ 독서노트 ]` 템플릿 태그 구조만 확인): 통과, 매핑·변환 방식 확정(PLAN 3절 15). POC 메모는 사용자가 앱에서 삭제.
+  - 진행(2026-12-10): 구현 claude-1 d60d6ce·ec7aabe(pytest 1406, 신규 222, 음성 대조 3종), 문서 claude-2 f043c88·f6e4354, claude-main 9f93931(conversion_failed 문서). 첨부 자리 표시는 본문에 보이는 링크 글자만 사용(files 테이블 파일명·경로·URL 미사용).
+  - 실제 앱 확인(2026-12-10, macOS, claude-main, 읽기 전용): POC 메모 → 모든 매핑 서식 변환, lossy [align, collapse, color, highlight, image], 내부 링크 openNote URL, 이미지 주소 비노출. `[ 독서노트 ]` 템플릿 → 제목·굵은 소제목·구분선 유지, lossy [align, collapse]. 왕복(템플릿 Markdown → create_note `[upnote-mcp POC] 템플릿 왕복` → 재조회): plain에 역슬래시 없음, Markdown 구조 동일. 차이: 내용 없는 빈 목록 항목(`-`) 1개는 재생성 시 사라짐.
+  - 발견(별도 C-03): Markdown 서식 본문으로 create_note 시 2회 모두 메모는 생성됐으나 `unconfirmed`(10초 내 확인 실패). 0.6.3 기존 확인 로직(body_key) 문제로 추정, 조사 claude-1.
   - 순서: POC(합성 메모 html 구조·변환 방식 확정) → 구현·fixture → codex-main QA → 0.7.0 릴리스(D-09 절차, 별도 사용자 승인) → Plugin 고정 버전 갱신.
 
 ## 5. 후속 범위(미승인)
