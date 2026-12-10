@@ -37,7 +37,7 @@ claude mcp add upnote -- uvx upnote-mcp
 # Codex CLI
 codex mcp add upnote -- uvx upnote-mcp
 ```
-릴리스를 고정하려면 명령으로 `uvx --from 'upnote-mcp==0.5.0' upnote-mcp`를 사용하세요. 제거는
+릴리스를 고정하려면 명령으로 `uvx --from 'upnote-mcp==0.6.3' upnote-mcp`를 사용하세요. 제거는
 `claude mcp remove upnote` / `codex mcp remove upnote`입니다(Claude Code에서 필요하면 `-s <scope>` 추가).
 (`pip install upnote-mcp`도 동작합니다 **[ran]**: macOS의 깨끗한 Python 3.12 venv에서 0.5.0, `upnote-mcp` 진입점이 `initialize`에 응답함. 설치된 `upnote-mcp` 명령을 등록하세요.)
 
