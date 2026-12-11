@@ -39,6 +39,7 @@ import logging
 import re
 import time
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, tzinfo
@@ -83,7 +84,7 @@ from upnote_mcp.records import (
     SourceError,
     TimeRange,
 )
-from upnote_mcp.template import TemplateError, sanitize_template
+from upnote_mcp.template import TemplateError, format_signature, sanitize_template
 from upnote_mcp.timefilter import BadTime, format_time, parse_bound, system_zone, time_ms
 
 log = logging.getLogger("upnote_mcp")
@@ -877,8 +878,9 @@ class NoteService:
         with self._snap() as snap:
             state = snap.notebook_state() if wanted is not None or name is not None else None
             target_id, path = self._resolve_notebook(snap, state, wanted, name)
+            sig = None
             if template is not None:
-                text, key = self._template(snap, template)
+                text, key, sig = self._template(snap, template)
             else:
                 key = body_key(text, markdown)
             url = self._url(t, text, markdown, path)
@@ -895,15 +897,15 @@ class NoteService:
             sent_uncertain = True
         except Exception:  # noqa: BLE001 - unknown opener failure: delivery is unknown
             sent_uncertain = True
-        found = self._wait_new(t, key, started - CREATE_SKEW_MS, since, before, target_id)
+        found = self._wait_new(t, key, started - CREATE_SKEW_MS, since, before, target_id, sig)
         out = _outcome(t, found, target_id, sent_uncertain, self._wait_s)
         if known is not None:
             out = self._note_new_notebooks(out, known)
         return out
 
     @staticmethod
-    def _template(snap: Snapshot, note_id: str) -> tuple[str, str]:
-        """(cleaned HTML body, expected body key) of a visible template note.
+    def _template(snap: Snapshot, note_id: str) -> tuple[str, str, Counter[str]]:
+        """(cleaned HTML body, expected body key, its format signature) of a visible template.
 
         A hidden, locked or missing template is ``not_found`` like ``get_note`` (its existence is
         never revealed). The key is the template's plain text after its title line: the app keeps
@@ -924,7 +926,7 @@ class NoteService:
             ) from None
         if not body.strip():  # only a title, or an unclosed first <h2> that took the whole body
             raise ServiceError("invalid_argument", "template has no formatted body.")
-        return body, stored_body_key(rec.text)
+        return body, stored_body_key(rec.text), format_signature(body)
 
     def _url(self, title: str, text: str, markdown: bool, path: str | None) -> str:
         try:
@@ -1025,13 +1027,15 @@ class NoteService:
         since: float,
         before: set[str],
         notebook_id: str | None = None,
+        sig: Counter[str] | None = None,
     ) -> list[NoteRecord]:
         """New notes: not in ``before``, created at or after ``created_from``, body key ``key``.
 
         Notes with the same title but another body are other people's notes (or another
         request's): they are not candidates, so polling goes on. A single candidate that is
         not (yet) in ``notebook_id`` is awaited until the deadline, since the app may write
-        the note before its notebook link; then it is returned as it is.
+        the note before its notebook link; then it is returned as it is. With ``sig`` (a
+        template copy) a candidate's stored HTML must also keep the template's formatting.
         """
         deadline = time.monotonic() + self._wait_s
         while True:
@@ -1044,6 +1048,7 @@ class NoteService:
                         if r.id not in before
                         and (r.created_at_ms or 0) >= created_from
                         and stored_body_key(r.text) == key
+                        and (sig is None or _same_format(snap, r.id, sig))
                     ]
             except Exception:  # noqa: BLE001 - busy or unexpected: keep looking, never fail
                 new = []
@@ -1054,6 +1059,18 @@ class NoteService:
 
 
 # ------------------------------------------------------------------------------ utils
+
+
+def _same_format(snap: Snapshot, note_id: str, sig: Counter[str]) -> bool:
+    """Does the stored HTML of a candidate keep the template's formatting? A template copy
+    that lost it (or has no HTML) is no proof, so it is not a candidate."""
+    html = snap.get_note_html(note_id)
+    if html is None or not html.strip():
+        return False
+    try:
+        return format_signature(sanitize_template(html, snap.is_note_visible)) == sig
+    except TemplateError:
+        return False
 
 
 def _notebook_args(notebook_id: str | None, notebook: str | None) -> tuple[str | None, str | None]:

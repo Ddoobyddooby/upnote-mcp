@@ -927,22 +927,35 @@ def _tpl_src(**more) -> FakeSource:
     return src
 
 
-def _tpl_app(src: FakeSource, stored: str = "\n요약\n\n링크\n\n\n저자:\n\n", notebooks=()):
-    """Fake app for a template request: stores the plain text with other blank lines (POC)."""
+def _wrapped(title: str, sent: str) -> str | None:
+    """What the app stores (POC): its own title ``<h2>``, then the body inside one ``<div>``."""
+    return f"<h2>{title}</h2><div>{sent}</div>"
+
+
+def _tpl_app(
+    src: FakeSource,
+    stored: str = "\n요약\n\n링크\n\n\n저자:\n\n",
+    notebooks=(),
+    html=_wrapped,
+):
+    """Fake app for a template request: stores the plain text with other blank lines (POC)
+    and ``html(title, sent body)`` as the note's HTML (``None``: no HTML)."""
     urls: list[str] = []
 
     def opener(url):
         urls.append(url)
         p = _params(url)
+        nid = f"n{len(urls)}"
         src.visible.append(
             note(
-                f"n{len(urls)}",
+                nid,
                 p["title"],
                 text=f"{p['title']}\n{stored}",
                 created=time.time() * 1000,
                 notebooks=notebooks,
             )
         )
+        src.html[nid] = html(p["title"], p["text"])
 
     opener.urls = urls  # type: ignore[attr-defined]
     return opener
@@ -1079,3 +1092,83 @@ async def test_tool_passes_template_note_id():
         r = await c.call_tool("create_note", {"title": "T", "template_note_id": "tpl"})
     assert not r.is_error and len(app.urls) == 1
     assert _params(app.urls[0])["markdown"] == "false"
+
+
+# -- H-01 review finding 1: created needs the formatting, not only the words -------------------
+
+FMT_HTML = (
+    '<h2>양식</h2><div style="text-align: right;">머리</div>'
+    '<div class="shine-collapsible-section"><div class="shine-section-content-inner">'
+    "<div>접힌 글</div></div></div>"
+    "<table><tbody><tr><td>칸</td></tr></tbody></table>"
+)
+FMT_TEXT = "양식\n머리\n접힌 글\n칸\n"
+
+
+def _fmt_src() -> FakeSource:
+    src = FakeSource([note("fmt", "양식", text=FMT_TEXT)])
+    src.html["fmt"] = FMT_HTML
+    return src
+
+
+def _fmt_create(src: FakeSource, app, wait_s: float = 0.3):
+    return NoteService(src, opener=app, wait_s=wait_s, poll_s=0.01).create_note(
+        "새 양식", template_note_id="fmt"
+    )
+
+
+def test_app_variants_of_the_template_are_still_created():
+    def variant(title, sent):  # macOS POC: lone div in a section stripped, colgroup added
+        body = sent.replace("<div>접힌 글</div>", "접힌 글").replace(
+            "<table>", '<table><colgroup><col style="width: 200px;"></colgroup>'
+        )
+        return f"<h2>{title}</h2><div>{body}</div>"
+
+    src = _fmt_src()
+    out = _fmt_create(src, _tpl_app(src, stored="\n머리\n\n접힌 글\n칸\n", html=variant))
+    assert out.status == "created" and out.id == "n1"
+
+
+def test_same_words_without_the_formatting_stay_unconfirmed():
+    src = _fmt_src()
+    plain = lambda title, _sent: f"<h2>{title}</h2><div>머리</div><div>접힌 글</div><div>칸</div>"  # noqa: E731
+    out = _fmt_create(src, _tpl_app(src, stored="\n머리\n접힌 글\n칸\n", html=plain), 0.1)
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_a_copy_without_stored_html_stays_unconfirmed():
+    src = _fmt_src()
+    out = _fmt_create(src, _tpl_app(src, stored="\n머리\n접힌 글\n칸\n", html=lambda *_: None), 0.1)
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_an_unformatted_same_title_same_words_note_made_meanwhile_is_not_taken():
+    src = _fmt_src()
+
+    def other(url):  # our note never comes; someone else writes the same title and words
+        p = _params(url)
+        src.visible.append(
+            note(
+                "other",
+                p["title"],
+                text=f"{p['title']}\n머리\n접힌 글\n칸",
+                created=time.time() * 1000,
+            )
+        )
+        src.html["other"] = f"<h2>{p['title']}</h2><div>머리 접힌 글 칸</div>"
+
+    out = _fmt_create(src, other, 0.1)
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_format_signature_ignores_what_the_app_adds_and_counts_the_rest():
+    from upnote_mcp.template import format_signature
+
+    a = format_signature('<div class="shine-x" style="text-align: center;"><b>x</b><br></div>')
+    b = format_signature(
+        '<div><div class="shine-x" style="text-align: center;"><b>x</b></div></div>'
+        '<colgroup><col style="width: 9px;"></colgroup>'
+    )
+    assert a == b
+    assert a != format_signature("<div><b>x</b></div>")
+    assert a != format_signature('<div class="shine-x" style="text-align: right;"><b>x</b></div>')

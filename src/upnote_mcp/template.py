@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import html
 import re
+from collections import Counter
 from collections.abc import Callable
 from urllib.parse import quote
 
@@ -171,6 +172,38 @@ def _render(root: _Node, visible: Callable[[str], bool]) -> str:
         else:
             stack.append((child, 0, "", in_link))  # unknown tag: text only
     return _SURROGATE.sub("�", "".join(out))
+
+
+# what the app adds or drops on its own (body wrapper, column widths, a lone div inside a
+# collapsed section, line breaks): left out so a faithful copy still matches (POC 2026-12-11)
+_UNSIGNED = frozenset({"div", "colgroup", "col", "br"})
+
+
+def format_signature(clean_html: str) -> Counter[str]:
+    """Formatting fingerprint of ``sanitize_template`` output: tag counts (without
+    ``_UNSIGNED``), ``shine-`` class tokens and ``text-align`` values. Raises ``TemplateError``."""
+    try:
+        builder = _Builder()
+        builder.feed(clean_html)
+        builder.close()
+    except Exception:  # noqa: BLE001 - one fixed error, like sanitize_template
+        raise TemplateError("template could not be cleaned") from None
+    sig: Counter[str] = Counter()
+    stack: list[_Node] = [builder.root]
+    while stack:
+        node = stack.pop()
+        for child in node.children:
+            if isinstance(child, str):
+                continue
+            if child.tag not in _UNSIGNED:
+                sig["tag:" + child.tag] += 1
+            for cls in child.attrs.get("class", "").split():
+                sig["class:" + cls] += 1
+            for prop, val in _declarations(child.attrs.get("style", "")) or []:
+                if prop == "text-align":
+                    sig["align:" + val] += 1
+            stack.append(child)
+    return sig
 
 
 def sanitize_template(html_text: str, is_note_visible: Callable[[str], bool]) -> str:
