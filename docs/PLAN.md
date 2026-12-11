@@ -113,6 +113,13 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
      - 변환 방식 결정: 표준 라이브러리 `html.parser` 기반 직접 구현(새 의존성 없음, 명시적 스택으로 깊이 처리).
    - 미확인: 수식·병합 셀·Windows 앱 html 동일성(Windows 확인은 QA 단계).
 
+16. 템플릿 서식 그대로 메모 생성(H-01, F-16, 목표 v0.7.1). 사용자 결정(2026-12-11): 계약 A, 이미지 제거, 내용 채우기 제외, 버전 0.7.1(사용자 판단: Markdown 방식 서식 손실의 보완이라 수정 릴리스로 본다; 선택 인자 추가라 SemVer상 minor 후보였음을 기록).
+   - POC(2026-12-11, Windows, UpNote 앱, 사용자 허용): 문서에 없는 동작 — `note/new`의 `text`에 HTML을 넣으면 `markdown=false`·`true` 모두 HTML로 해석·저장된다. 합성 HTML(정렬·접기·글자색·형광펜·표·목록·굵게)은 저장 html에 그대로 남음(재조회 lossy [align, collapse, color, highlight]). 사용자 `[ 독서노트 ]` 템플릿 html(1,469자, 링크·이미지 없음, 템플릿 제목 `<h2>` 제외)로 `생성테스트` 생성 → 저장 html은 앱이 붙인 제목 `<h2>`와 본문 전체를 감싼 `<div>…</div>` 외 동일, 사용자가 화면에서 템플릿 양식 확인. plain `text`는 제목 줄 외 빈 줄(`\n`) 개수만 다름. 서버 확인은 3회 모두 `unconfirmed`(현 `body_key`가 HTML 본문을 모름, 메모는 생성됨). macOS 미확인.
+   - 계약(결정 A): `create_note(title, template_note_id=..., notebook_id|notebook)`. HTML은 서버 안에서만 읽고 정리해 넘긴다 — 모델에 HTML을 노출하지 않으므로 F-15의 HTML 비노출 원칙과 맞고, 모델이 임의 HTML을 넣을 수 없다. 대안 B(`get_note format="html"` + `create_note(html=...)`)는 내부 링크 ID·이미지/다운로드 URL이 모델로 가고 입력 HTML 전체를 검증해야 해 제외.
+   - 정리(허용 목록 초안): 태그 h2~h5·div·br·hr·b·i·s·u·code·pre·blockquote·ul·ol·li·span·table·colgroup·col·tbody·tr·th·td·a. 속성 `class`(`shine-` 접두만), `style`(`text-align: left|center|right|justify`만, M-01 단순 문법 판정 재사용), `data-checked`, `data-code-language`, `data-upnote-placeholder*`, `col width`. `a`는 http/https/mailto와 보이는 대상의 내부 링크만 href 유지(그 밖은 글자만), `img`는 제거(결정), `script`/`style` 요소와 내용은 제거, 그 밖 태그는 글자만. 템플릿 첫 블록이 `<h2>`면 제거.
+   - 확인: 기대 plain = 템플릿 `text`의 제목 줄 이후, 비교는 연속 줄바꿈을 하나로 접어 수행(POC 차이 흡수). 같은 제목·최근 생성·노트북 조건은 기존 확인 로직과 같다.
+   - 위험: 문서화되지 않은 앱 동작(앱 업데이트로 바뀔 수 있음), HTML 길이로 URL 32,000자 한도에 빨리 도달(초과 시 기존 `too_long`), 정리 규칙의 보안 리뷰.
+
 ## 4. 사용자 접점
 CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README 설치/제거 가이드. GUI/시안/포트 없음. 양 CLI의 현재 버전별 로컬 stdio 등록 구문을 문서/실제 실행으로 검증한다. 앱 전체 디스크 권한을 일괄 부여하도록 강제하지 않는다.
 
