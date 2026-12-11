@@ -121,7 +121,7 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
    - 계약(결정 A): `create_note(title, template_note_id=..., notebook_id|notebook)`. HTML은 서버 안에서만 읽고 정리해 넘긴다 — 모델에 HTML을 노출하지 않으므로 F-15의 HTML 비노출 원칙과 맞고, 모델이 임의 HTML을 넣을 수 없다. 대안 B(`get_note format="html"` + `create_note(html=...)`)는 내부 링크 ID·이미지/다운로드 URL이 모델로 가고 입력 HTML 전체를 검증해야 해 제외.
    - 정리(허용 목록 초안): 태그 h2~h5·div·br·hr·b·i·s·u·code·pre·blockquote·ul·ol·li·span·table·colgroup·col·tbody·tr·th·td·a. 속성 `class`(`shine-` 접두만), `style`(`text-align: left|center|right|justify`만, `col`은 `width: <숫자>px`도 허용(사용자 결정 2026-12-11), M-01 단순 문법 판정 재사용), `data-checked`, `data-code-language`, `data-upnote-placeholder*`, `col width`. `a`는 http/https/mailto와 보이는 대상의 내부 링크만 href 유지(그 밖은 글자만), `img`는 제거(결정), `script`/`style` 요소와 내용은 제거, 그 밖 태그는 글자만. 템플릿 첫 블록이 `<h2>`면 제거.
    - 확인: 기대 plain = 템플릿 `text`의 제목 줄 이후, 비교는 연속 줄바꿈을 하나로 접어 수행(POC 차이 흡수). 같은 제목·최근 생성·노트북 조건은 기존 확인 로직과 같다.
-   - 위험: 문서화되지 않은 앱 동작(앱 업데이트로 바뀔 수 있음), HTML 길이로 URL 32,000자 한도에 빨리 도달(초과 시 기존 `too_long`), 정리 규칙의 보안 리뷰.
+   - 위험: 문서화되지 않은 앱 동작(앱 업데이트로 바뀔 수 있음), HTML 길이로 URL 32,000자 한도에 빨리 도달(초과 시 기존 `invalid_argument`, 앱 실행 없음), 정리 규칙의 보안 리뷰.
 
 ## 4. 사용자 접점
 CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README 설치/제거 가이드. GUI/시안/포트 없음. 양 CLI의 현재 버전별 로컬 stdio 등록 구문을 문서/실제 실행으로 검증한다. 앱 전체 디스크 권한을 일괄 부여하도록 강제하지 않는다.
