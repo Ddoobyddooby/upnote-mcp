@@ -278,7 +278,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 별도 추적(pre_existing, main에 이미 있음): `_BLOCK_MARK`의 `\s`가 NBSP·전각 공백을 공백으로 봐 `#\u00a0title` 등이 다른 본문의 동명 메모를 created로 확인 → 후속 C-04 후보(미배분).
 
 ## 4.13 v0.7.1 템플릿 서식 그대로 메모 생성 (사용자 승인 2026-12-11)
-- [ ] **H-01** claude-main 계약·POC, 구현 claude-1(서버)·claude-2(시험·문서), codex-main 독립 QA(보안 리뷰 필수) — `create_note(template_note_id=...)`(SPEC F-16, AC-16, PLAN 3절 16). 브랜치 feat/H-01-template.
+- [x] **H-01** claude-main 계약·POC, 구현 claude-1(서버)·claude-2(시험·문서), codex-main 독립 QA(보안 리뷰 필수) — `create_note(template_note_id=...)`(SPEC F-16, AC-16, PLAN 3절 16). 브랜치 feat/H-01-template.
   - 배경: Markdown 방식(F-15 왕복)은 정렬·접기 섹션·빈 목록 항목이 빠짐. 사용자가 HTML 방식 결과를 화면으로 확인하고 "원했던 양식"이라고 판단(2026-12-11).
   - POC(2026-12-11, Windows, 사용자 허용): PLAN 3절 16. 시험 메모 `[upnote-mcp POC] html-false`·`html-true`·`생성테스트`(사용자가 앱에서 삭제).
   - macOS POC(2026-12-11, 사용자 허용): PLAN 3절 16. Windows와 같은 결과(HTML로 저장, lossy align·collapse·color·highlight, 템플릿 본문 html 동일·plain은 빈 줄만 다름, 노트북 id 지정 정상, 확인은 `unconfirmed`). Windows 기록에 없던 관찰: 앱 정규화(접기 내용 안 단일 div 제거, 표 colgroup 추가, Windows도 같은지 미확인) — 계약 A 영향 없음, 정리 규칙의 `col` style width는 허용으로 결정(아래 ⑤). 시험 메모 `[upnote-mcp POC] html-false`·`html-true`·`생성테스트-mac`(사용자가 앱에서 휴지통으로).
@@ -288,6 +288,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 실제 앱(2026-12-11, Windows, 사용자 허용): 합성 템플릿 복사 `created`, 저장 html 템플릿과 동일(열 너비 포함). 시험 메모 `[upnote-mcp POC] H-01 template`·`H-01 copy`(사용자가 앱에서 휴지통으로). macOS 실측은 사용자 결정으로 생략.
   - PR #56 병합(559c53d, CI 성공, 사용자 승인 2026-12-11).
   - 배포(사용자 승인 2026-12-11): 버전 PR(chore/R-071-version) → main CI → 태그 v0.7.1 → release.yml(pypi 승인) → PyPI·Registry 확인 → GitHub Release(pre-release) → uvx 확인 → Plugin 0.7.1.
+  - 0.7.1 배포 완료(2026-12-11, Windows): PR #57 병합(cdce279, main CI 성공) → 태그 v0.7.1 → release run 48718306220(사용자 pypi 승인): PyPI 0.7.1, MCP Registry 0.7.1 isLatest, GitHub pre-release v0.7.1(심사용 자산은 0.7.0 자산을 그대로 첨부, sha256 `9c606ba795d7af230f4e43d8fa48f17261d54beafa1152d02751756fa9807553`, 다운로드 일치. Windows에서 재생성하면 논리 내용은 같고 바이트만 달라 기존 해시 유지를 택함). 게시본 확인(`uvx --refresh upnote-mcp==0.7.1` + 자산): serverInfo 0.7.1, Tool 9개(CREATE=1, create_note `_meta` 승인 표식), create_note 인자에 `template_note_id`, get_note markdown 정상. Plugin 고정 버전 0.7.1은 같은 PR로 반영됨. 미확인: macOS 실측(사용자 결정으로 생략), 사용자 Plugin 갱신 후 실제 사용.
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
