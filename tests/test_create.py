@@ -23,7 +23,7 @@ from upnote_mcp.create import (
     open_url,
     stored_body_key,
 )
-from upnote_mcp.records import SourceError
+from upnote_mcp.records import NotebookRecord, SourceError
 from upnote_mcp.server import create_server
 from upnote_mcp.service import NoteService, ServiceError
 
@@ -407,7 +407,7 @@ async def test_tool_schema_lists_the_notebook_arguments():
     async with Client(create_server(FakeSource([]), create=True)) as c:
         tool = next(t for t in (await c.list_tools()).tools if t.name == "create_note")
         props = set(tool.input_schema["properties"])
-        assert props == {"title", "text", "markdown", "notebook_id", "notebook"}
+        assert props == {"title", "text", "markdown", "notebook_id", "notebook", "template_note_id"}
         assert tool.input_schema["required"] == ["title"]
         desc = tool.description or ""
         assert "ambiguous_notebook" in desc and "notebook_id" in desc and "misplaced" in desc
@@ -904,3 +904,322 @@ def test_body_key_keeps_a_body_whose_inline_construct_crosses_lines(request_text
 
 def test_closed_inline_constructs_and_lone_brackets_are_still_normalized():
     assert body_key("a [ ] b `c` [t](u)\n---\nd", True) == stored_body_key("T\na [ ] b c t\nd")
+
+
+# -- H-01: create_note(template_note_id=...) ------------------------------------------------
+
+TPL_HTML = (
+    '<h2>[ 독서노트 ]</h2><div style="text-align: center;" class="shine-x other">요약</div>'
+    '<div><script>alert(1)</script><img src="https://e.com/i.png">'
+    '<a href="javascript:alert(1)" onclick="x">링크</a></div>'
+    "<ul><li>저자:</li><li></li></ul>"
+)
+TPL_TEXT = "[ 독서노트 ]\n요약\n링크\n저자:\n"
+TPL_CLEAN = (
+    '<div style="text-align: center;" class="shine-x">요약</div>'
+    "<div>링크</div><ul><li>저자:</li><li></li></ul>"
+)
+
+
+def _tpl_src(**more) -> FakeSource:
+    src = FakeSource([note("tpl", "[ 독서노트 ]", text=TPL_TEXT), *more.get("notes", [])])
+    src.html["tpl"] = more.get("html", TPL_HTML)
+    return src
+
+
+def _wrapped(title: str, sent: str) -> str | None:
+    """What the app stores (POC): its own title ``<h2>``, then the body inside one ``<div>``."""
+    return f"<h2>{title}</h2><div>{sent}</div>"
+
+
+def _tpl_app(
+    src: FakeSource,
+    stored: str = "\n요약\n\n링크\n\n\n저자:\n\n",
+    notebooks=(),
+    html=_wrapped,
+):
+    """Fake app for a template request: stores the plain text with other blank lines (POC)
+    and ``html(title, sent body)`` as the note's HTML (``None``: no HTML)."""
+    urls: list[str] = []
+
+    def opener(url):
+        urls.append(url)
+        p = _params(url)
+        nid = f"n{len(urls)}"
+        src.visible.append(
+            note(
+                nid,
+                p["title"],
+                text=f"{p['title']}\n{stored}",
+                created=time.time() * 1000,
+                notebooks=notebooks,
+            )
+        )
+        src.html[nid] = html(p["title"], p["text"])
+
+    opener.urls = urls  # type: ignore[attr-defined]
+    return opener
+
+
+def test_template_sends_the_cleaned_html_as_plain_and_is_created():
+    src = _tpl_src()
+    app = _tpl_app(src)
+    out = NoteService(src, opener=app, wait_s=0.5, poll_s=0.01).create_note(
+        "새 독서노트", template_note_id="tpl", markdown=True
+    )
+    assert out.status == "created" and out.id == "n1"
+    p = _params(app.urls[0])
+    assert p == {"title": "새 독서노트", "text": TPL_CLEAN, "markdown": "false"}
+    dumped = out.model_dump_json()
+    assert "<div" not in dumped and "요약" not in dumped  # no HTML or body goes back
+
+
+def test_template_with_text_is_refused_before_reading_or_opening():
+    src = _tpl_src()
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", "body", template_note_id="tpl")  # type: ignore[arg-type]
+    assert _code(info) == "invalid_argument" and app.urls == []
+    assert ("html", "tpl") not in src.calls
+
+
+@pytest.mark.parametrize("bad", ["", "a\x00b", "x" * 200, 5])
+def test_template_id_shape_is_invalid_argument(bad):
+    src = _tpl_src()
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", template_note_id=bad)  # type: ignore[arg-type]
+    assert _code(info) == "invalid_argument" and app.urls == []
+
+
+def test_hidden_or_missing_template_is_not_found_without_opening():
+    src = _tpl_src()
+    src.hidden.append(note("locked", "L"))
+    src.html["locked"] = "<div>secret</div>"
+    for tid in ("locked", "missing"):
+        app = _tpl_app(src)
+        with pytest.raises(ServiceError) as info:
+            _svc(src, app).create_note("T", template_note_id=tid)
+        assert _code(info) == "not_found" and app.urls == []
+        assert "secret" not in info.value.message
+
+
+@pytest.mark.parametrize("html", [None, "", "  \n "])
+def test_template_without_html_is_invalid_argument(html):
+    src = _tpl_src(html=html)
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", template_note_id="tpl")
+    assert _code(info) == "invalid_argument" and app.urls == []
+    assert info.value.message == "template has no formatted body."
+
+
+@pytest.mark.parametrize(
+    "html", ["<h2>제목만</h2>", "  <h2>안 닫힌 제목<div>본문</div><ul><li>a</li></ul>"]
+)
+def test_template_empty_after_cleaning_is_invalid_argument_without_opening(html):
+    src = _tpl_src(html=html)
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", template_note_id="tpl")
+    assert _code(info) == "invalid_argument" and app.urls == []
+    assert info.value.message == "template has no formatted body."
+
+
+def test_template_that_cannot_be_cleaned_is_a_fixed_error_without_opening():
+    src = _tpl_src(html="<div>" * 2000 + "secret")
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", template_note_id="tpl")
+    assert _code(info) == "conversion_failed" and app.urls == []
+    assert "secret" not in info.value.message
+
+
+def test_template_too_long_for_the_url_is_refused():
+    src = _tpl_src(html="<div>" + "가" * (MAX_URL_LEN // 9) + "</div>")
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", template_note_id="tpl")
+    assert _code(info) == "invalid_argument" and app.urls == []
+
+
+def test_template_body_with_other_words_stays_unconfirmed():
+    src = _tpl_src()
+    app = _tpl_app(src, stored="\n요약\n다른 글\n")
+    out = NoteService(src, opener=app, wait_s=0.1, poll_s=0.01).create_note(
+        "새 노트", template_note_id="tpl"
+    )
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_template_into_a_notebook_and_misplaced():
+    src = _tpl_src()
+    src.notebooks = [NotebookRecord("nb1", "Notebook", None, 0, ("Notebook",))]
+    app = _tpl_app(src, notebooks=("nb1",))
+    out = NoteService(src, opener=app, wait_s=0.5, poll_s=0.01).create_note(
+        "A", template_note_id="tpl", notebook_id="nb1"
+    )
+    assert out.status == "created" and _params(app.urls[0])["notebook"] == "Notebook"
+    app2 = _tpl_app(src, notebooks=("other",))
+    out2 = NoteService(src, opener=app2, wait_s=0.1, poll_s=0.01).create_note(
+        "B", template_note_id="tpl", notebook_id="nb1"
+    )
+    assert out2.status == "misplaced"
+
+
+def test_template_link_to_a_visible_note_is_kept_hidden_one_is_text():
+    html = (
+        '<div><a href="upnote://x-callback-url/openNote?noteId=tpl" data-note-id="tpl">보임</a>'
+        '<a href="upnote://x-callback-url/openNote?noteId=locked" data-note-id="locked">숨김</a>'
+        "</div>"
+    )
+    src = _tpl_src(html=html)
+    src.hidden.append(note("locked", "L"))
+    app = _tpl_app(src)
+    NoteService(src, opener=app, wait_s=0.05, poll_s=0.01).create_note("T", template_note_id="tpl")
+    sent = _params(app.urls[0])["text"]
+    assert 'data-note-id="tpl"' in sent and "locked" not in sent and "숨김" in sent
+
+
+@pytest.mark.anyio
+async def test_tool_passes_template_note_id():
+    src = _tpl_src()
+    app = _tpl_app(src)
+    server = create_server(
+        create=True, service=NoteService(src, opener=app, wait_s=0.5, poll_s=0.01)
+    )
+    async with Client(server) as c:
+        r = await c.call_tool("create_note", {"title": "T", "template_note_id": "tpl"})
+    assert not r.is_error and len(app.urls) == 1
+    assert _params(app.urls[0])["markdown"] == "false"
+
+
+# -- H-01 review finding 1: created needs the formatting, not only the words -------------------
+
+FMT_HTML = (
+    '<h2>양식</h2><div style="text-align: right;">머리</div>'
+    '<div class="shine-collapsible-section"><div class="shine-section-content-inner">'
+    "<div>접힌 글</div></div></div>"
+    "<table><tbody><tr><td>칸</td></tr></tbody></table>"
+)
+FMT_TEXT = "양식\n머리\n접힌 글\n칸\n"
+
+
+def _fmt_src() -> FakeSource:
+    src = FakeSource([note("fmt", "양식", text=FMT_TEXT)])
+    src.html["fmt"] = FMT_HTML
+    return src
+
+
+def _fmt_create(src: FakeSource, app, wait_s: float = 0.3):
+    return NoteService(src, opener=app, wait_s=wait_s, poll_s=0.01).create_note(
+        "새 양식", template_note_id="fmt"
+    )
+
+
+def test_app_variants_of_the_template_are_still_created():
+    def variant(title, sent):  # macOS POC: lone div in a section stripped, colgroup added
+        body = sent.replace("<div>접힌 글</div>", "접힌 글").replace(
+            "<table>", '<table><colgroup><col style="width: 200px;"></colgroup>'
+        )
+        return f"<h2>{title}</h2><div>{body}</div>"
+
+    src = _fmt_src()
+    out = _fmt_create(src, _tpl_app(src, stored="\n머리\n\n접힌 글\n칸\n", html=variant))
+    assert out.status == "created" and out.id == "n1"
+
+
+def test_same_words_without_the_formatting_stay_unconfirmed():
+    src = _fmt_src()
+    plain = lambda title, _sent: f"<h2>{title}</h2><div>머리</div><div>접힌 글</div><div>칸</div>"  # noqa: E731
+    out = _fmt_create(src, _tpl_app(src, stored="\n머리\n접힌 글\n칸\n", html=plain), 0.1)
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_a_copy_without_stored_html_stays_unconfirmed():
+    src = _fmt_src()
+    out = _fmt_create(src, _tpl_app(src, stored="\n머리\n접힌 글\n칸\n", html=lambda *_: None), 0.1)
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_an_unformatted_same_title_same_words_note_made_meanwhile_is_not_taken():
+    src = _fmt_src()
+
+    def other(url):  # our note never comes; someone else writes the same title and words
+        p = _params(url)
+        src.visible.append(
+            note(
+                "other",
+                p["title"],
+                text=f"{p['title']}\n머리\n접힌 글\n칸",
+                created=time.time() * 1000,
+            )
+        )
+        src.html["other"] = f"<h2>{p['title']}</h2><div>머리 접힌 글 칸</div>"
+
+    out = _fmt_create(src, other, 0.1)
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_format_signature_ignores_what_the_app_adds_and_counts_the_rest():
+    from upnote_mcp.template import format_signature
+
+    a = format_signature('<div class="shine-x" style="text-align: center;"><b>x</b><br></div>')
+    b = format_signature(
+        '<div><div class="shine-x" style="text-align: center;"><b>x</b></div></div>'
+        '<colgroup><col style="width: 9px;"></colgroup>'
+    )
+    assert a == b
+    assert a != format_signature("<div><b>x</b></div>")
+    assert a != format_signature('<div class="shine-x" style="text-align: right;"><b>x</b></div>')
+
+
+# -- H-01 re-review 1: the signature follows document order and where attributes sit ---------
+
+ORD_HTML = (
+    '<h2>순서</h2><div style="text-align: left;">가</div><div style="text-align: right;">나</div>'
+    '<div class="shine-text-red">다</div><div><b>라</b></div><ul><li>마</li></ul>'
+)
+ORD_TEXT = "순서\n가\n나\n다\n라\n마\n"
+ORD_SENT = (
+    '<div style="text-align: left;">가</div><div style="text-align: right;">나</div>'
+    '<div class="shine-text-red">다</div><div><b>라</b></div><ul><li>마</li></ul>'
+)
+
+
+def _ord_create(stored_html: str, wait_s: float = 0.1):
+    src = FakeSource([note("ord", "순서", text=ORD_TEXT)])
+    src.html["ord"] = ORD_HTML
+    app = _tpl_app(
+        src, stored="\n가\n나\n다\n라\n마\n", html=lambda t, _s: f"<h2>{t}</h2>{stored_html}"
+    )
+    out = NoteService(src, opener=app, wait_s=wait_s, poll_s=0.01).create_note(
+        "새 순서", template_note_id="ord"
+    )
+    return out, _params(app.urls[0])["text"]
+
+
+def test_order_template_copied_faithfully_is_created():
+    out, sent = _ord_create(f"<div>{ORD_SENT}</div>", 0.5)
+    assert sent == ORD_SENT and out.status == "created"
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        # alignments swapped between the two paragraphs
+        ORD_SENT.replace("left", "TMP").replace("right", "left").replace("TMP", "right"),
+        # the class moved to another element
+        ORD_SENT.replace(
+            '<div class="shine-text-red">다</div><div><b>라</b></div>',
+            '<div>다</div><div class="shine-text-red"><b>라</b></div>',
+        ),
+        # elements in another order (bold paragraph before the list moved after it)
+        ORD_SENT.replace(
+            "<div><b>라</b></div><ul><li>마</li></ul>", "<ul><li>마</li></ul><div><b>라</b></div>"
+        ),
+    ],
+)
+def test_swapped_or_moved_formatting_stays_unconfirmed(stored):
+    out, _ = _ord_create(f"<div>{stored}</div>")
+    assert out.status == "unconfirmed" and out.id is None

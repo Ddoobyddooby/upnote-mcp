@@ -33,7 +33,9 @@ OPEN_INSTRUCTIONS = (
     "says so. The result is 'requested'; whether the app opened it cannot be confirmed."
 )
 
-CREATE_ARGS = frozenset({"title", "text", "markdown", "notebook_id", "notebook"})
+CREATE_ARGS = frozenset(
+    {"title", "text", "markdown", "notebook_id", "notebook", "template_note_id"}
+)
 OPEN_ARGS = frozenset({"note_id"})
 OPEN_NOTEBOOK_ARGS = frozenset({"notebook_id"})
 
@@ -54,8 +56,9 @@ class _Server(MCPServer):
                 json.dumps(
                     {
                         "code": "invalid_argument",
-                        "message": "Unsupported argument. create_note accepts only "
-                        "title, text, markdown, notebook_id and notebook; nothing was created.",
+                        "message": "Unsupported argument. create_note accepts only title, "
+                        "text, markdown, notebook_id, notebook and template_note_id; nothing "
+                        "was created.",
                     }
                 )
             )

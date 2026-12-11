@@ -243,7 +243,10 @@ def register_tools(
             "Returns status 'created' with the new note id, 'misplaced' when the note was "
             "created in another notebook than requested (tell the user to move it in UpNote, do "
             "not retry), or 'unconfirmed' when the note was not found in time: do not retry "
-            "without checking, to avoid duplicates. Editing and deleting are not supported."
+            "without checking, to avoid duplicates. Editing and deleting are not supported. "
+            "template_note_id: copy the formatting of a visible note (from search_notes/"
+            "list_notes) into the new note; give it without text (the template body is used, "
+            "its first heading replaced by title, images left out)."
         ),
         # Claude Code asks on every call, even with allow rules or auto/bypass modes (D-09)
         meta={"anthropic/requiresUserInteraction": True},
@@ -254,5 +257,10 @@ def register_tools(
         markdown: StrictBool = True,
         notebook_id: StrictStr | None = None,
         notebook: StrictStr | None = None,
+        template_note_id: StrictStr | None = None,
     ) -> CreateNoteOut:
-        return _run(lambda: service.create_note(title, text, markdown, notebook_id, notebook))
+        return _run(
+            lambda: service.create_note(
+                title, text, markdown, notebook_id, notebook, template_note_id
+            )
+        )
