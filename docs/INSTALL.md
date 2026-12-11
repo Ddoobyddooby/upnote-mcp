@@ -116,7 +116,7 @@ loads MCP servers already in your `~/.codex/config.toml` during this run. The bl
 or the database file is missing, so a failed creation never falls through to another path.
 
 ### Claude Code plugin **[ran]**
-`plugins/upnote-mcp` is a thin plugin that runs a pinned release, `uvx upnote-mcp==0.7.0`, with no
+`plugins/upnote-mcp` is a thin plugin that runs a pinned release, `uvx upnote-mcp==0.7.1`, with no
 skills, hooks, agents or permission rules. This repository is also its marketplace, `ddooby-upnote`
 (unofficial). It is served from `main` on GitHub; a local clone also works as the source:
 ```sh
@@ -257,7 +257,7 @@ stays in the background; if UpNote is not running, it starts and the note is cre
 
 Body matching treats a line that is only `<br>` (also `<br/>`, `<br />`, any case, no leading space) in Markdown text as an empty line, as UpNote stores it. Only that: if the text has a backtick or `~~~` anywhere nothing is converted, and a `<br>` in the middle of a line, indented or escaped stays text. Whatever this misses ends as `unconfirmed`, never as a wrong `created`.
 
-### Copying a template note (`template_note_id`, unreleased, planned for 0.7.1)
+### Copying a template note (`template_note_id`, from 0.7.1)
 `create_note(title, template_note_id=...)` creates a note with the formatting of an existing note, for templates
 such as a reading-note form. Give the template's id (from `search_notes` or `list_notes`) and a new `title`; the
 note goes to the same places as before (`notebook_id`/`notebook`, or uncategorized) and is confirmed the same way.
