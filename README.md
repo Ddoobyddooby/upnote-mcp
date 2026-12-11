@@ -117,7 +117,7 @@ Errors are returned as `{"code": ..., "message": ...}`:
 `invalid_argument`, `not_found` (missing and protected notes look identical), `note_changed`,
 `response_too_large`, `internal`, `app_unavailable` (`create_note` could not open UpNote), and source errors `source_missing`, `permission_denied`,
 `schema_unsupported`, `source_corrupt`, `busy`; `create_note` only: `notebook_not_found`, `ambiguous_notebook`,
-`notebook_unaddressable`, `space_uncertain`; `notebook_not_found` also for `open_notebook`; `get_note` with `format="markdown"` only: `conversion_failed`. Meanings and fixes: [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#8-troubleshooting).
+`notebook_unaddressable`, `space_uncertain`; `notebook_not_found` also for `open_notebook`; `conversion_failed` for `get_note` with `format="markdown"` and `create_note` with `template_note_id`. Meanings and fixes: [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#8-troubleshooting).
 
 ## Why no edit or delete
 - UpNote's official `x-callback-url` endpoints (checked 2026-12-10,

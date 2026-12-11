@@ -271,7 +271,8 @@ note goes to the same places as before (`notebook_id`/`notebook`, or uncategoriz
   their text.
 - `text` cannot be combined with `template_note_id` (`invalid_argument`); filling the template with content is not
   supported. `markdown` is ignored. A missing, hidden or locked template gives `not_found` and the app is not
-  touched; a template without a formatted body gives `invalid_argument`. The 32,000-character URL limit above
+  touched; a template without a formatted body gives `invalid_argument`, and one that cannot be cleaned (too large or
+  too deeply nested) gives `conversion_failed`; in both cases nothing is created. The 32,000-character URL limit above
   applies to the cleaned HTML, which reaches it sooner than plain text (`invalid_argument`).
 - `created` compares the template's plain text after its title line with the new note's, ignoring how many empty
   lines there are (UpNote stores them differently). Anything else ends as `unconfirmed`.
@@ -337,7 +338,7 @@ notebook in UpNote"; it is meant to be called only when you ask.
 | `response_too_large` | The result would exceed the 64 KiB limit | Lower `limit` or read the note in smaller chunks. |
 | `internal` | Unexpected server error (details are not exposed) | Retry; if it persists, report the steps without note content. |
 | `app_unavailable` | `create_note` or `open_note` could not open the UpNote app | Install or start UpNote, then ask again (`create_note`: check UpNote first, see section 7 about duplicates). |
-| `conversion_failed` | `get_note` with `format="markdown"`: the note could not be converted (too large or too deeply nested); nothing about the content is reported | Read it with `format="plain"`. |
+| `conversion_failed` | `get_note` with `format="markdown"`: the note could not be converted (too large or too deeply nested); `create_note` with `template_note_id`: the template could not be cleaned (same reasons), nothing was created. Nothing about the content is reported | `get_note`: read it with `format="plain"`. `create_note`: use a smaller or simpler template. |
 | `notebook_not_found` | `create_note` or `open_notebook`: no readable notebook with that name or id (`open_notebook` then does not touch the app) | Use an id from `list_notebooks`. |
 | `ambiguous_notebook` | `create_note`: several notebooks share that name | Choose one from the candidates and call again with `notebook_id`. |
 | `notebook_unaddressable` | `create_note`: the notebook cannot be reached safely by path | Create without a notebook and move the note in UpNote (section 7). |
