@@ -83,6 +83,7 @@ from upnote_mcp.records import (
     SourceError,
     TimeRange,
 )
+from upnote_mcp.template import TemplateError, sanitize_template
 from upnote_mcp.timefilter import BadTime, format_time, parse_bound, system_zone, time_ms
 
 log = logging.getLogger("upnote_mcp")
@@ -851,6 +852,7 @@ class NoteService:
         markdown: bool = True,
         notebook_id: str | None = None,
         notebook: str | None = None,
+        template_note_id: str | None = None,
     ) -> CreateNoteOut:
         t = _line("title", title, strip=True)
         if not isinstance(text, str):
@@ -860,7 +862,14 @@ class NoteService:
         if notebook_id is not None and notebook is not None:
             raise ServiceError("invalid_argument", "Give notebook_id or notebook, not both.")
         wanted, name = _notebook_args(notebook_id, notebook)
-        self._url(t, text, markdown, None)  # refuse unsendable text before reading anything
+        template = None
+        if template_note_id is not None:
+            template = _check_id("template_note_id", template_note_id)
+            if text:
+                raise ServiceError("invalid_argument", "Give text or template_note_id, not both.")
+            markdown = False  # the cleaned template HTML is sent as it is
+        else:
+            self._url(t, text, markdown, None)  # refuse unsendable text before reading anything
         started = time.time() * 1000
         since = started - CREATE_WINDOW_MS
         # One snapshot for everything decided before the app is opened: notebook, its path, the
@@ -868,6 +877,10 @@ class NoteService:
         with self._snap() as snap:
             state = snap.notebook_state() if wanted is not None or name is not None else None
             target_id, path = self._resolve_notebook(snap, state, wanted, name)
+            if template is not None:
+                text, key = self._template(snap, template)
+            else:
+                key = body_key(text, markdown)
             url = self._url(t, text, markdown, path)
             before = {r.id for r in _same_title(snap, t, since)}
             known = state.ids if state is not None else None
@@ -882,12 +895,34 @@ class NoteService:
             sent_uncertain = True
         except Exception:  # noqa: BLE001 - unknown opener failure: delivery is unknown
             sent_uncertain = True
-        key = body_key(text, markdown)
         found = self._wait_new(t, key, started - CREATE_SKEW_MS, since, before, target_id)
         out = _outcome(t, found, target_id, sent_uncertain, self._wait_s)
         if known is not None:
             out = self._note_new_notebooks(out, known)
         return out
+
+    @staticmethod
+    def _template(snap: Snapshot, note_id: str) -> tuple[str, str]:
+        """(cleaned HTML body, expected body key) of a visible template note.
+
+        A hidden, locked or missing template is ``not_found`` like ``get_note`` (its existence is
+        never revealed). The key is the template's plain text after its title line: the app keeps
+        the words and only changes how many blank lines there are (POC), and the key treats any
+        whitespace run as one space.
+        """
+        rec = snap.get_note(note_id)
+        if rec is None:
+            raise ServiceError("not_found", NOT_FOUND_MESSAGE)
+        html = snap.get_note_html(note_id)
+        if html is None or not html.strip():
+            raise ServiceError("invalid_argument", "template has no formatted body.")
+        try:
+            body = sanitize_template(html, snap.is_note_visible)
+        except TemplateError:
+            raise ServiceError(
+                "conversion_failed", "The template could not be prepared; nothing was created."
+            ) from None
+        return body, stored_body_key(rec.text)
 
     def _url(self, title: str, text: str, markdown: bool, path: str | None) -> str:
         try:
