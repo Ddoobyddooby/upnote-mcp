@@ -119,6 +119,13 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 
 - [ ] AC-15: 기존 plain 응답·테스트 불변. 합성 HTML fixture로 변환 서식 전부와 한국어·이모지·NBSP·ZWSP·Markdown 특수문자 이스케이프·빈 본문/NULL 확인. 실제 앱 합성 메모의 html 구조가 fixture와 일치(실데이터 fixture 금지)하고, 독서노트형 합성 템플릿을 Markdown으로 읽어 create_note로 재생성 시 제목·굵게·목록·인용 구조 유지. 보안: 다운로드 URL·로컬 경로·금지 스킴·숨김 메모/노트북 ID·HTML/스크립트 비노출, 잠금 메모 `not_found`. 견고성: 깊은 중첩(관측 45, 테스트 200+)·깨진 HTML·모르는 태그(글자 유지+`lossy`)·대형 본문에서 오류 없이 크기 제한 준수, 변환 실패는 고정 오류. `lossy`가 빠진 서식 종류를 정확히 보고. 5종 검증·CI 7개·macOS/Windows·codex-main 독립 QA.
 
+### F-16 템플릿 서식 그대로 메모 생성 (초안, 사용자 요청 2026-12-11, 결정 대기)
+| ID | 기능 | 요구사항 | 경계 |
+|---|---|---|---|
+| F-16 | create_note 템플릿 복제 | `create_note`에 선택 인자 `template_note_id` 추가. 서버가 보이는 메모인지 확인한 뒤 그 메모의 `notes.html`을 허용 목록으로 정리해 `markdown=false`로 앱에 넘긴다. 첫 제목 블록(템플릿 제목 `<h2>`)은 빼고 새 `title`이 대신한다. 정렬·접기 섹션·글자색·형광펜·표·목록(빈 항목 포함)·플레이스홀더 등 Markdown 방식에서 빠지던 서식을 유지한다. 노트북 지정(F-12)·확인(created/unconfirmed/misplaced)·URL 길이 제한은 기존과 같다 | `text`와 함께 쓰지 않는다(`invalid_argument`). 모델에게 HTML을 받거나 돌려주지 않는다(HTML은 서버 안에서만). 숨김·잠금·없는 템플릿은 앱 실행 없이 `not_found`. 허용 목록 밖 태그·속성은 글자만 남기고 제거, 링크·이미지 처리 규칙은 PLAN 3절 16. 기존 `create_note`(text/markdown) 동작 불변 |
+
+- [ ] AC-16: 합성 템플릿 fixture로 정리 규칙(허용 태그·속성 유지, `script`·이벤트 속성·`javascript:`/`data:`/`file:` 주소·숨김 대상 내부 링크·다운로드 URL 제거) 확인. 실제 앱(Windows·macOS)에서 합성 템플릿 복제 시 저장 html이 정리 결과와 제목·감싸는 `<div>` 외 동일하고 `created`로 확인. `text` 동시 지정·숨김/없는 템플릿·URL 길이 초과 오류. 기존 create_note 시험 불변. 5종 검증·CI 7개·codex-main 독립 QA(보안 리뷰 필수).
+
 상세 계약과 검증 후보는 docs/KNOWLEDGE_INTEGRATION.md에 둔다. 기존 F-01~08과 AC-01~08은 변경하지 않는다.
 
 ## 5. CLI 경험

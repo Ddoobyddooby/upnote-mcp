@@ -276,6 +276,13 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 감수한 동작(사용자 결정): 여러 줄 인라인 구문·들여쓰기·탭·특수 줄 구분 문자가 있는 본문은 생성돼도 `unconfirmed`(안전 쪽). 이미지·엔티티 등 미실측 변환도 `unconfirmed`. 실제 앱 created 확인은 릴리스 후.
   - 별도 추적(pre_existing, main에 이미 있음): `_BLOCK_MARK`의 `\s`가 NBSP·전각 공백을 공백으로 봐 `#\u00a0title` 등이 다른 본문의 동명 메모를 created로 확인 → 후속 C-04 후보(미배분).
 
+## 4.13 템플릿 서식 그대로 메모 생성 (초안, 사용자 요청 2026-12-11, 결정 대기)
+- [ ] **H-01** claude-main 계약·POC, 구현 탭 배정(미정), codex-main 독립 QA(보안 리뷰 필수) — `create_note(template_note_id=...)`(SPEC F-16, AC-16, PLAN 3절 16). 브랜치 feat/H-01-template.
+  - 배경: Markdown 방식(F-15 왕복)은 정렬·접기 섹션·빈 목록 항목이 빠짐. 사용자가 HTML 방식 결과를 화면으로 확인하고 "원했던 양식"이라고 판단(2026-12-11).
+  - POC(2026-12-11, Windows, 사용자 허용): PLAN 3절 16. 시험 메모 `[upnote-mcp POC] html-false`·`html-true`·`생성테스트`(사용자가 앱에서 삭제).
+  - 결정 필요: ① 계약 A(권장, 서버 안에서 템플릿 복제) / B(HTML 입출력) ② 템플릿 안 이미지 처리(제거 / 원격 http만 유지) ③ 템플릿 + 내용 채우기(예: Markdown `text` 덧붙이기)는 이번 범위 밖으로 둘지 ④ 버전(0.8.0 제안).
+  - 순서: 결정 → macOS POC(같은 시험, git pull 후) → 구현·합성 fixture → codex-main QA → 릴리스(D-09 절차, 별도 승인) → Plugin 고정 버전 갱신.
+
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
