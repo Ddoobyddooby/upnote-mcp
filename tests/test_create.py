@@ -1001,6 +1001,18 @@ def test_template_without_html_is_invalid_argument(html):
     assert info.value.message == "template has no formatted body."
 
 
+@pytest.mark.parametrize(
+    "html", ["<h2>제목만</h2>", "  <h2>안 닫힌 제목<div>본문</div><ul><li>a</li></ul>"]
+)
+def test_template_empty_after_cleaning_is_invalid_argument_without_opening(html):
+    src = _tpl_src(html=html)
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", template_note_id="tpl")
+    assert _code(info) == "invalid_argument" and app.urls == []
+    assert info.value.message == "template has no formatted body."
+
+
 def test_template_that_cannot_be_cleaned_is_a_fixed_error_without_opening():
     src = _tpl_src(html="<div>" * 2000 + "secret")
     app = _tpl_app(src)

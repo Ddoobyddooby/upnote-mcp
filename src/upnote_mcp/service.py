@@ -922,6 +922,8 @@ class NoteService:
             raise ServiceError(
                 "conversion_failed", "The template could not be prepared; nothing was created."
             ) from None
+        if not body.strip():  # only a title, or an unclosed first <h2> that took the whole body
+            raise ServiceError("invalid_argument", "template has no formatted body.")
         return body, stored_body_key(rec.text)
 
     def _url(self, title: str, text: str, markdown: bool, path: str | None) -> str:
