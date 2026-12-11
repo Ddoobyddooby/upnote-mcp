@@ -290,6 +290,13 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 배포(사용자 승인 2026-12-11): 버전 PR(chore/R-071-version) → main CI → 태그 v0.7.1 → release.yml(pypi 승인) → PyPI·Registry 확인 → GitHub Release(pre-release) → uvx 확인 → Plugin 0.7.1.
   - 0.7.1 배포 완료(2026-12-11, Windows): PR #57 병합(cdce279, main CI 성공) → 태그 v0.7.1 → release run 48718306220(사용자 pypi 승인): PyPI 0.7.1, MCP Registry 0.7.1 isLatest, GitHub pre-release v0.7.1(심사용 자산은 0.7.0 자산을 그대로 첨부, sha256 `9c606ba795d7af230f4e43d8fa48f17261d54beafa1152d02751756fa9807553`, 다운로드 일치. Windows에서 재생성하면 논리 내용은 같고 바이트만 달라 기존 해시 유지를 택함). 게시본 확인(`uvx --refresh upnote-mcp==0.7.1` + 자산): serverInfo 0.7.1, Tool 9개(CREATE=1, create_note `_meta` 승인 표식), create_note 인자에 `template_note_id`, get_note markdown 정상. Plugin 고정 버전 0.7.1은 같은 PR로 반영됨. 사용자 Plugin 0.7.1 실제 사용(Windows): `[ 독서노트 ]` 템플릿으로 `Project/📕 독서`에 메모 생성 → `created`, 사용자가 화면에서 양식 확인(2026-12-11). macOS도 사용자 보고로 정상.
 
+## 4.14 v1.0.0 정식 릴리스 (사용자 결정 2026-12-11: 며칠 사용 후 진행)
+- [ ] **R-100** claude-main 배포 조정 — 0.7.1을 며칠 실제로 써 본 뒤 1.0.0(안정판)으로 올리고 프로젝트를 마무리한다. 시작은 사용자 지시.
+  - 사용 중 확인할 것: 독서노트 외 템플릿(표·체크리스트·링크 포함)의 `created` 여부, macOS·Windows 같은 결과, `unconfirmed`가 나왔을 때 실제 생성 여부와 내용, UpNote 앱 업데이트 후 템플릿 복제 동작.
+  - 문제가 나오면 0.7.x 패치로 먼저 고친 뒤 1.0.0으로 간다.
+  - 범위(코드 변경 없음): 버전 0.7.x → 1.0.0, README·PyPI의 알파 표기와 Development Status 분류 변경, CHANGELOG 1.0.0 절에 알려진 제약 정리(문서 없는 HTML 본문 동작 의존, PLAN 3절 16 잔여 위험, Linux 미지원, 기본 외 스페이스 미검증). 코드 변경이 없으면 codex-main 리뷰는 생략하고 이유를 기록한다.
+  - 절차: 0.7.1과 같음(버전 PR → main CI → 태그 v1.0.0 → `pypi` 승인 → PyPI·Registry·uvx 확인 → GitHub Release(이번에는 pre-release 아님) → Plugin 1.0.0 → TASKS 완료 기록).
+
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
