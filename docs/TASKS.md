@@ -278,12 +278,16 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 별도 추적(pre_existing, main에 이미 있음): `_BLOCK_MARK`의 `\s`가 NBSP·전각 공백을 공백으로 봐 `#\u00a0title` 등이 다른 본문의 동명 메모를 created로 확인 → 후속 C-04 후보(미배분).
 
 ## 4.13 v0.7.1 템플릿 서식 그대로 메모 생성 (사용자 승인 2026-12-11)
-- [ ] **H-01** claude-main 계약·POC, 구현 탭 배정(미정), codex-main 독립 QA(보안 리뷰 필수) — `create_note(template_note_id=...)`(SPEC F-16, AC-16, PLAN 3절 16). 브랜치 feat/H-01-template.
+- [ ] **H-01** claude-main 계약·POC, 구현 claude-1(서버)·claude-2(시험·문서), codex-main 독립 QA(보안 리뷰 필수) — `create_note(template_note_id=...)`(SPEC F-16, AC-16, PLAN 3절 16). 브랜치 feat/H-01-template.
   - 배경: Markdown 방식(F-15 왕복)은 정렬·접기 섹션·빈 목록 항목이 빠짐. 사용자가 HTML 방식 결과를 화면으로 확인하고 "원했던 양식"이라고 판단(2026-12-11).
   - POC(2026-12-11, Windows, 사용자 허용): PLAN 3절 16. 시험 메모 `[upnote-mcp POC] html-false`·`html-true`·`생성테스트`(사용자가 앱에서 삭제).
   - macOS POC(2026-12-11, 사용자 허용): PLAN 3절 16. Windows와 같은 결과(HTML로 저장, lossy align·collapse·color·highlight, 템플릿 본문 html 동일·plain은 빈 줄만 다름, 노트북 id 지정 정상, 확인은 `unconfirmed`). Windows 기록에 없던 관찰: 앱 정규화(접기 내용 안 단일 div 제거, 표 colgroup 추가, Windows도 같은지 미확인) — 계약 A 영향 없음, 정리 규칙의 `col` style width는 허용으로 결정(아래 ⑤). 시험 메모 `[upnote-mcp POC] html-false`·`html-true`·`생성테스트-mac`(사용자가 앱에서 휴지통으로).
   - 결정(사용자 2026-12-11): ① 계약 A(서버 안에서 템플릿 복제, 모델에 HTML 비노출) ② 템플릿 안 이미지는 제거 ③ 내용 채우기는 범위 밖(후속) ④ 버전 0.7.1(사용자 판단: 서식 손실 보완 성격) ⑤ 정리 규칙에서 `col`의 `style` `width: <숫자>px` 허용(2026-12-11, macOS POC 후) ⑥ PR 병합·구현은 Windows PC에서 진행
   - 순서: 결정 → macOS POC(완료 2026-12-11) → 사용자 구현 결정 → 구현·합성 fixture → codex-main QA → 릴리스(D-09 절차, 별도 승인) → Plugin 고정 버전 갱신.
+  - QA(codex-main, `.codex-out/H-01-review.md`): 첫 리뷰 반영 보류(높음 2: 서식 미확인 created, 동시 생성 오인) → 서식 서명 확인 추가·지적 2는 사용자 위험 수용 → 재리뷰 1 반영 보류(서명이 개수만 비교) → 문서 순서 서명 → 재리뷰 2 최종 위험 판단 요청(부모→자식 정렬 이동 미검출, 열 너비 미검증) → 사용자 위험 수용(2026-12-11, PLAN 3절 16).
+  - 실제 앱(2026-12-11, Windows, 사용자 허용): 합성 템플릿 복사 `created`, 저장 html 템플릿과 동일(열 너비 포함). 시험 메모 `[upnote-mcp POC] H-01 template`·`H-01 copy`(사용자가 앱에서 휴지통으로). macOS 실측은 사용자 결정으로 생략.
+  - PR #56 병합(559c53d, CI 성공, 사용자 승인 2026-12-11).
+  - 배포(사용자 승인 2026-12-11): 버전 PR(chore/R-071-version) → main CI → 태그 v0.7.1 → release.yml(pypi 승인) → PyPI·Registry 확인 → GitHub Release(pre-release) → uvx 확인 → Plugin 0.7.1.
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.

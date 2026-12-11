@@ -3,7 +3,7 @@
   "name": "io.github.Ddoobyddooby/upnote-mcp",
   "title": "upnote-mcp (unofficial)",
   "description": "Read-only MCP server to search and read local UpNote notes (unofficial, macOS and Windows).",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "repository": {
     "url": "https://github.com/Ddoobyddooby/upnote-mcp",
     "source": "github"
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "identifier": "upnote-mcp",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "transport": {
         "type": "stdio"
       }

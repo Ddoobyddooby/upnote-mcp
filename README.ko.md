@@ -2,7 +2,7 @@
 
 [English](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/README.md) | 한국어
 
-> **상태: v0.7.0 (알파, macOS·Windows).** UpNote와 제휴하거나 UpNote의 보증을 받은 프로젝트가 아닙니다.
+> **상태: v0.7.1 (알파, macOS·Windows).** UpNote와 제휴하거나 UpNote의 보증을 받은 프로젝트가 아닙니다.
 > 비공식입니다: UpNote 데스크톱 앱의 로컬 데이터만 읽습니다.
 
 AI 에이전트 CLI(Claude Code, Codex CLI)가 macOS·Windows의 UpNote 데스크톱 앱이 로컬에 저장한 메모를 검색하고 읽을 수 있게 하는
@@ -37,7 +37,7 @@ claude mcp add upnote -- uvx upnote-mcp
 # Codex CLI
 codex mcp add upnote -- uvx upnote-mcp
 ```
-릴리스를 고정하려면 명령으로 `uvx --from 'upnote-mcp==0.7.0' upnote-mcp`를 사용하세요. 제거는
+릴리스를 고정하려면 명령으로 `uvx --from 'upnote-mcp==0.7.1' upnote-mcp`를 사용하세요. 제거는
 `claude mcp remove upnote` / `codex mcp remove upnote`입니다(Claude Code에서 필요하면 `-s <scope>` 추가).
 (`pip install upnote-mcp`도 동작합니다 **[ran]**: macOS의 깨끗한 Python 3.12 venv에서 0.5.0, `upnote-mcp` 진입점이 `initialize`에 응답함. 설치된 `upnote-mcp` 명령을 등록하세요.)
 
@@ -62,7 +62,7 @@ codex mcp add upnote -- uv run --directory "$PWD" upnote-mcp
 | `get_source_status` | 연결·스키마 상태와 읽은 시각 (경로·계정 정보 없음) |
 | `open_note` | UpNote 앱에서 메모 하나 열기(`note_id`만 허용, 기본 켜짐, `UPNOTE_MCP_ENABLE_OPEN=0`으로 끔). 결과는 `requested`: 앱이 실제로 열었는지는 확인할 수 없음. 없는 id나 보호된 id는 `not_found`이며 앱을 건드리지 않음. [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7b-opening-a-note-or-notebook-in-upnote) 참고 |
 | `open_notebook` | UpNote 앱에서 노트북 하나의 메모 목록 보여주기(`list_notebooks`의 `notebook_id`만 허용, 기본 켜짐, `UPNOTE_MCP_ENABLE_OPEN=0`으로 `open_note`와 함께 제거). 결과는 `requested`. 숨겨졌거나 없는 id는 `notebook_not_found`이며 앱을 건드리지 않음. [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7b-opening-a-note-or-notebook-in-upnote) 참고 |
-| `create_note` | **`UPNOTE_MCP_ENABLE_CREATE=1`일 때만.** UpNote에 메모 생성 요청(제목과 Markdown 본문, 선택 사항으로 기존 노트북의 `notebook_id` 또는 `notebook` 이름, 없으면 미분류. 제목·본문 일치로 확인하며 다른 인자는 거부. 미출시: `template_note_id`로 템플릿 메모의 서식을 복제). [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7-creating-notes-optional) 참고 |
+| `create_note` | **`UPNOTE_MCP_ENABLE_CREATE=1`일 때만.** UpNote에 메모 생성 요청(제목과 Markdown 본문, 선택 사항으로 기존 노트북의 `notebook_id` 또는 `notebook` 이름, 없으면 미분류. 제목·본문 일치로 확인하며 다른 인자는 거부. 0.7.1부터: `template_note_id`로 템플릿 메모의 서식을 복제). [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7-creating-notes-optional) 참고 |
 
 한도: `limit` 기본 20, 최대 100; 검색어 1-200자; 메모 본문 조각은 최대 10,000자; 미리보기 300자. 직렬화된 결과(UTF-8 JSON DTO)는 최대
 64 KiB이며, MCP SDK가 이를 두 번(텍스트와 구조화 콘텐츠로) 보내고 JSON-RPC 래퍼가 붙으므로 실제 전송 메시지는 약 두 배가 될 수 있습니다.
@@ -126,7 +126,7 @@ snippets가 없습니다.
 - "UpNote에서 'Projects' 노트북을 열어줘." (`open_notebook`; 앱이 앞으로 옴)
 - "'Books' 노트북에 책 세 권이 적힌 'Reading list' 메모를 만들어줘." (`create_note`; 기본 꺼짐,
   INSTALL 7절 참고)
-- "독서노트 템플릿으로 '책: 예시' 메모를 새로 만들어줘." (미출시: `create_note`의 `template_note_id`. 템플릿의 정렬·
+- "독서노트 템플릿으로 '책: 예시' 메모를 새로 만들어줘." (0.7.1부터: `create_note`의 `template_note_id`. 템플릿의 정렬·
   접기 섹션·표를 유지하고 이미지는 뺌)
 
 ## 개인정보와 지원

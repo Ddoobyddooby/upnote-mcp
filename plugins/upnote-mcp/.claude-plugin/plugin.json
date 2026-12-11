@@ -1,6 +1,6 @@
 {
   "name": "upnote-mcp",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Search and read your local UpNote notes from Claude Code and create new ones through the UpNote app (asks before each note; never writes the database; unofficial, macOS and Windows).",
   "author": { "name": "Ddooby" },
   "homepage": "https://github.com/Ddoobyddooby/upnote-mcp",

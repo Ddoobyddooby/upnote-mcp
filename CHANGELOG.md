@@ -5,13 +5,18 @@ versioning: [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-11 (alpha, macOS and Windows)
+
+Copy a template note with its formatting.
+
 ### Added
 - `create_note(title, template_note_id=...)` creates a note with a template note's formatting. The server reads the
   template's HTML (never shown to the model), keeps an allow-list (alignment, collapsible sections, colours and
   highlight, lists with empty items, checklists, placeholders, tables with column widths) and hands it to the app;
   the template's title `h2`, images, scripts, other markup and unsafe or hidden-note links are removed. `text` cannot
   be combined with it; a missing, hidden or locked template gives `not_found` without opening the app. Relies on
-  observed, undocumented UpNote behaviour (HTML accepted by `note/new`), checked on Windows and macOS.
+  observed, undocumented UpNote behaviour (HTML accepted by `note/new`), checked on Windows and macOS. `created` also needs the new note's stored HTML to keep the template's formatting
+  signature (order of elements, `shine-` classes, alignment; column widths are not compared), else `unconfirmed`.
 
 ## [0.7.0] - 2026-12-11 (alpha, macOS and Windows)
 
