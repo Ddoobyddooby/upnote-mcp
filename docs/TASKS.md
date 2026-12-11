@@ -280,8 +280,8 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 - [ ] **H-01** claude-main 계약·POC, 구현 탭 배정(미정), codex-main 독립 QA(보안 리뷰 필수) — `create_note(template_note_id=...)`(SPEC F-16, AC-16, PLAN 3절 16). 브랜치 feat/H-01-template.
   - 배경: Markdown 방식(F-15 왕복)은 정렬·접기 섹션·빈 목록 항목이 빠짐. 사용자가 HTML 방식 결과를 화면으로 확인하고 "원했던 양식"이라고 판단(2026-12-11).
   - POC(2026-12-11, Windows, 사용자 허용): PLAN 3절 16. 시험 메모 `[upnote-mcp POC] html-false`·`html-true`·`생성테스트`(사용자가 앱에서 삭제).
-  - macOS POC(2026-12-11, 사용자 허용): PLAN 3절 16. Windows와 같은 결과(HTML로 저장, lossy align·collapse·color·highlight, 템플릿 본문 html 동일·plain은 빈 줄만 다름, 노트북 id 지정 정상, 확인은 `unconfirmed`). Windows 기록에 없던 관찰: 앱 정규화(접기 내용 안 단일 div 제거, 표 colgroup 추가, Windows도 같은지 미확인) — 계약 A 영향 없음, 정리 규칙의 `col` style width 허용 여부는 구현 때 결정. 시험 메모 `[upnote-mcp POC] html-false`·`html-true`·`생성테스트-mac`(사용자가 앱에서 휴지통으로).
-  - 결정(사용자 2026-12-11): ① 계약 A(서버 안에서 템플릿 복제, 모델에 HTML 비노출) ② 템플릿 안 이미지는 제거 ③ 내용 채우기는 범위 밖(후속) ④ 버전 0.7.1(사용자 판단: 서식 손실 보완 성격)
+  - macOS POC(2026-12-11, 사용자 허용): PLAN 3절 16. Windows와 같은 결과(HTML로 저장, lossy align·collapse·color·highlight, 템플릿 본문 html 동일·plain은 빈 줄만 다름, 노트북 id 지정 정상, 확인은 `unconfirmed`). Windows 기록에 없던 관찰: 앱 정규화(접기 내용 안 단일 div 제거, 표 colgroup 추가, Windows도 같은지 미확인) — 계약 A 영향 없음, 정리 규칙의 `col` style width는 허용으로 결정(아래 ⑤). 시험 메모 `[upnote-mcp POC] html-false`·`html-true`·`생성테스트-mac`(사용자가 앱에서 휴지통으로).
+  - 결정(사용자 2026-12-11): ① 계약 A(서버 안에서 템플릿 복제, 모델에 HTML 비노출) ② 템플릿 안 이미지는 제거 ③ 내용 채우기는 범위 밖(후속) ④ 버전 0.7.1(사용자 판단: 서식 손실 보완 성격) ⑤ 정리 규칙에서 `col`의 `style` `width: <숫자>px` 허용(2026-12-11, macOS POC 후) ⑥ PR 병합·구현은 Windows PC에서 진행
   - 순서: 결정 → macOS POC(완료 2026-12-11) → 사용자 구현 결정 → 구현·합성 fixture → codex-main QA → 릴리스(D-09 절차, 별도 승인) → Plugin 고정 버전 갱신.
 
 ## 5. 후속 범위(미승인)
