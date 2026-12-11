@@ -64,7 +64,7 @@ Full instructions (scopes, configuration, removal, macOS permissions, Windows no
 | `get_source_status` | Connection/schema state and read time (no paths, no account data) |
 | `open_note` | Open one note in the UpNote app (`note_id` only; on by default, `UPNOTE_MCP_ENABLE_OPEN=0` turns it off). Result `requested`: the app cannot confirm that it opened; unknown or protected ids give `not_found` and the app is not touched; see [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7b-opening-a-note-or-notebook-in-upnote) |
 | `open_notebook` | Show one notebook's note list in the UpNote app (`notebook_id` from `list_notebooks` only; on by default, removed together with `open_note` by `UPNOTE_MCP_ENABLE_OPEN=0`). Result `requested`; hidden or unknown ids give `notebook_not_found` and the app is not touched; see [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7b-opening-a-note-or-notebook-in-upnote) |
-| `create_note` | **Only with `UPNOTE_MCP_ENABLE_CREATE=1`.** Ask UpNote to create a note (title and Markdown text; optional `notebook_id` or `notebook` name of an existing notebook, otherwise uncategorized; confirmed by matching title and text, other arguments are refused); see [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7-creating-notes-optional) |
+| `create_note` | **Only with `UPNOTE_MCP_ENABLE_CREATE=1`.** Ask UpNote to create a note (title and Markdown text; optional `notebook_id` or `notebook` name of an existing notebook, otherwise uncategorized; confirmed by matching title and text, other arguments are refused; unreleased: `template_note_id` copies a template note's formatting); see [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#7-creating-notes-optional) |
 
 Limits: `limit` default 20, max 100; query 1-200 characters; note text chunks of at most
 10,000 characters; preview 300 characters. The serialized result (UTF-8 JSON DTO) is at most 64 KiB; the MCP
@@ -142,6 +142,8 @@ Example prompts (use your own note titles; nothing below is real data):
 - "Open my 'Projects' notebook in UpNote." (`open_notebook`; the app comes to the front)
 - "Create a note 'Reading list' with these three books in my 'Books' notebook." (`create_note`; off by default,
   see INSTALL section 7)
+- "Make a new note 'Book: Example' from my reading-note template." (unreleased: `create_note` with
+  `template_note_id`, keeps the template's alignment, sections and tables; images are dropped)
 
 ## Privacy and support
 Unofficial and independent of UpNote. [PRIVACY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/PRIVACY.md) states what

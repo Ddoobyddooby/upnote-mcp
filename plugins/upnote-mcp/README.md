@@ -18,6 +18,8 @@ Example prompts (use your own note titles; nothing below is real data):
 - "List my notebooks, then show the notes in 'Projects'." (`list_notebooks`, `list_notes`)
 - "Open my 'Projects' notebook in UpNote." (`open_notebook`; the app comes to the front)
 - "Create a note 'Reading list' with these three books in my 'Books' notebook." (`create_note`; on with this plugin, and Claude Code asks for approval each time)
+- "Make a new note 'Book: Example' from my reading-note template." (unreleased: `create_note` with
+  `template_note_id`; keeps alignment, sections and tables, drops images; see INSTALL section 7)
 
 ## Privacy and support
 Unofficial. What is read and where notes can go: [PRIVACY](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/PRIVACY.md) (the server makes no network calls;

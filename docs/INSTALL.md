@@ -257,6 +257,28 @@ stays in the background; if UpNote is not running, it starts and the note is cre
 
 Body matching treats a line that is only `<br>` (also `<br/>`, `<br />`, any case, no leading space) in Markdown text as an empty line, as UpNote stores it. Only that: if the text has a backtick or `~~~` anywhere nothing is converted, and a `<br>` in the middle of a line, indented or escaped stays text. Whatever this misses ends as `unconfirmed`, never as a wrong `created`.
 
+### Copying a template note (`template_note_id`, unreleased, planned for 0.7.1)
+`create_note(title, template_note_id=...)` creates a note with the formatting of an existing note, for templates
+such as a reading-note form. Give the template's id (from `search_notes` or `list_notes`) and a new `title`; the
+note goes to the same places as before (`notebook_id`/`notebook`, or uncategorized) and is confirmed the same way.
+- The server reads the template's stored HTML itself and never shows it to the model, and the model cannot send
+  HTML. It keeps an allow-list and passes the result to UpNote: headings (`h3`-`h5`, and `h2` after the first
+  block), alignment, collapsible sections, text colour and highlight (UpNote's `shine-` classes), lists including
+  empty items, checklists, placeholders, tables with column widths, code blocks, quotes and rules.
+- Removed: the template's first `h2` (its title; the new `title` replaces it), images, hidden elements,
+  `script`/`style` and any other markup. Links keep their address only for `http`, `https`, `mailto` and notes the
+  server may show; other links (attachments, `javascript:`, `data:`, `file:`, hidden or locked notes) keep only
+  their text.
+- `text` cannot be combined with `template_note_id` (`invalid_argument`); filling the template with content is not
+  supported. `markdown` is ignored. A missing, hidden or locked template gives `not_found` and the app is not
+  touched; a template without a formatted body gives `invalid_argument`. The 32,000-character URL limit above
+  applies to the cleaned HTML, which reaches it sooner than plain text (`invalid_argument`).
+- `created` compares the template's plain text after its title line with the new note's, ignoring how many empty
+  lines there are (UpNote stores them differently). Anything else ends as `unconfirmed`.
+- Limit: UpNote does not document that its `note/new` link accepts HTML. This was observed with the UpNote app on
+  Windows and macOS (2026-12-11): the HTML was stored as sent, inside one `<div>` under the new title. An app update
+  could change that; the result would then most likely be plain text or `unconfirmed`.
+
 ## 7b. Opening a note or notebook in UpNote
 `open_note(note_id)` shows one note and `open_notebook(notebook_id)` shows one notebook's note list in the UpNote
 desktop app. **Both are on by default**; turn them off together if you do not want an AI CLI to be able to bring
