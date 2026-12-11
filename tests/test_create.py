@@ -1172,3 +1172,54 @@ def test_format_signature_ignores_what_the_app_adds_and_counts_the_rest():
     assert a == b
     assert a != format_signature("<div><b>x</b></div>")
     assert a != format_signature('<div class="shine-x" style="text-align: right;"><b>x</b></div>')
+
+
+# -- H-01 re-review 1: the signature follows document order and where attributes sit ---------
+
+ORD_HTML = (
+    '<h2>순서</h2><div style="text-align: left;">가</div><div style="text-align: right;">나</div>'
+    '<div class="shine-text-red">다</div><div><b>라</b></div><ul><li>마</li></ul>'
+)
+ORD_TEXT = "순서\n가\n나\n다\n라\n마\n"
+ORD_SENT = (
+    '<div style="text-align: left;">가</div><div style="text-align: right;">나</div>'
+    '<div class="shine-text-red">다</div><div><b>라</b></div><ul><li>마</li></ul>'
+)
+
+
+def _ord_create(stored_html: str, wait_s: float = 0.1):
+    src = FakeSource([note("ord", "순서", text=ORD_TEXT)])
+    src.html["ord"] = ORD_HTML
+    app = _tpl_app(
+        src, stored="\n가\n나\n다\n라\n마\n", html=lambda t, _s: f"<h2>{t}</h2>{stored_html}"
+    )
+    out = NoteService(src, opener=app, wait_s=wait_s, poll_s=0.01).create_note(
+        "새 순서", template_note_id="ord"
+    )
+    return out, _params(app.urls[0])["text"]
+
+
+def test_order_template_copied_faithfully_is_created():
+    out, sent = _ord_create(f"<div>{ORD_SENT}</div>", 0.5)
+    assert sent == ORD_SENT and out.status == "created"
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        # alignments swapped between the two paragraphs
+        ORD_SENT.replace("left", "TMP").replace("right", "left").replace("TMP", "right"),
+        # the class moved to another element
+        ORD_SENT.replace(
+            '<div class="shine-text-red">다</div><div><b>라</b></div>',
+            '<div>다</div><div class="shine-text-red"><b>라</b></div>',
+        ),
+        # elements in another order (bold paragraph before the list moved after it)
+        ORD_SENT.replace(
+            "<div><b>라</b></div><ul><li>마</li></ul>", "<ul><li>마</li></ul><div><b>라</b></div>"
+        ),
+    ],
+)
+def test_swapped_or_moved_formatting_stays_unconfirmed(stored):
+    out, _ = _ord_create(f"<div>{stored}</div>")
+    assert out.status == "unconfirmed" and out.id is None

@@ -39,7 +39,6 @@ import logging
 import re
 import time
 import unicodedata
-from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta, tzinfo
@@ -84,7 +83,7 @@ from upnote_mcp.records import (
     SourceError,
     TimeRange,
 )
-from upnote_mcp.template import TemplateError, format_signature, sanitize_template
+from upnote_mcp.template import Signature, TemplateError, format_signature, sanitize_template
 from upnote_mcp.timefilter import BadTime, format_time, parse_bound, system_zone, time_ms
 
 log = logging.getLogger("upnote_mcp")
@@ -904,7 +903,7 @@ class NoteService:
         return out
 
     @staticmethod
-    def _template(snap: Snapshot, note_id: str) -> tuple[str, str, Counter[str]]:
+    def _template(snap: Snapshot, note_id: str) -> tuple[str, str, Signature]:
         """(cleaned HTML body, expected body key, its format signature) of a visible template.
 
         A hidden, locked or missing template is ``not_found`` like ``get_note`` (its existence is
@@ -1027,7 +1026,7 @@ class NoteService:
         since: float,
         before: set[str],
         notebook_id: str | None = None,
-        sig: Counter[str] | None = None,
+        sig: Signature | None = None,
     ) -> list[NoteRecord]:
         """New notes: not in ``before``, created at or after ``created_from``, body key ``key``.
 
@@ -1061,7 +1060,7 @@ class NoteService:
 # ------------------------------------------------------------------------------ utils
 
 
-def _same_format(snap: Snapshot, note_id: str, sig: Counter[str]) -> bool:
+def _same_format(snap: Snapshot, note_id: str, sig: Signature) -> bool:
     """Does the stored HTML of a candidate keep the template's formatting? A template copy
     that lost it (or has no HTML) is no proof, so it is not a candidate."""
     html = snap.get_note_html(note_id)

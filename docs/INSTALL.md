@@ -276,8 +276,8 @@ note goes to the same places as before (`notebook_id`/`notebook`, or uncategoriz
   applies to the cleaned HTML, which reaches it sooner than plain text (`invalid_argument`).
 - `created` compares the template's plain text after its title line with the new note's, ignoring how many empty
   lines there are (UpNote stores them differently), and checks that the new note's stored HTML keeps the formatting
-  (the same tags, `shine-` classes and alignments after cleaning; the title, wrapper `<div>`, column widths and line
-  breaks the app adds do not count). A note with the same words but without the formatting, or without stored HTML,
+  (the same tags, `shine-` classes and alignments in the same order after cleaning; the title, wrapper `<div>`,
+  column widths and line breaks the app adds do not count, so a lost column width is not detected). A note with the same words but without the formatting, or without stored HTML,
   is not taken as the result. Anything else ends as `unconfirmed`.
 - Limit: UpNote does not document that its `note/new` link accepts HTML. This was observed with the UpNote app on
   Windows and macOS (2026-12-11): the HTML was stored as sent, inside one `<div>` under the new title. An app update

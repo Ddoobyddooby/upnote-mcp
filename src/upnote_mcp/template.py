@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import html
 import re
-from collections import Counter
 from collections.abc import Callable
 from urllib.parse import quote
 
@@ -175,35 +174,47 @@ def _render(root: _Node, visible: Callable[[str], bool]) -> str:
 
 
 # what the app adds or drops on its own (body wrapper, column widths, a lone div inside a
-# collapsed section, line breaks): left out so a faithful copy still matches (POC 2026-12-11)
+# collapsed section, line breaks): such a node without a shine- class or an alignment gives no
+# entry, so a faithful copy still matches (POC 2026-12-11). Column widths are never compared:
+# the macOS app adds ``width: 200px`` itself, so a lost width cannot be told from the app's.
 _UNSIGNED = frozenset({"div", "colgroup", "col", "br"})
 
+Signature = tuple[tuple[str, tuple[str, ...], str], ...]
+_TEXT = ("#text", (), "")
 
-def format_signature(clean_html: str) -> Counter[str]:
-    """Formatting fingerprint of ``sanitize_template`` output: tag counts (without
-    ``_UNSIGNED``), ``shine-`` class tokens and ``text-align`` values. Raises ``TemplateError``."""
+
+def format_signature(clean_html: str) -> Signature:
+    """Formatting fingerprint of ``sanitize_template`` output, in document order: one
+    ``(tag, sorted shine- classes, text-align or "")`` per element and ``_TEXT`` where text
+    sits; ``_UNSIGNED`` elements with neither class nor alignment give none (their children
+    still count). Raises ``TemplateError``."""
     try:
         builder = _Builder()
         builder.feed(clean_html)
         builder.close()
     except Exception:  # noqa: BLE001 - one fixed error, like sanitize_template
         raise TemplateError("template could not be cleaned") from None
-    sig: Counter[str] = Counter()
-    stack: list[_Node] = [builder.root]
-    while stack:
+    out: list[tuple[str, tuple[str, ...], str]] = []
+    stack: list[_Node | str] = list(reversed(builder.root.children))
+    while stack:  # pre-order, explicit stack
         node = stack.pop()
-        for child in node.children:
-            if isinstance(child, str):
-                continue
-            if child.tag not in _UNSIGNED:
-                sig["tag:" + child.tag] += 1
-            for cls in child.attrs.get("class", "").split():
-                sig["class:" + cls] += 1
-            for prop, val in _declarations(child.attrs.get("style", "")) or []:
-                if prop == "text-align":
-                    sig["align:" + val] += 1
-            stack.append(child)
-    return sig
+        if isinstance(node, str):
+            # where text sits (not what it says): a class or alignment moved to another run of
+            # text changes the order; consecutive runs are one, whitespace-only runs none
+            if node.strip() and (not out or out[-1] != _TEXT):
+                out.append(_TEXT)
+            continue
+        classes = tuple(
+            sorted(c for c in node.attrs.get("class", "").split() if c.startswith("shine-"))
+        )
+        align = ""
+        for prop, val in _declarations(node.attrs.get("style", "")) or []:
+            if prop == "text-align":
+                align = val
+        if node.tag not in _UNSIGNED or classes or align:
+            out.append((node.tag, classes, align))
+        stack.extend(reversed(node.children))
+    return tuple(out)
 
 
 def sanitize_template(html_text: str, is_note_visible: Callable[[str], bool]) -> str:
