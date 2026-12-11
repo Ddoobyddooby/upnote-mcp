@@ -23,7 +23,7 @@ from upnote_mcp.create import (
     open_url,
     stored_body_key,
 )
-from upnote_mcp.records import SourceError
+from upnote_mcp.records import NotebookRecord, SourceError
 from upnote_mcp.server import create_server
 from upnote_mcp.service import NoteService, ServiceError
 
@@ -407,7 +407,7 @@ async def test_tool_schema_lists_the_notebook_arguments():
     async with Client(create_server(FakeSource([]), create=True)) as c:
         tool = next(t for t in (await c.list_tools()).tools if t.name == "create_note")
         props = set(tool.input_schema["properties"])
-        assert props == {"title", "text", "markdown", "notebook_id", "notebook"}
+        assert props == {"title", "text", "markdown", "notebook_id", "notebook", "template_note_id"}
         assert tool.input_schema["required"] == ["title"]
         desc = tool.description or ""
         assert "ambiguous_notebook" in desc and "notebook_id" in desc and "misplaced" in desc
@@ -904,3 +904,166 @@ def test_body_key_keeps_a_body_whose_inline_construct_crosses_lines(request_text
 
 def test_closed_inline_constructs_and_lone_brackets_are_still_normalized():
     assert body_key("a [ ] b `c` [t](u)\n---\nd", True) == stored_body_key("T\na [ ] b c t\nd")
+
+
+# -- H-01: create_note(template_note_id=...) ------------------------------------------------
+
+TPL_HTML = (
+    '<h2>[ 독서노트 ]</h2><div style="text-align: center;" class="shine-x other">요약</div>'
+    '<div><script>alert(1)</script><img src="https://e.com/i.png">'
+    '<a href="javascript:alert(1)" onclick="x">링크</a></div>'
+    "<ul><li>저자:</li><li></li></ul>"
+)
+TPL_TEXT = "[ 독서노트 ]\n요약\n링크\n저자:\n"
+TPL_CLEAN = (
+    '<div style="text-align: center;" class="shine-x">요약</div>'
+    "<div>링크</div><ul><li>저자:</li><li></li></ul>"
+)
+
+
+def _tpl_src(**more) -> FakeSource:
+    src = FakeSource([note("tpl", "[ 독서노트 ]", text=TPL_TEXT), *more.get("notes", [])])
+    src.html["tpl"] = more.get("html", TPL_HTML)
+    return src
+
+
+def _tpl_app(src: FakeSource, stored: str = "\n요약\n\n링크\n\n\n저자:\n\n", notebooks=()):
+    """Fake app for a template request: stores the plain text with other blank lines (POC)."""
+    urls: list[str] = []
+
+    def opener(url):
+        urls.append(url)
+        p = _params(url)
+        src.visible.append(
+            note(
+                f"n{len(urls)}",
+                p["title"],
+                text=f"{p['title']}\n{stored}",
+                created=time.time() * 1000,
+                notebooks=notebooks,
+            )
+        )
+
+    opener.urls = urls  # type: ignore[attr-defined]
+    return opener
+
+
+def test_template_sends_the_cleaned_html_as_plain_and_is_created():
+    src = _tpl_src()
+    app = _tpl_app(src)
+    out = NoteService(src, opener=app, wait_s=0.5, poll_s=0.01).create_note(
+        "새 독서노트", template_note_id="tpl", markdown=True
+    )
+    assert out.status == "created" and out.id == "n1"
+    p = _params(app.urls[0])
+    assert p == {"title": "새 독서노트", "text": TPL_CLEAN, "markdown": "false"}
+    dumped = out.model_dump_json()
+    assert "<div" not in dumped and "요약" not in dumped  # no HTML or body goes back
+
+
+def test_template_with_text_is_refused_before_reading_or_opening():
+    src = _tpl_src()
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", "body", template_note_id="tpl")  # type: ignore[arg-type]
+    assert _code(info) == "invalid_argument" and app.urls == []
+    assert ("html", "tpl") not in src.calls
+
+
+@pytest.mark.parametrize("bad", ["", "a\x00b", "x" * 200, 5])
+def test_template_id_shape_is_invalid_argument(bad):
+    src = _tpl_src()
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", template_note_id=bad)  # type: ignore[arg-type]
+    assert _code(info) == "invalid_argument" and app.urls == []
+
+
+def test_hidden_or_missing_template_is_not_found_without_opening():
+    src = _tpl_src()
+    src.hidden.append(note("locked", "L"))
+    src.html["locked"] = "<div>secret</div>"
+    for tid in ("locked", "missing"):
+        app = _tpl_app(src)
+        with pytest.raises(ServiceError) as info:
+            _svc(src, app).create_note("T", template_note_id=tid)
+        assert _code(info) == "not_found" and app.urls == []
+        assert "secret" not in info.value.message
+
+
+@pytest.mark.parametrize("html", [None, "", "  \n "])
+def test_template_without_html_is_invalid_argument(html):
+    src = _tpl_src(html=html)
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", template_note_id="tpl")
+    assert _code(info) == "invalid_argument" and app.urls == []
+    assert info.value.message == "template has no formatted body."
+
+
+def test_template_that_cannot_be_cleaned_is_a_fixed_error_without_opening():
+    src = _tpl_src(html="<div>" * 2000 + "secret")
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", template_note_id="tpl")
+    assert _code(info) == "conversion_failed" and app.urls == []
+    assert "secret" not in info.value.message
+
+
+def test_template_too_long_for_the_url_is_refused():
+    src = _tpl_src(html="<div>" + "가" * (MAX_URL_LEN // 9) + "</div>")
+    app = _tpl_app(src)
+    with pytest.raises(ServiceError) as info:
+        _svc(src, app).create_note("T", template_note_id="tpl")
+    assert _code(info) == "invalid_argument" and app.urls == []
+
+
+def test_template_body_with_other_words_stays_unconfirmed():
+    src = _tpl_src()
+    app = _tpl_app(src, stored="\n요약\n다른 글\n")
+    out = NoteService(src, opener=app, wait_s=0.1, poll_s=0.01).create_note(
+        "새 노트", template_note_id="tpl"
+    )
+    assert out.status == "unconfirmed" and out.id is None
+
+
+def test_template_into_a_notebook_and_misplaced():
+    src = _tpl_src()
+    src.notebooks = [NotebookRecord("nb1", "Notebook", None, 0, ("Notebook",))]
+    app = _tpl_app(src, notebooks=("nb1",))
+    out = NoteService(src, opener=app, wait_s=0.5, poll_s=0.01).create_note(
+        "A", template_note_id="tpl", notebook_id="nb1"
+    )
+    assert out.status == "created" and _params(app.urls[0])["notebook"] == "Notebook"
+    app2 = _tpl_app(src, notebooks=("other",))
+    out2 = NoteService(src, opener=app2, wait_s=0.1, poll_s=0.01).create_note(
+        "B", template_note_id="tpl", notebook_id="nb1"
+    )
+    assert out2.status == "misplaced"
+
+
+def test_template_link_to_a_visible_note_is_kept_hidden_one_is_text():
+    html = (
+        '<div><a href="upnote://x-callback-url/openNote?noteId=tpl" data-note-id="tpl">보임</a>'
+        '<a href="upnote://x-callback-url/openNote?noteId=locked" data-note-id="locked">숨김</a>'
+        "</div>"
+    )
+    src = _tpl_src(html=html)
+    src.hidden.append(note("locked", "L"))
+    app = _tpl_app(src)
+    NoteService(src, opener=app, wait_s=0.05, poll_s=0.01).create_note("T", template_note_id="tpl")
+    sent = _params(app.urls[0])["text"]
+    assert 'data-note-id="tpl"' in sent and "locked" not in sent and "숨김" in sent
+
+
+@pytest.mark.anyio
+async def test_tool_passes_template_note_id():
+    src = _tpl_src()
+    app = _tpl_app(src)
+    server = create_server(
+        create=True, service=NoteService(src, opener=app, wait_s=0.5, poll_s=0.01)
+    )
+    async with Client(server) as c:
+        r = await c.call_tool("create_note", {"title": "T", "template_note_id": "tpl"})
+    assert not r.is_error and len(app.urls) == 1
+    assert _params(app.urls[0])["markdown"] == "false"

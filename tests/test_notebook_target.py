@@ -400,7 +400,10 @@ async def test_tool_accepts_the_new_arguments_and_reports_the_errors():
     ]
     assert len(app.urls) == 1 and not ok.is_error
     assert ok.structured_content["status"] == "created"
-    assert "title, text, markdown, notebook_id and notebook" in _tool_body(extra)["message"]
+    assert (
+        "title, text, markdown, notebook_id, notebook and template_note_id"
+        in _tool_body(extra)["message"]
+    )
 
 
 # -- space safeguards (A: refuse up front, B: report notebooks that appeared) ---------------
