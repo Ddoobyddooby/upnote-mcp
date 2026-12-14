@@ -297,12 +297,12 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 범위(코드 변경 없음): 버전 0.7.x → 1.0.0, README·PyPI의 알파 표기와 Development Status 분류 변경, CHANGELOG 1.0.0 절에 알려진 제약 정리(문서 없는 HTML 본문 동작 의존, PLAN 3절 16 잔여 위험, Linux 미지원, 기본 외 스페이스 미검증). 코드 변경이 없으면 codex-main 리뷰는 생략하고 이유를 기록한다.
   - 절차: 0.7.1과 같음(버전 PR → main CI → 태그 v1.0.0 → `pypi` 승인 → PyPI·Registry·uvx 확인 → GitHub Release(이번에는 pre-release 아님) → Plugin 1.0.0 → TASKS 완료 기록).
 
-## 4.15 Desktop 클라이언트 지원 확장 (사용자 요청 2026-12-14, 기획·TASK 등록만 승인)
-> 목표: 개인 PC(회사/집)의 **Claude Desktop 및 ChatGPT Desktop**에서 기존 로컬 UpNote를 검색·읽기·앱에서 열기·선택적으로 새 메모 생성. **웹/모바일·원격 배포는 이번 범위에서 제외.** 본 항목의 등록은 구현·머지·릴리스 승인이 아니다.
+## 4.15 Desktop 클라이언트 지원 확장 (사용자 요청 2026-12-14, DC 진행 승인 2026-12-14)
+> 목표: 개인 PC(회사/집)의 **Claude Desktop 및 ChatGPT Desktop**에서 기존 로컬 UpNote를 검색·읽기·앱에서 열기·선택적으로 새 메모 생성. **웹/모바일·원격 배포는 이번 범위에서 제외.** 진행은 승인됐으나(2026-12-14) 각 PR 병합·릴리스·공개 게시는 기존처럼 별도 승인.
 >
 > 현황(2026-12-14, main v0.7.1): Python 3.12+, MCP SDK v2, `create_server().run("stdio")`, PyPI `uvx upnote-mcp`; macOS/Windows 로컬 UpNote SQLite **읽기 전용** 조회. `UPNOTE_MCP_ENABLE_CREATE=1`일 때만 앱 URL Scheme 기반 `create_note`를 등록한다. `open_note`/`open_notebook`은 기본 활성. 기존 Claude Code 플러그인은 생성 기능을 자체 활성화하므로 Desktop 설정에는 이 값을 자동 전파하지 않는다. 기존 `SPEC.md`/`docs/PLAN.md` 및 보호 정보 비노출 정책 우선.
 >
-> 관계: 6절 KI-B05(Deployment Readiness)의 클라이언트 지원 매트릭스 중 Desktop 클라이언트 부분을 먼저 다룬다(NAS·remote·Docker 등 나머지는 KI-B05에 남김). 4.14 R-100(v1.0.0)과는 별도 트랙: 1.0.0은 DC 작업을 기다리지 않고, DC 결과는 1.0.0 이후 릴리스에 반영한다(claude-main 제안, 사용자 확정 대기).
+> 관계: 6절 KI-B05(Deployment Readiness)의 클라이언트 지원 매트릭스 중 Desktop 클라이언트 부분을 먼저 다룬다(NAS·remote·Docker 등 나머지는 KI-B05에 남김). 4.14 R-100(v1.0.0)과는 별도 트랙(사용자 결정 2026-12-14): R-100은 실사용 테스트를 이어가며 보류하고, DC 작업을 먼저 진행한다. DC 결과를 1.0.0에 포함할지는 R-100 진행 때 결정.
 
 - [ ] **DC-01** claude-main — 클라이언트별 지원 경로·제품 범위/기술 계약 확정(선행 조사).
   - Claude Desktop의 로컬 stdio MCP 직접 등록(`claude_desktop_config.json`) 또는 Desktop Extension(`.mcpb`) 지원 표면을 **일반 채팅/기타 모드별로** 최신 문서와 실제 UI에서 확인한다. Claude Code 설정이 Claude Desktop에 자동 공유된다고 가정하지 않는다.
