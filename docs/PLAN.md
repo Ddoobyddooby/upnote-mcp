@@ -136,7 +136,8 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
      - DC-02 Claude Desktop: 서버 변경 없이 config 방식(`uvx upnote-mcp==x.y.z`, 생성 기본 꺼짐)을 먼저 검증하고 INSTALL에 OS별 절차를 둔다. `.mcpb`는 config 방식이 GUI 환경(PATH·권한)에서 막힐 때만 후속 결정.
      - DC-03 ChatGPT Desktop: 저장소에 OpenAI용 플러그인 폴더(후보 `plugins/upnote-mcp-chatgpt/`, 루트 `plugin.json` + `mcp.json`, `command: "uvx"`, `args: ["upnote-mcp==x.y.z"]`)와 개인 마켓플레이스 설치 절차를 둔다. 기존 `.claude-plugin/marketplace.json`을 ChatGPT가 호환으로 읽는지 실험(읽으면 같은 저장소로 두 앱 설치 가능). 생성은 env 전달이 확인될 때만 opt-in으로 문서화.
      - 지원 표면 판정은 실기기 호출 증거로만 한다. 일반 Chat에서 호출되지 않으면 우회 구현하지 않고 "Work 등 확인된 표면만 지원"으로 기록.
-   - 사용자 결정 필요: ① SPEC 범위에 Claude Desktop·ChatGPT Desktop 추가(SPEC 2절 "Claude Code 및 Codex CLI" → 클라이언트 목록 확장, AC 추가) ② Desktop에서 `create_note` 기본값(기본안: 꺼짐, 사용자가 config/env로 켬) ③ ChatGPT 플러그인을 저장소에 둘지(로컬 설치용, 공개 게시 없음) ④ 실기기 시험 때 이 Mac의 Claude Desktop 설정 파일과 ChatGPT 플러그인 폴더를 바꿔도 되는지(시작 전 백업, 끝나면 원복 또는 유지 선택).
+   - 사용자 결정(2026-12-14): ① 두 앱 모두 SPEC에 추가(AC-17) ② Desktop `create_note` 기본 꺼짐, 원하면 env로 켬 ③ ChatGPT 플러그인 폴더를 저장소에 둠(로컬 설치용) ④ 이 Mac의 Claude Desktop 설정·ChatGPT 플러그인 폴더 변경 허용, 시작 전 백업, 시험 후 유지.
+   - (결정 전 질문 기록) ① SPEC 범위에 Claude Desktop·ChatGPT Desktop 추가(SPEC 2절 "Claude Code 및 Codex CLI" → 클라이언트 목록 확장, AC 추가) ② Desktop에서 `create_note` 기본값(기본안: 꺼짐, 사용자가 config/env로 켬) ③ ChatGPT 플러그인을 저장소에 둘지(로컬 설치용, 공개 게시 없음) ④ 실기기 시험 때 이 Mac의 Claude Desktop 설정 파일과 ChatGPT 플러그인 폴더를 바꿔도 되는지(시작 전 백업, 끝나면 원복 또는 유지 선택).
 
 ## 4. 사용자 접점
 CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README 설치/제거 가이드. GUI/시안/포트 없음. 양 CLI의 현재 버전별 로컬 stdio 등록 구문을 문서/실제 실행으로 검증한다. 앱 전체 디스크 권한을 일괄 부여하도록 강제하지 않는다.
