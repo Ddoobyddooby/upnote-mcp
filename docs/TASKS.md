@@ -305,6 +305,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 > 관계: 6절 KI-B05(Deployment Readiness)의 클라이언트 지원 매트릭스 중 Desktop 클라이언트 부분을 먼저 다룬다(NAS·remote·Docker 등 나머지는 KI-B05에 남김). 4.14 R-100(v1.0.0)과는 별도 트랙(사용자 결정 2026-12-14): R-100은 실사용 테스트를 이어가며 보류하고, DC 작업을 먼저 진행한다. DC 결과를 1.0.0에 포함할지는 R-100 진행 때 결정.
 
 - [ ] **DC-01** claude-main — 클라이언트별 지원 경로·제품 범위/기술 계약 확정(선행 조사).
+  - 진행(2026-12-14): 공식 문서 조사·이 Mac 설치 확인 → PLAN 3절 17(매트릭스·기본안·사용자 결정 4건). 실기기 호출·Windows는 미검증. 다음: 사용자 결정 → SPEC 반영 → DC-02·DC-03 실기기 시험.
   - Claude Desktop의 로컬 stdio MCP 직접 등록(`claude_desktop_config.json`) 또는 Desktop Extension(`.mcpb`) 지원 표면을 **일반 채팅/기타 모드별로** 최신 문서와 실제 UI에서 확인한다. Claude Code 설정이 Claude Desktop에 자동 공유된다고 가정하지 않는다.
   - ChatGPT Desktop 로컬 MCP를 포함한 **Desktop-only 플러그인**의 설치/실행 조건, 사용 가능 Chat/Work 표면, 요금제·OS·권한·승인 UI를 공식 문서 및 설치 실험으로 확인한다. Codex CLI의 MCP 등록이 ChatGPT 일반 채팅에 자동 공유된다고 가정하지 않는다.
   - OpenAI 플러그인 manifest는 최신 공식 `plugin.json`/`mcp.json` 규격(레거시 `.codex-plugin/plugin.json`/`.mcp.json`과 구별)으로 검토. 로컬 배포/비공개 설치를 우선하고 공개 Plugins Directory 제출은 제외.

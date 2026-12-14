@@ -126,6 +126,18 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
     - 실제 앱 확인(2026-12-11, Windows, UpNote 앱, 사용자 허용, ebaa955): 합성 템플릿 `[upnote-mcp POC] H-01 template`(정렬 center/right·접기·글자색·형광펜·취소선·기울임·표 col 120px/260px·번호 목록)을 HTML 본문으로 만든 뒤 `template_note_id`로 `[upnote-mcp POC] H-01 copy` 생성 → `status="created"`. 복사본 저장 html은 앱이 붙인 제목 `<h2>` 외 템플릿과 같음(열 너비 포함). 앱은 표를 `<div class="shine-table-wrapper">`로 감싸 저장하며 템플릿에도 남아 서명이 맞는다. macOS는 사용자 확인으로 정상(2026-12-11, 세부 기록 없음).
    - 위험: 문서화되지 않은 앱 동작(앱 업데이트로 바뀔 수 있음), HTML 길이로 URL 32,000자 한도에 빨리 도달(초과 시 기존 `invalid_argument`, 앱 실행 없음), 정리 규칙의 보안 리뷰.
 
+17. Desktop 클라이언트 연결(DC-01~04, TASKS 4.15). 사용자 결정(2026-12-14): DC 진행, R-100(v1.0.0)은 실사용 테스트하며 보류. 서버·Tool 계약은 바꾸지 않는 것을 기본으로 한다.
+   - DC-01 조사(2026-12-14, 공식 문서 + 이 Mac 확인, 실기기 호출은 미검증):
+     | 클라이언트 | 로컬 stdio 연결 방법 | 확인된 사항 | 미검증·위험 |
+     |---|---|---|---|
+     | Claude Desktop | ① `claude_desktop_config.json`의 `mcpServers`(macOS `~/Library/Application Support/Claude/`, Windows `%APPDATA%\Claude\`; 메뉴 Settings > Developer > Edit Config) ② Desktop Extension `.mcpb`(zip: `manifest.json` + 서버; Settings > Desktop app > Extensions > Advanced settings > Install Extension…) | 공식 도움말은 `.mcpb`만 설명, Python 서버 지원 명시. 확인은 입력창 "+" > Connectors. 로그 macOS `~/Library/Logs/Claude`(`mcp.log`, `mcp-server-<이름>.log`), Windows `%LOCALAPPDATA%\Claude\logs`. 이 Mac: Claude 19.9903.1 설치, 설정 파일에 `mcpServers` 없음 | config 방식의 공식 문서 위치, 일반 Chat·Cowork 등 모드별 사용 가능 여부, GUI 앱의 PATH로 `uvx`를 찾는지(절대 경로 필요 가능), macOS 앱 컨테이너 DB 접근 권한 |
+     | ChatGPT Desktop | Desktop-only 플러그인: 플러그인 폴더(루트 `plugin.json` + `mcp.json`, 또는 호환 `.codex-plugin/plugin.json`) + 마켓플레이스 파일(개인 `~/.agents/plugins/marketplace.json`, 저장소 `.agents/plugins/marketplace.json` 또는 호환 `.claude-plugin/marketplace.json`) → 앱 재시작 → Plugins에서 설치 | `mcp.json` stdio 항목은 `type: "stdio"`, `command`, `args`, `cwd`, `${PLUGIN_ROOT}`. 웹·모바일에서는 동작하지 않음. 공개 디렉터리의 로컬 MCP 제출은 승인된 파트너만(제외). 이 Mac: ChatGPT 26.1209.41427 설치 | **일반 Chat에서 로컬 stdio Tool이 노출되지 않는다는 공개 이슈(openai/codex#38162, 열림, 2026-08~12 다수 보고; Work 모드에서는 호출됐다는 사용자 보고)**. `mcp.json`의 `env` 지원 미기재(→ `UPNOTE_MCP_ENABLE_CREATE` 전달 불확실). 승인 UI·annotation 반영 미기재. Windows 경로 미기재. 요금제 조건 미기재 |
+   - 기본안:
+     - DC-02 Claude Desktop: 서버 변경 없이 config 방식(`uvx upnote-mcp==x.y.z`, 생성 기본 꺼짐)을 먼저 검증하고 INSTALL에 OS별 절차를 둔다. `.mcpb`는 config 방식이 GUI 환경(PATH·권한)에서 막힐 때만 후속 결정.
+     - DC-03 ChatGPT Desktop: 저장소에 OpenAI용 플러그인 폴더(후보 `plugins/upnote-mcp-chatgpt/`, 루트 `plugin.json` + `mcp.json`, `command: "uvx"`, `args: ["upnote-mcp==x.y.z"]`)와 개인 마켓플레이스 설치 절차를 둔다. 기존 `.claude-plugin/marketplace.json`을 ChatGPT가 호환으로 읽는지 실험(읽으면 같은 저장소로 두 앱 설치 가능). 생성은 env 전달이 확인될 때만 opt-in으로 문서화.
+     - 지원 표면 판정은 실기기 호출 증거로만 한다. 일반 Chat에서 호출되지 않으면 우회 구현하지 않고 "Work 등 확인된 표면만 지원"으로 기록.
+   - 사용자 결정 필요: ① SPEC 범위에 Claude Desktop·ChatGPT Desktop 추가(SPEC 2절 "Claude Code 및 Codex CLI" → 클라이언트 목록 확장, AC 추가) ② Desktop에서 `create_note` 기본값(기본안: 꺼짐, 사용자가 config/env로 켬) ③ ChatGPT 플러그인을 저장소에 둘지(로컬 설치용, 공개 게시 없음) ④ 실기기 시험 때 이 Mac의 Claude Desktop 설정 파일과 ChatGPT 플러그인 폴더를 바꿔도 되는지(시작 전 백업, 끝나면 원복 또는 유지 선택).
+
 ## 4. 사용자 접점
 CLI Tool 등록, 검색·목록·상세 호출, 오류·권한 안내 및 README 설치/제거 가이드. GUI/시안/포트 없음. 양 CLI의 현재 버전별 로컬 stdio 등록 구문을 문서/실제 실행으로 검증한다. 앱 전체 디스크 권한을 일괄 부여하도록 강제하지 않는다.
 
