@@ -163,6 +163,10 @@ terminal (or IDE) that runs the CLI, because the server is its child process.
 - Do not grant Full Disk Access just to be safe. Start the CLI, call `get_source_status`, and grant access only if
   you get `permission_denied`. macOS may show a prompt about accessing data from other apps; allow it for your terminal app only if you intend to.
 - Where it is granted: System Settings > Privacy & Security (Full Disk Access / Files and Folders / App data).
+  The error message for `permission_denied` points here. If a client app (not your terminal) starts the server, macOS
+  may deny the read without a prompt because the Python process has no app of its own; run `upnote-mcp --diagnose`
+  (or `uvx upnote-mcp --diagnose`) in a terminal. It prints the real path of that Python and how to add it under
+  Full Disk Access (+, then Command+Shift+G). It does not start the server or open the database.
   To revoke: remove the terminal app there. Exact prompts and which of these panes is sufficient: **[unverified]**
   on a real UpNote container (T-05 used synthetic data only).
 - Quit/reopen the terminal after changing permissions.
@@ -331,7 +335,7 @@ notebook in UpNote"; it is meant to be called only when you ask.
 | Code | Meaning | What to do |
 |---|---|---|
 | `source_missing` | Database file not found | Start UpNote once, or set `UPNOTE_MCP_DB_PATH`. |
-| `permission_denied` | The OS denied reading the file | macOS: see section 5. Windows: run as the user who owns the UpNote data. |
+| `permission_denied` | The OS denied reading the file | macOS: see section 5; if a client app starts the server (for example a desktop app), run `upnote-mcp --diagnose` in a terminal to print the Python that needs Full Disk Access and the steps. Windows: run as the user who owns the UpNote data. |
 | `schema_unsupported` | Tables/columns differ from the supported UpNote structure | Likely an UpNote update; report the app version. |
 | `source_corrupt` | Membership/protection data could not be parsed safely; **everything is blocked** (fail-closed) | Retry after UpNote finishes syncing; report if it persists. |
 | `busy` | Database stayed locked after retries | Retry shortly. |

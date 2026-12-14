@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 from contextlib import AbstractContextManager
 from datetime import tzinfo
@@ -158,7 +159,31 @@ def create_server(
     return server
 
 
+DIAGNOSE_FLAG = "--diagnose"
+
+
+def diagnose_text() -> str:
+    """Text for ``upnote-mcp --diagnose``: the interpreter that would run the server and how to
+    give it Full Disk Access. This is the only place a local path is printed; it touches no
+    database and starts no server."""
+    exe = os.path.realpath(sys.executable)
+    return (
+        "upnote-mcp diagnose\n"
+        f"Python that runs upnote-mcp: {exe}\n"
+        "\n"
+        "If tools fail with permission_denied on macOS, privacy protection (TCC) may be blocking\n"
+        "the read of UpNote's data. Give that Python Full Disk Access:\n"
+        "  1. Open System Settings > Privacy & Security > Full Disk Access.\n"
+        "  2. Click +, press Command+Shift+G, paste the path above, and choose it.\n"
+        "  3. Turn the switch on, then restart the app that starts upnote-mcp.\n"
+        "Grant it only to a Python you use for upnote-mcp.\n"
+    )
+
+
 def main() -> None:
+    if DIAGNOSE_FLAG in sys.argv[1:]:
+        sys.stdout.write(diagnose_text())
+        return
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
     create_server().run("stdio")
 
