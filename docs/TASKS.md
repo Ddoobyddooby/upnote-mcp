@@ -317,16 +317,25 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - `uvx` 절대 경로/PATH, uv·Python·UpNote 설치, 앱 재시작·재연결, 로그·문제 해결, macOS TCC 최소 권한, Windows 실행 계정 일치를 문서화. `UPNOTE_MCP_ENABLE_CREATE` 기본 꺼짐 및 선택적 `1` 활성화 방법과 승인 경계를 분리.
   - 검증: 합성 DB로 연결·도구 목록·검색/읽기/열기/생성 도구 조건부 노출·민감 로그 부재 확인. 실제 UpNote 앱을 통한 읽기/생성은 사용자 승인된 합성 메모로만 수행하고, Claude Desktop **일반 Chat에서 도구 호출 여부**를 별도 기록.
   - 완료 기준: 지원되는 Desktop 표면에서 macOS/Windows 재현 절차 및 성공/실패 증거; 기존 Claude Code/Codex 등록 영향 없음; README.ko.md/README.md/docs/INSTALL.md 정리. `.mcpb` 패키징은 필요성이 입증되면 별도 후속 결정.
+  - 진행(2026-12-14~15, macOS 실기기): `uvx` 등록은 연결·도구 목록은 정상이나 모든 도구가 `permission_denied`. 원인: Claude Desktop이 서버를 `disclaimer --pgroup`로 실행해 TCC 책임 주체가 Claude.app이 아닌 uv 관리 python(번들 ID 없음)이 되고, 팝업 없이 UpNote 컨테이너 읽기가 거부됨. `tccutil reset SystemPolicyAppData`는 효과 없음. 같은 서버를 터미널에서 실행하면 정상. 사용자 결정(2026-12-15): **B안** — upnote-mcp 전용 가상환경(인터프리터 복사본, `venv --copies`)으로 실행하고 그 python에만 전체 디스크 접근 권한 부여(경로 고정, 권한 범위를 upnote-mcp로 한정). 적용·호출 결과는 추후 기록.
 
 - [ ] **DC-03** claude-main 계약·구현 배정(구현 탭 자체 검증, 독립 QA는 DC-04) — ChatGPT Desktop 전용 로컬 플러그인 추가.
   - 선행: DC-01. 기존 Python stdio `upnote-mcp`를 재사용하고 SQLite/서비스/도구 계약은 변경하지 않는 것을 기본으로 한다. 공식 플러그인 manifest와 MCP 연결 설정, `uvx` 실행 환경, 로컬 설치·제거·업데이트 방법을 작성. **실제 지원되는 ChatGPT Chat/Work 표면만** 문서화.
   - 기본 Tool은 읽기/열기만 노출하며 `create_note`는 명시적 opt-in(`UPNOTE_MCP_ENABLE_CREATE=1`)과 클라이언트 승인/사용자 요청 검증 후 사용. MCP annotation만으로 승인 강제를 보장한다고 가정하지 않는다. 실제 노트 내용의 모델 제공자 전송을 명시한다.
   - 검증: macOS/Windows 설치·연결·검색/노트 읽기/노트북 목록·앱 열기·선택적 생성; 기본 생성 비노출, 거절 시 앱 미접촉, 보호·잠금/스페이스 비노출, 경로·본문·URL 비로그. 합성 fixture + 사용자 승인 합성 앱 메모로 확인.
   - 완료 기준: Desktop-only 플러그인 로컬 설치 재현, 지원 표면에서 MCP tool 호출 증거, 기존 CLI/Claude Code 플러그인과의 이름·설정 충돌 없음, 설치·제거·문제 해결 문서. 불가능한 표면은 우회 구현하지 말고 명시.
+  - 진행(2026-12-14, macOS 실기기): 개인 마켓플레이스로 로컬 설치 성공, Work 스레드에서 서버 `ready` 로그 확인. 일반 Chat은 도구 미노출(openai/codex#38162와 일치). Work 모드 실제 호출은 미확인.
+
+- [ ] **DC-05** claude-main 계약, 구현 탭 배정(독립 QA는 DC-04) — `permission_denied` 원인 안내(사용자 승인 2026-12-15, DC-02 실기기에서 파생).
+  - 배경: macOS에서 클라이언트가 서버를 앱 귀속 없이 실행하면 TCC가 팝업 없이 거부하는데, 현재 메시지만으로는 원인을 알 수 없다.
+  - 범위: ① `permission_denied` 메시지(`service.py` `_SOURCE_MESSAGES`, 모든 Tool 공통, `get_source_status` 포함)에 **경로 없는** 원인 힌트 추가 — macOS 개인정보 보호(TCC)가 막았을 수 있으며 upnote-mcp를 실행하는 Python에 전체 디스크 접근 권한이 필요할 수 있다는 것과 아래 진단 명령 안내. 오류 코드·응답 스키마·Tool 계약은 바꾸지 않는다. ② 로컬 진단 CLI `upnote-mcp --diagnose`: 표준 출력으로 실행 중인 인터프리터의 실제 경로(`os.path.realpath(sys.executable)`)와 권한 부여 방법을 출력하고 종료(MCP 서버를 띄우지 않음, DB를 열지 않음). 그 외 인수 처리는 기존과 동일.
+  - 금지: Tool 응답·로그·예외 메시지에 절대 경로·사용자명·OS 오류 원문을 넣지 않는다(사용자 결정 2026-12-15, 기존 `db.py` 설계 유지). 경로는 사용자가 터미널에서 직접 실행한 진단 명령의 출력에만 나온다.
+  - 검증: PermissionError/EPERM 모킹으로 모든 Tool의 메시지에 힌트가 있고 경로·사용자명이 없음을 테스트; `--diagnose` 출력·종료 코드·DB 미접촉 테스트; 기존 테스트 회귀 없음; push 전 5종.
+  - 완료 기준: 위 테스트 통과, README/INSTALL 문제 해결 절 갱신(DC-02 문서와 충돌 시 DC-02 쪽에 맞춤), PR 생성. 릴리스(버전 업)는 별도 사용자 결정.
 
 - [ ] **DC-04** codex-main(불가 시 claude-review 대행 사유 기록) — 교차 클라이언트 보안·회귀 QA 및 출시 판단.
-  - 범위: DC-02·DC-03의 독립 QA를 이 항목에서 한 번에 수행(각 항목은 구현 탭 자체 검증만).
-  - 선행: DC-02/03. 원본 SQLite DML/DDL/인덱스 작성 금지, 기본 `mode=ro`/`query_only`, 잠금·비허용 스페이스 fail-closed, 원본 경로·노트 텍스트·개인 식별자·DB·로그 반출 금지 점검.
+  - 범위: DC-02·DC-03·DC-05의 독립 QA를 이 항목에서 한 번에 수행(각 항목은 구현 탭 자체 검증만).
+  - 선행: DC-02/03/05. 원본 SQLite DML/DDL/인덱스 작성 금지, 기본 `mode=ro`/`query_only`, 잠금·비허용 스페이스 fail-closed, 원본 경로·노트 텍스트·개인 식별자·DB·로그 반출 금지 점검.
   - `create_note` opt-in 및 요청/승인/거절 동작, `created`/`unconfirmed`/오배치 및 중복 생성 위험, UpNote 앱 호출 실패를 실제 OS별로 확인. 도구 응답의 외부 AI 모델 전달 고지. 실제 사용자 데이터 대신 합성 데이터 테스트 우선.
   - 검증 게이트: `uv sync --locked && uv run ruff check src tests && uv run ruff format --check src tests && uv run pytest && uv build`, CI, Windows/macOS 수동 스모크, 코드 변경이 없어도 도구 권한/데이터 노출 변화는 독립 리뷰.
   - 완료 기준: QA 산출물(`.codex-out/DC-04-review.md`)에 통과/보류·재현 증거·남은 위험 기록. **main 병합·PyPI/Registry 릴리스·공개 플러그인 게시·원격 접근**은 별도 사용자 승인 및 기존 WORKFLOW 품질 게이트 적용.
