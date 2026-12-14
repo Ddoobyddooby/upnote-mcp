@@ -297,6 +297,36 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 범위(코드 변경 없음): 버전 0.7.x → 1.0.0, README·PyPI의 알파 표기와 Development Status 분류 변경, CHANGELOG 1.0.0 절에 알려진 제약 정리(문서 없는 HTML 본문 동작 의존, PLAN 3절 16 잔여 위험, Linux 미지원, 기본 외 스페이스 미검증). 코드 변경이 없으면 codex-main 리뷰는 생략하고 이유를 기록한다.
   - 절차: 0.7.1과 같음(버전 PR → main CI → 태그 v1.0.0 → `pypi` 승인 → PyPI·Registry·uvx 확인 → GitHub Release(이번에는 pre-release 아님) → Plugin 1.0.0 → TASKS 완료 기록).
 
+## 4.15 Desktop 클라이언트 지원 확장 (사용자 요청 2026-12-14, 기획·TASK 등록만 승인)
+> 목표: 개인 PC(회사/집)의 **Claude Desktop 및 ChatGPT Desktop**에서 기존 로컬 UpNote를 검색·읽기·앱에서 열기·선택적으로 새 메모 생성. **웹/모바일·원격 배포는 이번 범위에서 제외.** 본 항목의 등록은 구현·머지·릴리스 승인이 아니다.
+>
+> 현황(2026-12-14, main v0.7.1): Python 3.12+, MCP SDK v2, `create_server().run("stdio")`, PyPI `uvx upnote-mcp`; macOS/Windows 로컬 UpNote SQLite **읽기 전용** 조회. `UPNOTE_MCP_ENABLE_CREATE=1`일 때만 앱 URL Scheme 기반 `create_note`를 등록한다. `open_note`/`open_notebook`은 기본 활성. 기존 Claude Code 플러그인은 생성 기능을 자체 활성화하므로 Desktop 설정에는 이 값을 자동 전파하지 않는다. 기존 `SPEC.md`/`docs/PLAN.md` 및 보호 정보 비노출 정책 우선.
+
+- [ ] **DC-01** claude-main — 클라이언트별 지원 경로·제품 범위/기술 계약 확정(선행 조사).
+  - Claude Desktop의 로컬 stdio MCP 직접 등록(`claude_desktop_config.json`) 또는 Desktop Extension(`.mcpb`) 지원 표면을 **일반 채팅/기타 모드별로** 최신 문서와 실제 UI에서 확인한다. Claude Code 설정이 Claude Desktop에 자동 공유된다고 가정하지 않는다.
+  - ChatGPT Desktop 로컬 MCP를 포함한 **Desktop-only 플러그인**의 설치/실행 조건, 사용 가능 Chat/Work 표면, 요금제·OS·권한·승인 UI를 공식 문서 및 설치 실험으로 확인한다. Codex CLI의 MCP 등록이 ChatGPT 일반 채팅에 자동 공유된다고 가정하지 않는다.
+  - OpenAI 플러그인 manifest는 최신 공식 `plugin.json`/`mcp.json` 규격(레거시 `.codex-plugin/plugin.json`/`.mcp.json`과 구별)으로 검토. 로컬 배포/비공개 설치를 우선하고 공개 Plugins Directory 제출은 제외.
+  - 완료 기준: Windows/macOS × Claude Desktop/ChatGPT Desktop의 실제 지원·제약 매트릭스, 설치 진입점, 프롬프트 승인 정책, 사용자 결정이 필요한 범위, 최소 변경 파일 및 QA 계획을 docs/PLAN.md와 docs/TASKS.md에 기록. 미확인 기능은 '미검증' 표시.
+  - 참고 공식 문서: https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop ; https://help.openai.com/en/articles/20001256-plugins-in-chatgpt ; https://developers.openai.com/plugins/build/plugins
+
+- [ ] **DC-02** claude-main 조정, 구현 탭 배정 — Claude Desktop 연결 및 Windows/macOS 사용 가이드.
+  - 선행: DC-01. **서버 로직 변경 없이** `uvx upnote-mcp` stdio 등록을 우선 검증. macOS 설정 경로 `~/Library/Application Support/Claude/claude_desktop_config.json`, Windows `%APPDATA%\\Claude\\claude_desktop_config.json`(현재 버전에서 재확인).
+  - `uvx` 절대 경로/PATH, uv·Python·UpNote 설치, 앱 재시작·재연결, 로그·문제 해결, macOS TCC 최소 권한, Windows 실행 계정 일치를 문서화. `UPNOTE_MCP_ENABLE_CREATE` 기본 꺼짐 및 선택적 `1` 활성화 방법과 승인 경계를 분리.
+  - 검증: 합성 DB로 연결·도구 목록·검색/읽기/열기/생성 도구 조건부 노출·민감 로그 부재 확인. 실제 UpNote 앱을 통한 읽기/생성은 사용자 승인된 합성 메모로만 수행하고, Claude Desktop **일반 Chat에서 도구 호출 여부**를 별도 기록.
+  - 완료 기준: 지원되는 Desktop 표면에서 macOS/Windows 재현 절차 및 성공/실패 증거; 기존 Claude Code/Codex 등록 영향 없음; README.ko.md/README.md/docs/INSTALL.md 정리. `.mcpb` 패키징은 필요성이 입증되면 별도 후속 결정.
+
+- [ ] **DC-03** claude-main 계약·구현 배정, codex-main 독립 QA — ChatGPT Desktop 전용 로컬 플러그인 추가.
+  - 선행: DC-01. 기존 Python stdio `upnote-mcp`를 재사용하고 SQLite/서비스/도구 계약은 변경하지 않는 것을 기본으로 한다. 공식 플러그인 manifest와 MCP 연결 설정, `uvx` 실행 환경, 로컬 설치·제거·업데이트 방법을 작성. **실제 지원되는 ChatGPT Chat/Work 표면만** 문서화.
+  - 기본 Tool은 읽기/열기만 노출하며 `create_note`는 명시적 opt-in(`UPNOTE_MCP_ENABLE_CREATE=1`)과 클라이언트 승인/사용자 요청 검증 후 사용. MCP annotation만으로 승인 강제를 보장한다고 가정하지 않는다. 실제 노트 내용의 모델 제공자 전송을 명시한다.
+  - 검증: macOS/Windows 설치·연결·검색/노트 읽기/노트북 목록·앱 열기·선택적 생성; 기본 생성 비노출, 거절 시 앱 미접촉, 보호·잠금/스페이스 비노출, 경로·본문·URL 비로그. 합성 fixture + 사용자 승인 합성 앱 메모로 확인.
+  - 완료 기준: Desktop-only 플러그인 로컬 설치 재현, 지원 표면에서 MCP tool 호출 증거, 기존 CLI/Claude Code 플러그인과의 이름·설정 충돌 없음, 설치·제거·문제 해결 문서. 불가능한 표면은 우회 구현하지 말고 명시.
+
+- [ ] **DC-04** codex-main(불가 시 claude-review 대행 사유 기록) — 교차 클라이언트 보안·회귀 QA 및 출시 판단.
+  - 선행: DC-02/03. 원본 SQLite DML/DDL/인덱스 작성 금지, 기본 `mode=ro`/`query_only`, 잠금·비허용 스페이스 fail-closed, 원본 경로·노트 텍스트·개인 식별자·DB·로그 반출 금지 점검.
+  - `create_note` opt-in 및 요청/승인/거절 동작, `created`/`unconfirmed`/오배치 및 중복 생성 위험, UpNote 앱 호출 실패를 실제 OS별로 확인. 도구 응답의 외부 AI 모델 전달 고지. 실제 사용자 데이터 대신 합성 데이터 테스트 우선.
+  - 검증 게이트: `uv sync --locked && uv run ruff check src tests && uv run ruff format --check src tests && uv run pytest && uv build`, CI, Windows/macOS 수동 스모크, 코드 변경이 없어도 도구 권한/데이터 노출 변화는 독립 리뷰.
+  - 완료 기준: QA 산출물(`.codex-out/DC-04-review.md`)에 통과/보류·재현 증거·남은 위험 기록. **main 병합·PyPI/Registry 릴리스·공개 플러그인 게시·원격 접근**은 별도 사용자 승인 및 기존 WORKFLOW 품질 게이트 적용.
+
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
 - 기존 메모 수정·삭제: 공식 지원/데이터 무결성 확인 전 보류, SQLite 직접 쓰기 금지.
