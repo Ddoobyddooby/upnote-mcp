@@ -103,7 +103,7 @@ snippets가 없습니다.
 `invalid_argument`, `not_found`(없는 메모와 보호된 메모는 구분되지 않음), `note_changed`,
 `response_too_large`, `internal`, `app_unavailable`(`create_note`가 UpNote를 열지 못함), 그리고 원본 오류 `source_missing`, `permission_denied`,
 `schema_unsupported`, `source_corrupt`, `busy`; `create_note` 전용: `notebook_not_found`, `ambiguous_notebook`,
-`notebook_unaddressable`, `space_uncertain`; `notebook_not_found`는 `open_notebook`에도 쓰입니다. `conversion_failed`는 `get_note`의 `format="markdown"`과 `create_note`의 `template_note_id`에서 씁니다. macOS에서 `permission_denied`는 개인정보 보호가 upnote-mcp를 실행하는 Python을 막은 경우일 수 있습니다. 터미널에서 `upnote-mcp --diagnose`를 실행하면 권한을 줄 경로를 알려 줍니다(서버 시작·DB 읽기 없음). 의미와 해결법: [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#8-troubleshooting).
+`notebook_unaddressable`, `space_uncertain`; `notebook_not_found`는 `open_notebook`에도 쓰입니다. `conversion_failed`는 `get_note`의 `format="markdown"`과 `create_note`의 `template_note_id`에서 씁니다. macOS에서 `permission_denied`는 개인정보 보호가 upnote-mcp를 실행하는 Python을 막은 경우일 수 있습니다. INSTALL 5절처럼 upnote-mcp 전용 환경(인터프리터 복사본)을 만들고 그 환경의 `upnote-mcp --diagnose`로 권한을 줄 경로를 확인하세요. 공유 `uvx` 캐시의 Python에는 권한을 주지 마세요(서버 시작·DB 읽기 없음, macOS 전용이며 Windows·Linux는 필요 없음). 의미와 해결법: [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#8-troubleshooting).
 
 ## 수정·삭제를 지원하지 않는 이유
 - UpNote 공식 `x-callback-url`(2026-12-10 확인, <https://help.getupnote.com/resources/x-callback-url-endpoints>)은

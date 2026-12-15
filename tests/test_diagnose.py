@@ -137,3 +137,61 @@ def test_diagnose_as_a_real_process_exits_zero_and_touches_no_database(tmp_path)
     assert run.returncode == 0 and run.stderr == ""
     assert os.path.realpath(sys.executable) in run.stdout
     assert not missing.exists() and list(tmp_path.iterdir()) == []
+
+
+# ------------------------------------------------------------------ platform branch, shared python
+
+SHARED = [
+    "/Users/dev-user/.cache/uv/archive-v0/AbC123/bin/python",
+    "/Users/dev-user/Library/Caches/uv/archive-v0/x/bin/python3.12",
+    "/Users/dev-user/.local/share/uv/python/cpython-3.12.4-macos-aarch64-none/bin/python3.12",
+    "C:\\Users\\dev-user\\AppData\\Local\\uv\\archive-v0\\abc\\Scripts\\python.exe",
+    "C:\\Users\\dev-user\\AppData\\Roaming\\uv\\python\\cpython-3.12.4\\python.exe",
+    "/opt/UV/Python/cpython-3.12/bin/python",
+]
+DEDICATED = [
+    "/Users/dev-user/.local/share/upnote-mcp-env/bin/python",
+    "/Users/dev-user/envs/upnote/bin/python3.12",
+    "C:\\Users\\dev-user\\envs\\upnote-mcp\\Scripts\\python.exe",
+    "/opt/homebrew/bin/python3.12",
+    "/Users/dev-user/uvx-tools/python/bin/python",  # 'uvx-tools' is not 'uv'
+    "/Users/dev-user/uv-notes/python/x",
+    "/archive-v01/bin/python",
+    "",
+]
+
+
+@pytest.mark.parametrize("path", SHARED)
+def test_shared_uv_pythons_are_detected(path):
+    assert server.is_shared_uv_python(path) is True
+
+
+@pytest.mark.parametrize("path", DEDICATED)
+def test_dedicated_or_other_pythons_are_not_flagged(path):
+    assert server.is_shared_uv_python(path) is False
+
+
+def test_darwin_output_has_the_guidance_and_warns_only_for_shared_paths():
+    shared = server.diagnose_text("darwin", SHARED[0])
+    own = server.diagnose_text("darwin", DEDICATED[0])
+    for text in (shared, own):
+        assert "Full Disk Access" in text and "Command+Shift+G" in text
+    assert SHARED[0] in shared and DEDICATED[0] in own
+    assert "WARNING" in shared and "dedicated environment" in shared and "section 5" in shared
+    assert "WARNING" not in own
+
+
+@pytest.mark.parametrize("platform", ["win32", "linux", "freebsd"])
+@pytest.mark.parametrize("exe", [SHARED[0], DEDICATED[0], SHARED[3]])
+def test_other_platforms_get_a_one_line_note_and_no_tcc_text(platform, exe):
+    text = server.diagnose_text(platform, exe)
+    assert exe in text and "macOS only" in text
+    for absent in ("TCC", "Command+Shift+G", "WARNING", "Privacy & Security"):
+        assert absent not in text
+    assert len([ln for ln in text.splitlines() if ln.strip()]) == 3  # title, path, one note
+
+
+def test_default_arguments_use_the_running_platform_and_interpreter():
+    text = server.diagnose_text()
+    assert os.path.realpath(sys.executable) in text
+    assert ("Command+Shift+G" in text) == (sys.platform == "darwin")

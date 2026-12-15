@@ -117,7 +117,7 @@ Errors are returned as `{"code": ..., "message": ...}`:
 `invalid_argument`, `not_found` (missing and protected notes look identical), `note_changed`,
 `response_too_large`, `internal`, `app_unavailable` (`create_note` could not open UpNote), and source errors `source_missing`, `permission_denied`,
 `schema_unsupported`, `source_corrupt`, `busy`; `create_note` only: `notebook_not_found`, `ambiguous_notebook`,
-`notebook_unaddressable`, `space_uncertain`; `notebook_not_found` also for `open_notebook`; `conversion_failed` for `get_note` with `format="markdown"` and `create_note` with `template_note_id`. On macOS, `permission_denied` may mean privacy protection blocked the Python that runs upnote-mcp: run `upnote-mcp --diagnose` in a terminal for the path to authorize (nothing is started or read). Meanings and fixes: [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#8-troubleshooting).
+`notebook_unaddressable`, `space_uncertain`; `notebook_not_found` also for `open_notebook`; `conversion_failed` for `get_note` with `format="markdown"` and `create_note` with `template_note_id`. On macOS, `permission_denied` may mean privacy protection blocked the Python that runs upnote-mcp: use a dedicated environment (a copy of the interpreter used only by upnote-mcp, set up as in INSTALL section 5) and run its `upnote-mcp --diagnose` for the path to authorize; do not grant access to the shared `uvx` cache Python (nothing is started or read; macOS only, Windows and Linux need no such step). Meanings and fixes: [INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md#8-troubleshooting).
 
 ## Why no edit or delete
 - UpNote's official `x-callback-url` endpoints (checked 2026-12-10,

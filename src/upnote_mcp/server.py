@@ -162,17 +162,38 @@ def create_server(
 DIAGNOSE_FLAG = "--diagnose"
 
 
-def diagnose_text() -> str:
-    """Text for ``upnote-mcp --diagnose``: the interpreter that would run the server and how to
-    give it Full Disk Access. This is the only place a local path is printed; it touches no
-    database and starts no server."""
-    exe = os.path.realpath(sys.executable)
+def is_shared_uv_python(path: str) -> bool:
+    """True for a path inside the uv cache (``archive-v0``) or a uv-managed Python
+    (``.../uv/python/...``): shared with other uv tools and liable to change on upgrades.
+    Handles both POSIX and Windows separators; only looks at the path text."""
+    parts = [p.lower() for p in path.replace("\\", "/").split("/") if p]
+    return "archive-v0" in parts or any(
+        a == "uv" and b == "python" for a, b in zip(parts, parts[1:], strict=False)
+    )
+
+
+def diagnose_text(platform: str | None = None, executable: str | None = None) -> str:
+    """Text for ``upnote-mcp --diagnose``: the interpreter that would run the server and, on
+    macOS, how to give it Full Disk Access. This is the only place a local path is printed; it
+    touches no database and starts no server."""
+    platform = sys.platform if platform is None else platform
+    exe = os.path.realpath(sys.executable) if executable is None else executable
+    head = f"upnote-mcp diagnose\nPython that runs upnote-mcp: {exe}\n\n"
+    if platform != "darwin":
+        return head + "Full Disk Access guidance applies to macOS only; nothing to do here.\n"
+    warning = ""
+    if is_shared_uv_python(exe):
+        warning = (
+            "WARNING: this path is in the uv cache or is a uv-managed Python. It can change on\n"
+            "upgrades or cache cleanup, and other uv tools share it, so granting access here\n"
+            "gives those tools access too. Use a dedicated environment instead (a copy of the\n"
+            "interpreter used only by upnote-mcp): see docs/INSTALL.md, section 5.\n\n"
+        )
     return (
-        "upnote-mcp diagnose\n"
-        f"Python that runs upnote-mcp: {exe}\n"
-        "\n"
-        "If tools fail with permission_denied on macOS, privacy protection (TCC) may be blocking\n"
-        "the read of UpNote's data. Give that Python Full Disk Access:\n"
+        head
+        + warning
+        + "If tools fail with permission_denied on macOS, privacy protection (TCC) may be\n"
+        "blocking the read of UpNote's data. Give that Python Full Disk Access:\n"
         "  1. Open System Settings > Privacy & Security > Full Disk Access.\n"
         "  2. Click +, press Command+Shift+G, paste the path above, and choose it.\n"
         "  3. Turn the switch on, then restart the app that starts upnote-mcp.\n"

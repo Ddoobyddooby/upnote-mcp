@@ -163,10 +163,23 @@ terminal (or IDE) that runs the CLI, because the server is its child process.
 - Do not grant Full Disk Access just to be safe. Start the CLI, call `get_source_status`, and grant access only if
   you get `permission_denied`. macOS may show a prompt about accessing data from other apps; allow it for your terminal app only if you intend to.
 - Where it is granted: System Settings > Privacy & Security (Full Disk Access / Files and Folders / App data).
-  The error message for `permission_denied` points here. If a client app (not your terminal) starts the server, macOS
-  may deny the read without a prompt because the Python process has no app of its own; run `upnote-mcp --diagnose`
-  (or `uvx upnote-mcp --diagnose`) in a terminal. It prints the real path of that Python and how to add it under
-  Full Disk Access (+, then Command+Shift+G). It does not start the server or open the database.
+  The error message for `permission_denied` points here.
+- **A client app starts the server (for example a desktop app) on macOS: use a dedicated environment.** Without an
+  app of its own, the Python process may be denied without any prompt. Do not grant Full Disk Access to the `uvx`
+  cache or to the `uv tool install` environment: both run the shared uv-managed Python, so the permission would
+  reach every uv tool that uses it, and it breaks when the Python patch version changes. Instead make a copy of the
+  interpreter that only upnote-mcp uses (example paths; adjust the version):
+  ```
+  "$(uv python find 3.12)" -m venv --copies --without-pip ~/.local/share/upnote-mcp-env
+  uv pip install --python ~/.local/share/upnote-mcp-env/bin/python upnote-mcp==X.Y.Z
+  ~/.local/share/upnote-mcp-env/bin/upnote-mcp --diagnose   # prints the path to authorize
+  ```
+  Put the absolute path of `<env>/bin/upnote-mcp` (home directory spelled out) in the client's `command`. Grant Full
+  Disk Access (+, then Command+Shift+G) only to the Python path that `--diagnose` prints for that environment, then
+  restart the client app. Upgrade with `uv pip install --python <env>/bin/python upnote-mcp==NEW`; while the Python
+  file is unchanged the permission stays. Start from a uv-managed Python because a copy of a system, Homebrew or
+  python.org framework Python may hand over to another executable, and then the permission lands on that one.
+  `--diagnose` starts no server and opens no database. Windows and Linux do not need this.
   To revoke: remove the terminal app there. Exact prompts and which of these panes is sufficient: **[unverified]**
   on a real UpNote container (T-05 used synthetic data only).
 - Quit/reopen the terminal after changing permissions.
@@ -335,7 +348,7 @@ notebook in UpNote"; it is meant to be called only when you ask.
 | Code | Meaning | What to do |
 |---|---|---|
 | `source_missing` | Database file not found | Start UpNote once, or set `UPNOTE_MCP_DB_PATH`. |
-| `permission_denied` | The OS denied reading the file | macOS: see section 5; if a client app starts the server (for example a desktop app), run `upnote-mcp --diagnose` in a terminal to print the Python that needs Full Disk Access and the steps. Windows: run as the user who owns the UpNote data. |
+| `permission_denied` | The OS denied reading the file | macOS: see section 5; if a client app starts the server, use the dedicated environment there and run its `upnote-mcp --diagnose` to see which Python needs Full Disk Access. Windows: run as the user who owns the UpNote data. |
 | `schema_unsupported` | Tables/columns differ from the supported UpNote structure | Likely an UpNote update; report the app version. |
 | `source_corrupt` | Membership/protection data could not be parsed safely; **everything is blocked** (fail-closed) | Retry after UpNote finishes syncing; report if it persists. |
 | `busy` | Database stayed locked after retries | Retry shortly. |
