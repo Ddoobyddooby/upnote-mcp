@@ -18,7 +18,7 @@ UpNote는 기록의 원천, upnote-mcp는 범용 데이터 접근 인터페이�
 - 메모 검색·목록·상세, 노트북·태그 목록, 소스 상태 진단.
 - 미분류 메모 검색, 페이지네이션, 긴 본문 분할 조회, 한국어 키워드 검색, 출처 식별.
 - 잠금 데이터 및 허용되지 않은 작업 공간 보호, 권한/스키마 오류 안내.
-- Claude Code 및 Codex CLI 연결 문서와 실제 호출 검증.
+- Claude Code 및 Codex CLI 연결 문서와 실제 호출 검증. (2026-12-14: Claude Desktop·ChatGPT Desktop 추가, 4절 "Desktop 클라이언트 연결")
 ### 제외
 - 원본 DB 수정, 메모 생성·수정·삭제, 앱 열기 등 부작용 있는 Tool.
 - Markdown/UPN/UPNX 파서, 첨부 파일 다운로드, 외부 서버·HTTP 서비스, 벡터 DB·임베딩·자동 분류, GUI.
@@ -127,6 +127,18 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 - [ ] AC-16: 합성 템플릿 fixture로 정리 규칙(허용 태그·속성 유지, `script`·이벤트 속성·`javascript:`/`data:`/`file:` 주소·숨김 대상 내부 링크·다운로드 URL 제거) 확인. 실제 앱(Windows·macOS)에서 합성 템플릿 복제 시 저장 html이 정리 결과와 제목·감싸는 `<div>` 외 동일하고 `created`로 확인. `text` 동시 지정·숨김/없는 템플릿·URL 길이 초과 오류. 기존 create_note 시험 불변. 5종 검증·CI 7개·codex-main 독립 QA(보안 리뷰 필수).
 
 상세 계약과 검증 후보는 docs/KNOWLEDGE_INTEGRATION.md에 둔다. 기존 F-01~08과 AC-01~08은 변경하지 않는다.
+
+### Desktop 클라이언트 연결 (사용자 결정 2026-12-14, DC-01~04)
+- 지원 클라이언트에 **Claude Desktop**과 **ChatGPT Desktop**을 추가한다(macOS·Windows, 로컬 stdio). 웹·모바일·원격 배포·공개 디렉터리 게시는 제외.
+- 서버·Tool 계약은 바꾸지 않는 것을 기본으로 한다. 현행 연결 방법(사용자 결정 2026-12-15, DC-02·03·05 실기기 판정):
+  - Claude Desktop macOS: `claude_desktop_config.json`의 `command`에 upnote-mcp 전용 환경(uv 관리 python을 `venv --copies`로 복사)의 실행 파일 절대 경로를 넣고, 그 python에만 전체 디스크 접근을 준다(`uvx` 등록은 TCC로 거부됨).
+  - Claude Desktop Windows: `uvx` 절대 경로 + `upnote-mcp==x.y.z` 버전 고정.
+  - ChatGPT Desktop: 저장소 플러그인은 만들지 않는다(플러그인 MCP 서버가 Work 도구로 쓰이지 않음). macOS Work만 Codex CLI와 공유하는 `~/.codex/config.toml` `[mcp_servers]` 등록으로 지원하고, Windows Work와 일반 Chat(macOS·Windows)은 미지원으로 문서화한다.
+- `create_note`는 Desktop에서 **기본 꺼짐**, 사용자가 서버 설정의 env `UPNOTE_MCP_ENABLE_CREATE=1`로 켠다(Claude Desktop은 JSON `env`, ChatGPT Work는 공유 `config.toml` 항목). 공유 `config.toml`이나 함께 설치된 플러그인 설정에 따라 생성 도구가 노출될 수 있으므로 사용 전 확인을 안내한다.
+- 이력: 2026-12-14 기본안(Claude Desktop `uvx` 우선, ChatGPT는 저장소 로컬 플러그인 설치, ChatGPT 생성은 플러그인 env 전달 확인 시 안내)은 위 실기기 판정으로 대체됐다.
+- 지원 표면은 실기기 호출 증거로만 판정한다. 호출되지 않는 표면(예: ChatGPT 일반 Chat)은 우회 구현하지 않고 미지원으로 기록한다.
+
+- [ ] AC-17: macOS·Windows의 Claude Desktop과 ChatGPT Desktop 각각에서 설치 절차 재현, Tool 목록(기본 8개, 생성 기본 비노출)·검색·조회·열기 실제 호출 증거, 생성 opt-in 시 합성 메모 1건 생성(사용자 승인), 잠금·비허용 스페이스 비노출, 로그에 경로·본문·URL 없음, 기존 Claude Code·Codex CLI 등록 영향 없음. 호출 불가 표면은 이유와 함께 미지원으로 문서화.
 
 ## 5. CLI 경험
 - 결과는 구조화된 데이터와 이해 가능한 오류 코드/메시지로 제공한다. GUI와 디자인 자산은 이번 버전 대상이 아니다.
