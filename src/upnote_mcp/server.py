@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import sys
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from datetime import tzinfo
 
@@ -172,32 +173,68 @@ def is_shared_uv_python(path: str) -> bool:
     )
 
 
-def diagnose_text(platform: str | None = None, executable: str | None = None) -> str:
+def _parts(path: str) -> list[str]:
+    """Path components of a POSIX or Windows path (Windows-looking paths compare ignoring case)."""
+    parts = [x for x in path.replace("\\", "/").split("/") if x]
+    return [x.lower() for x in parts] if "\\" in path or ":" in path[:2] else parts
+
+
+def is_dedicated_copy(
+    executable: str,
+    prefix: str,
+    base_prefix: str,
+    realpath: Callable[[str], str] = os.path.realpath,
+) -> bool:
+    """True when the interpreter is a copy that lives inside its own virtual environment: the
+    environment differs from the base installation (``prefix != base_prefix``) and the real path
+    of the executable is inside the real path of the environment. A symlink to a Python outside
+    (a uv-managed Python, the uv cache, Homebrew, the system) resolves outside and gives False.
+    Only the path text and the arguments are looked at."""
+    if prefix == base_prefix:
+        return False
+    exe, env = _parts(realpath(executable)), _parts(realpath(prefix))
+    return bool(env) and len(exe) > len(env) and exe[: len(env)] == env
+
+
+def diagnose_text(
+    platform: str | None = None,
+    executable: str | None = None,
+    prefix: str | None = None,
+    base_prefix: str | None = None,
+) -> str:
     """Text for ``upnote-mcp --diagnose``: the interpreter that would run the server and, on
-    macOS, how to give it Full Disk Access. This is the only place a local path is printed; it
-    touches no database and starts no server."""
+    macOS, how to give it Full Disk Access (only when it is a dedicated copy). This is the only
+    place a local path is printed; it touches no database and starts no server."""
     platform = sys.platform if platform is None else platform
     exe = os.path.realpath(sys.executable) if executable is None else executable
+    prefix = sys.prefix if prefix is None else prefix
+    base_prefix = sys.base_prefix if base_prefix is None else base_prefix
     head = f"upnote-mcp diagnose\nPython that runs upnote-mcp: {exe}\n\n"
     if platform != "darwin":
         return head + "Full Disk Access guidance applies to macOS only; nothing to do here.\n"
-    warning = ""
-    if is_shared_uv_python(exe):
-        warning = (
-            "WARNING: this path is in the uv cache or is a uv-managed Python. It can change on\n"
-            "upgrades or cache cleanup, and other uv tools share it, so granting access here\n"
-            "gives those tools access too. Use a dedicated environment instead (a copy of the\n"
-            "interpreter used only by upnote-mcp): see docs/INSTALL.md, section 5.\n\n"
+    if not is_dedicated_copy(exe, prefix, base_prefix):
+        why = (
+            "It is in the uv cache or a uv-managed Python."
+            if is_shared_uv_python(exe)
+            else "It is not an interpreter copy inside its own virtual environment."
+        )
+        return (
+            head
+            + "Do NOT give this Python Full Disk Access: it may be shared with other tools, and\n"
+            "its path can change on upgrades or cache cleanup. " + why + "\n"
+            "If tools fail with permission_denied on macOS, privacy protection (TCC) may be\n"
+            "blocking the read of UpNote's data. Instead:\n"
+            "  1. Create a dedicated environment for upnote-mcp (docs/INSTALL.md, section 5).\n"
+            "  2. Run that environment's `upnote-mcp --diagnose` again and follow its steps.\n"
         )
     return (
-        head
-        + warning
-        + "If tools fail with permission_denied on macOS, privacy protection (TCC) may be\n"
-        "blocking the read of UpNote's data. Give that Python Full Disk Access:\n"
+        head + "If tools fail with permission_denied on macOS, privacy protection (TCC) may be\n"
+        "blocking the read of UpNote's data. Only if this is the dedicated environment you made\n"
+        "for upnote-mcp, give its Python Full Disk Access:\n"
         "  1. Open System Settings > Privacy & Security > Full Disk Access.\n"
         "  2. Click +, press Command+Shift+G, paste the path above, and choose it.\n"
         "  3. Turn the switch on, then restart the app that starts upnote-mcp.\n"
-        "Grant it only to a Python you use for upnote-mcp.\n"
+        "Do not grant it to a Python that other tools use.\n"
     )
 
 

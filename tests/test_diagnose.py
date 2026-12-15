@@ -61,24 +61,35 @@ def test_search_and_get_carry_the_hint_too():
         _clean(err.value.message)
 
 
+ARGS = {
+    "search_notes": {"query": "x"},
+    "get_note": {"note_id": "n1"},
+    "open_note": {"note_id": "n1"},
+    "open_notebook": {"notebook_id": "nb1"},
+    "create_note": {"title": "Synthetic title", "text": "synthetic body"},
+}
+
+
 @pytest.mark.anyio
-async def test_every_listed_mcp_tool_reports_the_hint_without_leaks():
-    args = {"search_notes": {"query": "x"}, "get_note": {"note_id": "n1"}}
-    async with Client(create_server(_src())) as c:
-        names = [t.name for t in (await c.list_tools()).tools]
-        assert "get_source_status" in names and "list_notes" in names
+async def test_every_listed_mcp_tool_reports_the_hint_without_leaks_and_never_calls_the_app():
+    app_calls: list[str] = []
+    service = NoteService(_src(), opener=app_calls.append, launcher=app_calls.append)
+    async with Client(create_server(service=service, create=True, open_note=True)) as c:
+        names = sorted(t.name for t in (await c.list_tools()).tools)
+        assert {"create_note", "open_note", "open_notebook", "get_source_status"} <= set(names)
+        assert len(names) == 9, names  # the 8 default tools plus the opted-in create_note
         for name in names:
-            if name in ("create_note", "open_note", "open_notebook"):
-                continue  # these reach the source only after their own validation
-            result = await c.call_tool(name, args.get(name, {}))
+            result = await c.call_tool(name, ARGS.get(name, {}))
             assert result.is_error, name
             text = result.content[0].text
             payload = json.loads(text[text.index("{") :])
+            assert set(payload) == {"code", "message"}, name
             assert payload["code"] == "permission_denied", name
             assert "upnote-mcp --diagnose" in payload["message"], name
             _clean(payload["message"])
             for bad in (USER, "Library", "Operation not permitted", PATH):
-                assert bad not in text
+                assert bad not in text, name
+    assert app_calls == []  # the UpNote app was never asked to open or create anything
 
 
 def test_error_code_and_schema_are_unchanged():
@@ -93,11 +104,16 @@ def test_error_code_and_schema_are_unchanged():
 # ------------------------------------------------------------------ --diagnose
 
 
+UVPY = "/Users/dev-user/.local/share/uv/python/cpython-3.12.4"
+VENV = "/Users/dev-user/.local/share/upnote-mcp-env"
+OWN = VENV + "/bin/python"
+
+
 def test_diagnose_text_has_the_real_interpreter_path_and_the_steps_on_macos():
-    text = server.diagnose_text("darwin")  # explicit platform: the same on every OS
-    assert os.path.realpath(sys.executable) in text
-    for part in ("Full Disk Access", "Privacy & Security", "Command+Shift+G", "restart"):
-        assert part in text
+    exe = os.path.realpath(sys.executable)
+    text = server.diagnose_text("darwin", exe, VENV, "/base")  # explicit: same on every OS
+    # not a dedicated copy here (the test's own interpreter): no permission steps
+    assert exe in text and "Command+Shift+G" not in text
 
 
 def test_diagnose_text_default_follows_the_running_platform(monkeypatch):
@@ -105,7 +121,7 @@ def test_diagnose_text_default_follows_the_running_platform(monkeypatch):
         monkeypatch.setattr(sys, "platform", platform)
         text = server.diagnose_text()
         assert os.path.realpath(sys.executable) in text
-        assert ("Privacy & Security" in text) == (platform == "darwin")
+        assert ("macOS only" in text) == (platform != "darwin")
 
 
 def test_diagnose_prints_and_returns_without_a_server_or_database(monkeypatch, capsys):
@@ -179,14 +195,80 @@ def test_dedicated_or_other_pythons_are_not_flagged(path):
     assert server.is_shared_uv_python(path) is False
 
 
-def test_darwin_output_has_the_guidance_and_warns_only_for_shared_paths():
-    shared = server.diagnose_text("darwin", SHARED[0])
-    own = server.diagnose_text("darwin", DEDICATED[0])
-    for text in (shared, own):
-        assert "Full Disk Access" in text and "Command+Shift+G" in text
-    assert SHARED[0] in shared and DEDICATED[0] in own
-    assert "WARNING" in shared and "dedicated environment" in shared and "section 5" in shared
-    assert "WARNING" not in own
+STEPS = ("Command+Shift+G", "Privacy & Security", "give its Python Full Disk Access")
+
+
+def test_a_dedicated_copy_gets_the_conditional_permission_steps():
+    text = server.diagnose_text("darwin", OWN, VENV, "/base")
+    assert OWN in text and all(part in text for part in STEPS)
+    assert "Only if this is the dedicated environment you made" in text
+    assert text.index("Only if this is the dedicated") < text.index("Command+Shift+G")
+    assert "Do NOT" not in text
+
+
+@pytest.mark.parametrize(
+    ("exe", "prefix", "base"),
+    [
+        (SHARED[2], "/Users/dev-user/.cache/uv/archive-v0/AbC123", "/base"),  # uvx cache venv
+        (SHARED[2], UVPY, UVPY),  # the uv-managed python itself
+        ("/opt/homebrew/bin/python3.12", "/opt/homebrew", "/opt/homebrew"),
+        ("/usr/bin/python3", "/usr", "/usr"),
+        ("/custom/uvroot/python/cpython-3.12/bin/python", VENV, "/base"),  # link outside the venv
+        (OWN, VENV, VENV),  # not a venv at all
+    ],
+)  # fmt: skip
+def test_shared_linked_or_non_venv_pythons_get_no_permission_steps(exe, prefix, base):
+    text = server.diagnose_text("darwin", exe, prefix, base)
+    assert exe in text and "Do NOT give this Python Full Disk Access" in text
+    for absent in STEPS + ("Click +", "paste the path above", "Turn the switch on"):
+        assert absent not in text
+    assert "Create a dedicated environment" in text and "--diagnose` again" in text
+
+
+def test_the_uv_wording_is_chosen_but_never_decides_the_steps():
+    shared = server.diagnose_text(
+        "darwin", SHARED[0], "/Users/dev-user/.cache/uv/archive-v0/x", "/b"
+    )
+    other = server.diagnose_text("darwin", "/usr/bin/python3", "/usr", "/usr")
+    assert "uv cache or a uv-managed Python" in shared and "uv cache" not in other
+    assert "Command+Shift+G" not in shared + other
+
+
+@pytest.mark.parametrize(
+    ("exe", "prefix", "base", "expected"),
+    [
+        (OWN, VENV, "/base", True),
+        (VENV + "/bin/python3.12", VENV, "/base", True),
+        (OWN, VENV, VENV, False),  # prefix == base_prefix: not in a venv
+        (SHARED[2], VENV, "/base", False),  # the executable resolved to a shared python
+        (SHARED[2], "/Users/dev-user/.cache/uv/archive-v0/AbC123", "/b", False),  # resolved link
+        ("/custom/uvroot/python/cpython-3.12/bin/python", VENV, "/base", False),
+        (VENV, VENV, "/base", False),  # the env directory itself is not an interpreter
+        (VENV + "-other/bin/python", VENV, "/base", False),  # same prefix text, other directory
+        ("C:\\Users\\dev-user\\envs\\upnote-mcp\\Scripts\\python.exe",
+         "C:\\Users\\dev-user\\envs\\upnote-mcp", "C:\\Python312", True),
+        ("c:\\users\\dev-user\\envs\\upnote-mcp\\scripts\\python.exe",
+         "C:\\Users\\dev-user\\envs\\upnote-mcp", "C:\\Python312", True),
+        ("C:\\Users\\dev-user\\AppData\\Roaming\\uv\\python\\cpython-3.12\\python.exe",
+         "C:\\Users\\dev-user\\envs\\upnote-mcp", "C:\\Python312", False),
+        ("C:\\Python312\\python.exe", "C:\\Python312", "C:\\Python312", False),
+        ("", "", "/b", False),
+    ],
+)  # fmt: skip
+def test_is_dedicated_copy(exe, prefix, base, expected):
+    assert server.is_dedicated_copy(exe, prefix, base, realpath=lambda p: p) is expected
+
+
+def test_a_symlink_to_a_python_outside_the_environment_is_not_a_copy(tmp_path):
+    outside = tmp_path / "uvroot" / "python" / "bin"
+    outside.mkdir(parents=True)
+    (outside / "python").write_bytes(b"")
+    venv = tmp_path / "env"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "python").symlink_to(outside / "python")
+    (venv / "bin" / "copy").write_bytes(b"")
+    assert server.is_dedicated_copy(str(venv / "bin" / "python"), str(venv), "/base") is False
+    assert server.is_dedicated_copy(str(venv / "bin" / "copy"), str(venv), "/base") is True
 
 
 @pytest.mark.parametrize("platform", ["win32", "linux", "freebsd"])
@@ -202,4 +284,4 @@ def test_other_platforms_get_a_one_line_note_and_no_tcc_text(platform, exe):
 def test_default_arguments_use_the_running_platform_and_interpreter():
     text = server.diagnose_text()
     assert os.path.realpath(sys.executable) in text
-    assert ("Command+Shift+G" in text) == (sys.platform == "darwin")
+    assert ("macOS only" in text) == (sys.platform != "darwin")
