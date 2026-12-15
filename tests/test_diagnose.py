@@ -104,6 +104,7 @@ def test_error_code_and_schema_are_unchanged():
 # ------------------------------------------------------------------ --diagnose
 
 
+PLAIN = {"framework": "", "link_count": lambda p: 1}  # a uv-managed style independent copy
 UVPY = "/Users/dev-user/.local/share/uv/python/cpython-3.12.4"
 VENV = "/Users/dev-user/.local/share/upnote-mcp-env"
 OWN = VENV + "/bin/python"
@@ -199,7 +200,7 @@ STEPS = ("Command+Shift+G", "Privacy & Security", "give its Python Full Disk Acc
 
 
 def test_a_dedicated_copy_gets_the_conditional_permission_steps():
-    text = server.diagnose_text("darwin", OWN, VENV, "/base")
+    text = server.diagnose_text("darwin", OWN, VENV, "/base", **PLAIN)
     assert OWN in text and all(part in text for part in STEPS)
     assert "Only if this is the dedicated environment you made" in text
     assert text.index("Only if this is the dedicated") < text.index("Command+Shift+G")
@@ -256,7 +257,8 @@ def test_the_uv_wording_is_chosen_but_never_decides_the_steps():
     ],
 )  # fmt: skip
 def test_is_dedicated_copy(exe, prefix, base, expected):
-    assert server.is_dedicated_copy(exe, prefix, base, realpath=lambda p: p) is expected
+    got = server.is_dedicated_copy(exe, prefix, base, realpath=lambda p: p, **PLAIN)
+    assert got is expected
 
 
 def test_a_symlink_to_a_python_outside_the_environment_is_not_a_copy(tmp_path):
@@ -267,8 +269,9 @@ def test_a_symlink_to_a_python_outside_the_environment_is_not_a_copy(tmp_path):
     (venv / "bin").mkdir(parents=True)
     (venv / "bin" / "python").symlink_to(outside / "python")
     (venv / "bin" / "copy").write_bytes(b"")
-    assert server.is_dedicated_copy(str(venv / "bin" / "python"), str(venv), "/base") is False
-    assert server.is_dedicated_copy(str(venv / "bin" / "copy"), str(venv), "/base") is True
+    link, copy = str(venv / "bin" / "python"), str(venv / "bin" / "copy")
+    assert server.is_dedicated_copy(link, str(venv), "/base", framework="") is False
+    assert server.is_dedicated_copy(copy, str(venv), "/base", framework="") is True
 
 
 @pytest.mark.parametrize("platform", ["win32", "linux", "freebsd"])
@@ -285,3 +288,76 @@ def test_default_arguments_use_the_running_platform_and_interpreter():
     text = server.diagnose_text()
     assert os.path.realpath(sys.executable) in text
     assert ("macOS only" in text) == (sys.platform != "darwin")
+
+
+# ------------------------------------------------------------------ framework builds, hard links
+
+
+def test_a_framework_build_is_never_a_dedicated_copy():
+    for fw in ("Python", "Python3", "x"):
+        got = server.is_dedicated_copy(OWN, VENV, "/base", realpath=lambda p: p, framework=fw,
+                                       link_count=lambda p: 1)  # fmt: skip
+        assert got is False
+        text = server.diagnose_text(
+            "darwin", OWN, VENV, "/base", framework=fw, link_count=lambda p: 1
+        )
+        assert "Do NOT give this Python Full Disk Access" in text
+        assert "Command+Shift+G" not in text and "framework build" in text
+
+
+@pytest.mark.parametrize("links", [2, 3, 100])
+def test_a_hard_linked_executable_is_never_a_dedicated_copy(links):
+    got = server.is_dedicated_copy(OWN, VENV, "/base", realpath=lambda p: p, framework="",
+                                   link_count=lambda p: links)  # fmt: skip
+    assert got is False
+    text = server.diagnose_text(
+        "darwin", OWN, VENV, "/base", framework="", link_count=lambda p: links
+    )
+    assert "Command+Shift+G" not in text and "Do NOT" in text
+
+
+def test_a_failing_stat_is_not_dedicated():
+    def boom(path):
+        raise OSError("stat failed")
+
+    assert server.is_dedicated_copy(OWN, VENV, "/base", realpath=lambda p: p, framework="",
+                                    link_count=boom) is False  # fmt: skip
+    # a path that does not exist: the default stat fails too
+    assert server.is_dedicated_copy(OWN, VENV, "/base", realpath=lambda p: p, framework="") is False
+
+
+def test_an_independent_copy_keeps_the_conditional_steps():
+    text = server.diagnose_text("darwin", OWN, VENV, "/base", framework="", link_count=lambda p: 1)
+    assert "Command+Shift+G" in text and "Only if this is the dedicated environment" in text
+    assert "framework build" not in text
+
+
+def test_the_default_framework_value_comes_from_sysconfig(monkeypatch):
+    real = server.sysconfig.get_config_var
+    monkeypatch.setattr(server.sysconfig, "get_config_var",
+                        lambda n: "Python" if n == "PYTHONFRAMEWORK" else real(n))  # fmt: skip
+    assert server.is_dedicated_copy(OWN, VENV, "/base", realpath=lambda p: p,
+                                    link_count=lambda p: 1) is False  # fmt: skip
+    monkeypatch.setattr(server.sysconfig, "get_config_var",
+                        lambda n: "" if n == "PYTHONFRAMEWORK" else real(n))  # fmt: skip
+    assert server.is_dedicated_copy(OWN, VENV, "/base", realpath=lambda p: p,
+                                    link_count=lambda p: 1) is True  # fmt: skip
+
+
+def test_a_real_hard_link_inside_the_venv_is_refused_and_a_real_copy_is_not(tmp_path):
+    outside = tmp_path / "other" / "python"
+    outside.parent.mkdir()
+    outside.write_bytes(b"x")
+    venv = tmp_path / "env"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "copy").write_bytes(b"x")
+    try:
+        os.link(outside, venv / "bin" / "linked")
+    except OSError:  # no hard links here: inject the count instead of skipping
+        linked_count = lambda p: 2  # noqa: E731
+    else:
+        linked_count = server._link_count
+    kw = {"framework": ""}
+    assert server.is_dedicated_copy(str(venv / "bin" / "linked"), str(venv), "/b", **kw,
+                                    link_count=linked_count) is False  # fmt: skip
+    assert server.is_dedicated_copy(str(venv / "bin" / "copy"), str(venv), "/b", **kw) is True

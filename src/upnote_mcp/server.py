@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import sys
+import sysconfig
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from datetime import tzinfo
@@ -179,21 +180,38 @@ def _parts(path: str) -> list[str]:
     return [x.lower() for x in parts] if "\\" in path or ":" in path[:2] else parts
 
 
+def _link_count(path: str) -> int:
+    return os.stat(path).st_nlink
+
+
 def is_dedicated_copy(
     executable: str,
     prefix: str,
     base_prefix: str,
     realpath: Callable[[str], str] = os.path.realpath,
+    framework: str | None = None,
+    link_count: Callable[[str], int] = _link_count,
 ) -> bool:
     """True when the interpreter is a copy that lives inside its own virtual environment: the
     environment differs from the base installation (``prefix != base_prefix``) and the real path
     of the executable is inside the real path of the environment. A symlink to a Python outside
     (a uv-managed Python, the uv cache, Homebrew, the system) resolves outside and gives False.
-    Only the path text and the arguments are looked at."""
+    Two more cases are refused because the process that really runs is outside the environment:
+    a framework build (``PYTHONFRAMEWORK`` set: the copy is a stub for a ``Python.app``) and an
+    executable with more than one hard link (it is another Python's file). ``framework`` and
+    ``link_count`` can be injected; a failing ``stat`` counts as not dedicated."""
     if prefix == base_prefix:
         return False
-    exe, env = _parts(realpath(executable)), _parts(realpath(prefix))
-    return bool(env) and len(exe) > len(env) and exe[: len(env)] == env
+    if sysconfig.get_config_var("PYTHONFRAMEWORK") if framework is None else framework:
+        return False
+    real = realpath(executable)
+    exe, env = _parts(real), _parts(realpath(prefix))
+    if not (bool(env) and len(exe) > len(env) and exe[: len(env)] == env):
+        return False
+    try:
+        return link_count(real) <= 1
+    except (OSError, ValueError):
+        return False
 
 
 def diagnose_text(
@@ -201,6 +219,8 @@ def diagnose_text(
     executable: str | None = None,
     prefix: str | None = None,
     base_prefix: str | None = None,
+    framework: str | None = None,
+    link_count: Callable[[str], int] = _link_count,
 ) -> str:
     """Text for ``upnote-mcp --diagnose``: the interpreter that would run the server and, on
     macOS, how to give it Full Disk Access (only when it is a dedicated copy). This is the only
@@ -212,7 +232,7 @@ def diagnose_text(
     head = f"upnote-mcp diagnose\nPython that runs upnote-mcp: {exe}\n\n"
     if platform != "darwin":
         return head + "Full Disk Access guidance applies to macOS only; nothing to do here.\n"
-    if not is_dedicated_copy(exe, prefix, base_prefix):
+    if not is_dedicated_copy(exe, prefix, base_prefix, framework=framework, link_count=link_count):
         why = (
             "It is in the uv cache or a uv-managed Python."
             if is_shared_uv_python(exe)
@@ -226,6 +246,9 @@ def diagnose_text(
             "blocking the read of UpNote's data. Instead:\n"
             "  1. Create a dedicated environment for upnote-mcp (docs/INSTALL.md, section 5).\n"
             "  2. Run that environment's `upnote-mcp --diagnose` again and follow its steps.\n"
+            "A framework build or a hard-linked Python may really run a file outside the\n"
+            "environment: make the new one from a uv-managed Python\n"
+            "(`uv python find --managed-python 3.12`).\n"
         )
     return (
         head + "If tools fail with permission_denied on macOS, privacy protection (TCC) may be\n"
