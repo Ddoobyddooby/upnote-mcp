@@ -50,7 +50,9 @@ uv sync --locked
 claude mcp add upnote -- uv run --directory "$PWD" upnote-mcp
 codex mcp add upnote -- uv run --directory "$PWD" upnote-mcp
 ```
-Full instructions (scopes, configuration, removal, macOS permissions, Windows notes, troubleshooting):
+Claude Desktop (macOS, Windows) and ChatGPT Desktop (Work on macOS only) are covered in INSTALL: on macOS, Claude Desktop needs a dedicated environment and Full Disk Access; `create_note` stays off by default; note text goes to the app's model provider.
+
+Full instructions (scopes, configuration, removal, macOS permissions, Desktop apps, Windows notes, troubleshooting):
 **[INSTALL](https://github.com/Ddoobyddooby/upnote-mcp/blob/main/docs/INSTALL.md)**.
 
 ## Tools
