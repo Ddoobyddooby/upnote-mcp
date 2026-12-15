@@ -152,16 +152,20 @@ means not checked. The server and the tool contract are the same as for the CLIs
 **Everything a tool returns, including note text, is sent to the model provider of the app you use.** Read
 [SECURITY.md](SECURITY.md) first.
 
-Tools: the default set is 8 tools; `create_note` is **not** exposed. To turn it on, add
-`"env": { "UPNOTE_MCP_ENABLE_CREATE": "1" }` to the server entry (opt-in, section 7). Use it only when you
-explicitly ask for a note to be created; the app, not this server, decides whether it asks you first.
+Tools: the default set is 8 tools; `create_note` is **not** exposed. It is opt-in (section 7); use it only when you
+explicitly ask for a note to be created. The app, not this server, decides whether it asks you first.
+- **Claude Desktop only:** add `"env": { "UPNOTE_MCP_ENABLE_CREATE": "1" }` next to `command` and `args` of the
+  server entry in `claude_desktop_config.json` (JSON; it does not work in a TOML file).
+- **ChatGPT Work (macOS):** set `UPNOTE_MCP_ENABLE_CREATE = "1"` in the server's `env` in `~/.codex/config.toml`, as
+  in the Codex CLI example of section 7. That server entry is shared with Codex CLI.
 Creating a note from a Desktop app **[unverified]**.
 
 #### Claude Desktop on macOS **[ran]**
 Registering `uvx upnote-mcp` connects and lists the tools, but every tool returns `permission_denied`: Claude Desktop
 starts the server without attaching it to the app, so macOS refuses the read of UpNote's data without any prompt
 (section 5). So use a dedicated environment from the start:
-1. Follow the dedicated-environment steps in section 5 (copy of the interpreter, `upnote-mcp` installed into it).
+1. Follow the dedicated-environment steps in section 5 (copy of the interpreter from a uv-managed Python,
+   `upnote-mcp` installed into it).
 2. Settings > Developer > Edit Config opens `~/Library/Application Support/Claude/claude_desktop_config.json`. Back
    it up first, and change only the `mcpServers` key; leave every other key as it is:
    ```json
@@ -172,8 +176,10 @@ starts the server without attaching it to the app, so macOS refuses the read of 
    }
    ```
    `command` is the absolute path of `<env>/bin/upnote-mcp` (home directory spelled out, no `~`).
-3. Run `<env>/bin/upnote-mcp --diagnose` in a terminal, give Full Disk Access to the Python path it prints (section 5),
-   then quit and reopen Claude Desktop.
+3. Get the real path of that environment's Python and give Full Disk Access to it (section 5): run
+   `<env>/bin/python -c "import os,sys; print(os.path.realpath(sys.executable))"` in a terminal. From the next
+   release (not yet released) `<env>/bin/upnote-mcp --diagnose` prints the same path and the steps; releases up
+   to 0.7.1 ignore that argument and start the server, so do not use it there. Then quit and reopen Claude Desktop.
 4. Check: ask a normal chat to search your notes. In the input box, "+" > Connectors should list `upnote`
    **[unverified]**. Log: `~/Library/Logs/Claude/mcp-server-upnote.log`.
 5. Upgrade with `uv pip install --python <env>/bin/python upnote-mcp==NEW`. The permission stayed after an upgrade
@@ -203,11 +209,13 @@ No plugin is provided: a plugin's MCP server was not used for Work tool calls in
   Which process ran the calls was judged from the running processes; there is no per-call log. Calls from Work
   **[unverified]** beyond that.
 - **Work on Windows: not supported.** The local MCP server did not connect.
-- A plugin installed for Codex CLI also shows up in the ChatGPT app, and turning it off there turns it off in Codex
-  CLI too (shared `config.toml`).
-- If a server entry or plugin sets `UPNOTE_MCP_ENABLE_CREATE=1` (this repository's Claude Code plugin does), the
-  create tool can be exposed in ChatGPT as well. Check your entry before use. Creating a note from ChatGPT
-  **[unverified]**.
+- Two different things live in the shared `~/.codex/config.toml`: the server entries (`[mcp_servers.*]`) and the
+  plugin on/off state. The Work calls we saw were served by a server entry. A plugin installed for Codex CLI also
+  shows up in the ChatGPT app, and turning it off there turns it off in Codex CLI too.
+- Whether `create_note` is exposed in ChatGPT follows the `env` of the server entry you registered: without
+  `UPNOTE_MCP_ENABLE_CREATE` it stays off. That a plugin which sets `UPNOTE_MCP_ENABLE_CREATE=1` (this
+  repository's Claude Code plugin does) could expose the create tool in ChatGPT through the plugin is
+  **[unverified]**; check your entries before use. Creating a note from ChatGPT **[unverified]**.
 
 ## 4. Configuration (environment variables)
 | Variable | Meaning |
@@ -234,16 +242,22 @@ terminal (or IDE) that runs the CLI, because the server is its child process.
   reach every uv tool that uses it, and it breaks when the Python patch version changes. Instead make a copy of the
   interpreter that only upnote-mcp uses (example paths; adjust the version):
   ```
-  "$(uv python find 3.12)" -m venv --copies --without-pip ~/.local/share/upnote-mcp-env
+  "$(uv python find --managed-python 3.12)" -m venv --copies --without-pip ~/.local/share/upnote-mcp-env
   uv pip install --python ~/.local/share/upnote-mcp-env/bin/python upnote-mcp==X.Y.Z
-  ~/.local/share/upnote-mcp-env/bin/upnote-mcp --diagnose   # prints the path to authorize
+  ~/.local/share/upnote-mcp-env/bin/python -c "import os,sys; print(os.path.realpath(sys.executable))"   # the path to authorize
   ```
+  `--managed-python` makes uv pick one of its own managed Pythons. From the next release (not yet released; the
+  version is filled in at release time) you can run `<env>/bin/upnote-mcp --diagnose` instead of the `python -c`
+  line; it prints the same path and the steps. **Releases up to 0.7.1 do not have `--diagnose`: the argument is
+  ignored and the server starts.** Do not run it there.
   Put the absolute path of `<env>/bin/upnote-mcp` (home directory spelled out) in the client's `command`. Grant Full
-  Disk Access (+, then Command+Shift+G) only to the Python path that `--diagnose` prints for that environment, then
+  Disk Access (+, then Command+Shift+G) only to the Python path printed above for that environment, then
   restart the client app. Upgrade with `uv pip install --python <env>/bin/python upnote-mcp==NEW`; while the Python
   file is unchanged the permission stays. Start from a uv-managed Python because a copy of a system, Homebrew or
   python.org framework Python may hand over to another executable, and then the permission lands on that one.
-  `--diagnose` starts no server and opens no database. Windows and Linux do not need this.
+  `--diagnose` (next release) starts no server and opens no database; it shows the permission steps only when
+  the interpreter is a copy inside its own virtual environment, and otherwise tells you to make a dedicated
+  environment first. Windows and Linux do not need this.
   To revoke: remove the terminal app there. Exact prompts and which of these panes is sufficient: **[unverified]**
   on a real UpNote container (T-05 used synthetic data only).
 - Quit/reopen the terminal after changing permissions.
@@ -412,7 +426,7 @@ notebook in UpNote"; it is meant to be called only when you ask.
 | Code | Meaning | What to do |
 |---|---|---|
 | `source_missing` | Database file not found | Start UpNote once, or set `UPNOTE_MCP_DB_PATH`. |
-| `permission_denied` | The OS denied reading the file | macOS: see section 5; if a client app starts the server, use the dedicated environment there and run its `upnote-mcp --diagnose` to see which Python needs Full Disk Access. Windows: run as the user who owns the UpNote data. |
+| `permission_denied` | The OS denied reading the file | macOS: see section 5; if a client app starts the server, use the dedicated environment there and give Full Disk Access only to its Python (path from `<env>/bin/python -c "import os,sys; print(os.path.realpath(sys.executable))"`, or `upnote-mcp --diagnose` from the next release). Windows: run as the user who owns the UpNote data. |
 | Desktop app: tools fail with `permission_denied` (macOS) | The app starts the server without an app of its own, so macOS denies the read silently | Dedicated environment and Full Disk Access for its Python (section 5). |
 | Desktop app: server does not start, `uvx` not found | A GUI app has no shell PATH | Use the absolute path of `uvx` (Windows: `where uvx`) or of `<env>/bin/upnote-mcp` in `command`. |
 | Desktop app: certificate error while fetching the package | The system certificate store is not used | Add `"env": { "UV_SYSTEM_CERTS": "1" }`. |
