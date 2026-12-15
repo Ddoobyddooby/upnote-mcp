@@ -93,11 +93,19 @@ def test_error_code_and_schema_are_unchanged():
 # ------------------------------------------------------------------ --diagnose
 
 
-def test_diagnose_text_has_the_real_interpreter_path_and_the_steps():
-    text = server.diagnose_text()
+def test_diagnose_text_has_the_real_interpreter_path_and_the_steps_on_macos():
+    text = server.diagnose_text("darwin")  # explicit platform: the same on every OS
     assert os.path.realpath(sys.executable) in text
     for part in ("Full Disk Access", "Privacy & Security", "Command+Shift+G", "restart"):
         assert part in text
+
+
+def test_diagnose_text_default_follows_the_running_platform(monkeypatch):
+    for platform in ("darwin", "linux", "win32"):
+        monkeypatch.setattr(sys, "platform", platform)
+        text = server.diagnose_text()
+        assert os.path.realpath(sys.executable) in text
+        assert ("Privacy & Security" in text) == (platform == "darwin")
 
 
 def test_diagnose_prints_and_returns_without_a_server_or_database(monkeypatch, capsys):
