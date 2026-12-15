@@ -136,7 +136,11 @@ ErrorCode = Literal[
 
 _SOURCE_MESSAGES: dict[str, str] = {
     "source_missing": "The UpNote data source was not found.",
-    "permission_denied": "Permission to read the UpNote data source was denied.",
+    "permission_denied": (
+        "Permission to read the UpNote data source was denied. On macOS, privacy protection (TCC) "
+        "may have blocked it: the Python that runs upnote-mcp may need Full Disk Access. "
+        "Run `upnote-mcp --diagnose` in a terminal for the steps."
+    ),
     "schema_unsupported": "The UpNote data source has an unsupported structure.",
     "source_corrupt": "The UpNote data source could not be read safely.",
     "busy": "The UpNote data source is busy. Try again shortly.",
