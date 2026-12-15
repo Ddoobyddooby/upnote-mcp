@@ -336,6 +336,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 검증: PermissionError/EPERM 모킹으로 모든 Tool의 메시지에 힌트가 있고 경로·사용자명이 없음을 테스트; `--diagnose` 출력·종료 코드·DB 미접촉 테스트; 기존 테스트 회귀 없음; push 전 5종.
   - 완료 기준: 위 테스트 통과, README/INSTALL 문제 해결 절 갱신(DC-02 문서와 충돌 시 DC-02 쪽에 맞춤), PR 생성. 릴리스(버전 업)는 별도 사용자 결정.
   - Windows 확인(2026-12-15): `UV_SYSTEM_CERTS=1 uvx --from git+...@fix/DC-05-permission-hint upnote-mcp --diagnose` 종료 코드 0. macOS TCC 안내가 Windows에서도 그대로 출력됨, 출력 경로가 uv 캐시 아카이브(`...\uv\cache\archive-v0\...`)라 버전·캐시 정리 시 바뀜(DC-04 판단 자료).
+  - 범위 확장(사용자 승인 2026-12-15, PR #62에 추가, 다른 PC(macOS)에서 진행): `uvx` 캐시 경로는 버전·캐시 정리마다 바뀌어 TCC 권한이 풀린다. ① README/INSTALL: macOS 권한 문제 시 `uv tool install upnote-mcp==x.y.z`로 고정 위치에 설치하고 클라이언트 command를 `~/.local/bin/upnote-mcp`로 등록하는 안내 ② `--diagnose`: uvx 캐시(`archive-v0` 등)에서 실행 중이면 경로가 바뀔 수 있다는 경고와 `uv tool install` 권장 추가, macOS가 아니면 TCC 안내를 출력하지 않음(경로 비로그 규칙 유지) ③ 테스트: 플랫폼별 출력·캐시 경로 감지 ④ macOS 실기기: `uv tool install` 경로에 권한 부여 후 `uv tool upgrade`해도 유지되는지, TCC가 심볼릭 링크와 실제 인터프리터 중 무엇에 붙는지(패치 버전 업그레이드 때 재부여 필요 여부) 확인. 독립 QA는 DC-04.
 
 - [ ] **DC-04** codex-main(불가 시 claude-review 대행 사유 기록) — 교차 클라이언트 보안·회귀 QA 및 출시 판단.
   - 범위: DC-02·DC-03·DC-05의 독립 QA를 이 항목에서 한 번에 수행(각 항목은 구현 탭 자체 검증만).
