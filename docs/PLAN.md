@@ -137,6 +137,10 @@ Repository 경계는 단순하게 유지하고 다른 소스 구현은 요구가
      - DC-03 ChatGPT Desktop: 저장소에 OpenAI용 플러그인 폴더(후보 `plugins/upnote-mcp-chatgpt/`, 루트 `plugin.json` + `mcp.json`, `command: "uvx"`, `args: ["upnote-mcp==x.y.z"]`)와 개인 마켓플레이스 설치 절차를 둔다. 기존 `.claude-plugin/marketplace.json`을 ChatGPT가 호환으로 읽는지 실험(읽으면 같은 저장소로 두 앱 설치 가능). 생성은 env 전달이 확인될 때만 opt-in으로 문서화.
      - 지원 표면 판정은 실기기 호출 증거로만 한다. 일반 Chat에서 호출되지 않으면 우회 구현하지 않고 "Work 등 확인된 표면만 지원"으로 기록.
    - 사용자 결정(2026-12-14): ① 두 앱 모두 SPEC에 추가(AC-17) ② Desktop `create_note` 기본 꺼짐, 원하면 env로 켬 ③ ChatGPT 플러그인 폴더를 저장소에 둠(로컬 설치용) ④ 이 Mac의 Claude Desktop 설정·ChatGPT 플러그인 폴더 변경 허용, 시작 전 백업, 시험 후 유지.
+   - 실기기 결과·판정(2026-12-14~15, DC-02/03/05, 사용자 결정 2026-12-15):
+     - Claude Desktop: macOS·Windows 일반 채팅에서 검색 성공. macOS는 `disclaimer --pgroup` 실행 때문에 TCC 책임 주체가 서버 python이 되어 `uvx` 경로가 팝업 없이 거부된다 → 전용 env(인터프리터 복사본)에 전체 디스크 접근(DC-05, `docs/macos-permissions.md`). Windows는 uvx 절대 경로로 동작(인증서 문제 시 `UV_SYSTEM_CERTS=1`).
+     - ChatGPT Desktop: 일반 Chat은 macOS·Windows 모두 도구 미노출. 앱은 `app-server`(로컬)와 `exec-server --remote`(Work 도구 실행)로 나뉘고, 플러그인 MCP 서버는 `app-server`가 도구 목록 확인용으로만 잠깐 띄웠다가 종료하며 Work 도구 호출에 쓰이지 않는다. macOS Work의 도구 호출은 `~/.codex/config.toml` `[mcp_servers]` 서버로 처리됐다(실행 중 프로세스 구조로 판단, 호출별 로그는 없음). Windows Work는 로컬 MCP가 연결되지 않았다. 플러그인 로더는 `command` 절대 경로를 거부한다.
+     - 판정: 저장소 ChatGPT 플러그인(사용자 결정 ③)은 **취소**. 문서에는 macOS ChatGPT Work는 Codex CLI 등록(`config.toml`)으로 사용 가능, Windows Work·일반 Chat은 미지원으로 적는다. OpenAI 쪽 변화(openai/codex#38162 등)가 있으면 다시 연다.
    - (결정 전 질문 기록) ① SPEC 범위에 Claude Desktop·ChatGPT Desktop 추가(SPEC 2절 "Claude Code 및 Codex CLI" → 클라이언트 목록 확장, AC 추가) ② Desktop에서 `create_note` 기본값(기본안: 꺼짐, 사용자가 config/env로 켬) ③ ChatGPT 플러그인을 저장소에 둘지(로컬 설치용, 공개 게시 없음) ④ 실기기 시험 때 이 Mac의 Claude Desktop 설정 파일과 ChatGPT 플러그인 폴더를 바꿔도 되는지(시작 전 백업, 끝나면 원복 또는 유지 선택).
 
 ## 4. 사용자 접점
