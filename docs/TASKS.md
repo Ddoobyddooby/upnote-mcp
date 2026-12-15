@@ -320,7 +320,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 진행(2026-12-14~15, macOS 실기기): `uvx` 등록은 연결·도구 목록은 정상이나 모든 도구가 `permission_denied`. 원인: Claude Desktop이 서버를 `disclaimer --pgroup`로 실행해 TCC 책임 주체가 Claude.app이 아닌 uv 관리 python(번들 ID 없음)이 되고, 팝업 없이 UpNote 컨테이너 읽기가 거부됨. `tccutil reset SystemPolicyAppData`는 효과 없음. 같은 서버를 터미널에서 실행하면 정상. 사용자 결정(2026-12-15): **B안** — upnote-mcp 전용 가상환경(인터프리터 복사본, `venv --copies`)으로 실행하고 그 python에만 전체 디스크 접근 권한 부여(경로 고정, 권한 범위를 upnote-mcp로 한정). 적용 결과(2026-12-15): 설정 백업 후 전용 환경 실행 파일로 교체, 사용자가 그 python에 전체 디스크 접근 권한 부여 → Claude Desktop 일반 채팅에서 검색 정상(사용자 확인), 프로세스가 전용 환경 python으로 실행되고 재시작 후에도 설정 유지 확인. 남은 것: 가이드 문서화(전용 환경 생성·권한 부여·업그레이드 방법 — DC-05 INSTALL 5절과 맞춤; Windows는 아래 결과로 확인됨; ChatGPT 앱 안내 — DC-03 판정 문구; Windows `UV_SYSTEM_CERTS=1`).
   - 진행(2026-12-15, Windows 실기기): **성공**. `%APPDATA%\Claude\claude_desktop_config.json`(MSIX 설치판이지만 경로 가상화 없음)의 기존 `upnote`(`uvx`, 버전 미고정)를 백업 후 uvx 절대 경로·`upnote-mcp==0.7.1`·env `UV_SYSTEM_CERTS=1`로 교체 → 재시작 후 연결·도구 8개(생성 비노출), 일반 채팅 검색 정상(사용자 확인). 로그는 `%APPDATA%`가 아니라 `%LOCALAPPDATA%\Claude\Logs\mcp-server-upnote.log`이며 개별 tools/call은 이 로그에 남지 않는다. `permission_denied` 없음(TCC는 macOS 전용). 이 PC는 uv 인증서 문제로 `UV_SYSTEM_CERTS=1`을 설정에 넣는 것을 권장(가이드 반영 필요).
 
-- [x] **DC-03** claude-main 계약·구현 배정(구현 탭 자체 검증, 독립 QA는 DC-04) — ChatGPT Desktop 전용 로컬 플러그인 추가.
+- [x] **DC-03** claude-main 계약·구현 배정(구현 탭 자체 검증, 독립 QA는 DC-04) — ChatGPT Desktop 지원 판정(당초 '전용 로컬 플러그인 추가' → 2026-12-15 사용자 결정으로 플러그인 취소, 문서 전용).
   - 선행: DC-01. 기존 Python stdio `upnote-mcp`를 재사용하고 SQLite/서비스/도구 계약은 변경하지 않는 것을 기본으로 한다. 공식 플러그인 manifest와 MCP 연결 설정, `uvx` 실행 환경, 로컬 설치·제거·업데이트 방법을 작성. **실제 지원되는 ChatGPT Chat/Work 표면만** 문서화.
   - 기본 Tool은 읽기/열기만 노출하며 `create_note`는 명시적 opt-in(`UPNOTE_MCP_ENABLE_CREATE=1`)과 클라이언트 승인/사용자 요청 검증 후 사용. MCP annotation만으로 승인 강제를 보장한다고 가정하지 않는다. 실제 노트 내용의 모델 제공자 전송을 명시한다.
   - 검증: macOS/Windows 설치·연결·검색/노트 읽기/노트북 목록·앱 열기·선택적 생성; 기본 생성 비노출, 거절 시 앱 미접촉, 보호·잠금/스페이스 비노출, 경로·본문·URL 비로그. 합성 fixture + 사용자 승인 합성 앱 메모로 확인.
@@ -347,6 +347,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - `create_note` opt-in 및 요청/승인/거절 동작, `created`/`unconfirmed`/오배치 및 중복 생성 위험, UpNote 앱 호출 실패를 실제 OS별로 확인. 도구 응답의 외부 AI 모델 전달 고지. 실제 사용자 데이터 대신 합성 데이터 테스트 우선.
   - 검증 게이트: `uv sync --locked && uv run ruff check src tests && uv run ruff format --check src tests && uv run pytest && uv build`, CI, Windows/macOS 수동 스모크, 코드 변경이 없어도 도구 권한/데이터 노출 변화는 독립 리뷰.
   - 완료 기준: QA 산출물(`.codex-out/DC-04-review.md`)에 통과/보류·재현 증거·남은 위험 기록. **main 병합·PyPI/Registry 릴리스·공개 플러그인 게시·원격 접근**은 별도 사용자 승인 및 기존 WORKFLOW 품질 게이트 적용.
+  - 1차 리뷰(2026-12-15, codex-main, 기준 #62 fa66ed5·#63 408912d·#61 85adde7): **지적 있음·반영 보류**(High 1, Medium 2, Low 2). High: #62 `--diagnose`가 공유 python 경고 뒤에도 그 경로에 전체 디스크 접근 단계를 안내. Medium: 배포판 0.7.1에는 `--diagnose`가 없어 서버가 시작됨(문서 구분 필요), #61 SPEC이 취소된 설치 방법을 지시. Low: 열기 두 Tool·생성 EPERM 테스트 누락, #63 생성 opt-in 예시의 JSON/TOML 미구분. 조치: claude-main 판단 — High는 경로 패턴 대신 'venv 안의 인터프리터 복사본인가'(`realpath(sys.executable)`가 `sys.prefix` 안)로 판정해 전용 복사본일 때만 권한 단계를 보이도록 계약 변경(이 Mac에서 전용 env True, uvx 캐시 False 확인), INSTALL 원본 선택은 `uv python find --managed-python 3.12`. #62·#63 지적은 claude-1 배정, #61 SPEC·DC-03 제목은 claude-main 수정. 수정 후 재리뷰 1회차 요청 예정.
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.

@@ -130,9 +130,12 @@ Tool 이름과 기본 수치는 초안 계약이며 claude-main이 구현 전 �
 
 ### Desktop 클라이언트 연결 (사용자 결정 2026-12-14, DC-01~04)
 - 지원 클라이언트에 **Claude Desktop**과 **ChatGPT Desktop**을 추가한다(macOS·Windows, 로컬 stdio). 웹·모바일·원격 배포·공개 디렉터리 게시는 제외.
-- 서버·Tool 계약은 바꾸지 않는 것을 기본으로 한다. Claude Desktop은 `claude_desktop_config.json`(`uvx upnote-mcp`)을 우선하고, ChatGPT Desktop은 저장소에 둔 로컬 Desktop-only 플러그인(`plugin.json`·`mcp.json`)으로 설치한다.
-- ChatGPT Desktop 판정(사용자 결정 2026-12-15, DC-03 실기기): 플러그인 MCP 서버는 Work 도구로 쓰이지 않으므로 저장소 ChatGPT 플러그인은 만들지 않는다. macOS Work는 Codex CLI와 같은 `~/.codex/config.toml` `[mcp_servers]` 등록으로 동작하므로 그 방법만 안내하고, Windows Work와 일반 Chat(macOS·Windows)은 미지원으로 문서화한다.
-- `create_note`는 Desktop에서 **기본 꺼짐**, 사용자가 `UPNOTE_MCP_ENABLE_CREATE=1`로 켠다(ChatGPT는 플러그인 설정으로 env 전달이 확인될 때만 안내).
+- 서버·Tool 계약은 바꾸지 않는 것을 기본으로 한다. 현행 연결 방법(사용자 결정 2026-12-15, DC-02·03·05 실기기 판정):
+  - Claude Desktop macOS: `claude_desktop_config.json`의 `command`에 upnote-mcp 전용 환경(uv 관리 python을 `venv --copies`로 복사)의 실행 파일 절대 경로를 넣고, 그 python에만 전체 디스크 접근을 준다(`uvx` 등록은 TCC로 거부됨).
+  - Claude Desktop Windows: `uvx` 절대 경로 + `upnote-mcp==x.y.z` 버전 고정.
+  - ChatGPT Desktop: 저장소 플러그인은 만들지 않는다(플러그인 MCP 서버가 Work 도구로 쓰이지 않음). macOS Work만 Codex CLI와 공유하는 `~/.codex/config.toml` `[mcp_servers]` 등록으로 지원하고, Windows Work와 일반 Chat(macOS·Windows)은 미지원으로 문서화한다.
+- `create_note`는 Desktop에서 **기본 꺼짐**, 사용자가 서버 설정의 env `UPNOTE_MCP_ENABLE_CREATE=1`로 켠다(Claude Desktop은 JSON `env`, ChatGPT Work는 공유 `config.toml` 항목). 공유 `config.toml`이나 함께 설치된 플러그인 설정에 따라 생성 도구가 노출될 수 있으므로 사용 전 확인을 안내한다.
+- 이력: 2026-12-14 기본안(Claude Desktop `uvx` 우선, ChatGPT는 저장소 로컬 플러그인 설치, ChatGPT 생성은 플러그인 env 전달 확인 시 안내)은 위 실기기 판정으로 대체됐다.
 - 지원 표면은 실기기 호출 증거로만 판정한다. 호출되지 않는 표면(예: ChatGPT 일반 Chat)은 우회 구현하지 않고 미지원으로 기록한다.
 
 - [ ] AC-17: macOS·Windows의 Claude Desktop과 ChatGPT Desktop 각각에서 설치 절차 재현, Tool 목록(기본 8개, 생성 기본 비노출)·검색·조회·열기 실제 호출 증거, 생성 opt-in 시 합성 메모 1건 생성(사용자 승인), 잠금·비허용 스페이스 비노출, 로그에 경로·본문·URL 없음, 기존 Claude Code·Codex CLI 등록 영향 없음. 호출 불가 표면은 이유와 함께 미지원으로 문서화.
