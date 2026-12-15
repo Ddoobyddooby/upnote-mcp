@@ -304,7 +304,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
 >
 > 관계: 6절 KI-B05(Deployment Readiness)의 클라이언트 지원 매트릭스 중 Desktop 클라이언트 부분을 먼저 다룬다(NAS·remote·Docker 등 나머지는 KI-B05에 남김). 4.14 R-100(v1.0.0)과는 별도 트랙(사용자 결정 2026-12-14): R-100은 실사용 테스트를 이어가며 보류하고, DC 작업을 먼저 진행한다. DC 결과를 1.0.0에 포함할지는 R-100 진행 때 결정.
 
-- [ ] **DC-01** claude-main — 클라이언트별 지원 경로·제품 범위/기술 계약 확정(선행 조사).
+- [x] **DC-01** claude-main — 클라이언트별 지원 경로·제품 범위/기술 계약 확정(선행 조사).
   - 진행(2026-12-14): 공식 문서 조사·이 Mac 설치 확인 → PLAN 3절 17(매트릭스·기본안·사용자 결정 4건). 실기기 호출·Windows는 미검증. 사용자 결정 4건(2026-12-14, PLAN 3절 17) → SPEC "Desktop 클라이언트 연결"·AC-17 추가. 다음: DC-02·DC-03 이 Mac 실기기 POC(설정 백업 후).
   - Claude Desktop의 로컬 stdio MCP 직접 등록(`claude_desktop_config.json`) 또는 Desktop Extension(`.mcpb`) 지원 표면을 **일반 채팅/기타 모드별로** 최신 문서와 실제 UI에서 확인한다. Claude Code 설정이 Claude Desktop에 자동 공유된다고 가정하지 않는다.
   - ChatGPT Desktop 로컬 MCP를 포함한 **Desktop-only 플러그인**의 설치/실행 조건, 사용 가능 Chat/Work 표면, 요금제·OS·권한·승인 UI를 공식 문서 및 설치 실험으로 확인한다. Codex CLI의 MCP 등록이 ChatGPT 일반 채팅에 자동 공유된다고 가정하지 않는다.
@@ -312,7 +312,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 완료 기준: SPEC 범위·수용 기준 추가안(현재 SPEC 지원 대상은 Claude Code·Codex CLI뿐이고 DC-03은 새 배포 채널이라 5절 규칙상 SPEC 변경 필요) 작성 → 사용자 결정 후 SPEC 반영. Windows/macOS × Claude Desktop/ChatGPT Desktop의 실제 지원·제약 매트릭스, 설치 진입점, 프롬프트 승인 정책, 사용자 결정이 필요한 범위, 최소 변경 파일 및 QA 계획을 docs/PLAN.md와 docs/TASKS.md에 기록. 미확인 기능은 '미검증' 표시.
   - 참고 공식 문서: https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop ; https://help.openai.com/en/articles/20001256-plugins-in-chatgpt ; https://developers.openai.com/plugins/build/plugins
 
-- [ ] **DC-02** claude-main 조정, 구현 탭 배정 — Claude Desktop 연결 및 Windows/macOS 사용 가이드.
+- [x] **DC-02** claude-main 조정, 구현 탭 배정 — Claude Desktop 연결 및 Windows/macOS 사용 가이드.
   - 선행: DC-01. **서버 로직 변경 없이** `uvx upnote-mcp` stdio 등록을 우선 검증. macOS 설정 경로 `~/Library/Application Support/Claude/claude_desktop_config.json`, Windows `%APPDATA%\Claude\claude_desktop_config.json`(현재 버전에서 재확인).
   - `uvx` 절대 경로/PATH, uv·Python·UpNote 설치, 앱 재시작·재연결, 로그·문제 해결, macOS TCC 최소 권한, Windows 실행 계정 일치를 문서화. `UPNOTE_MCP_ENABLE_CREATE` 기본 꺼짐 및 선택적 `1` 활성화 방법과 승인 경계를 분리.
   - 검증: 합성 DB로 연결·도구 목록·검색/읽기/열기/생성 도구 조건부 노출·민감 로그 부재 확인. 실제 UpNote 앱을 통한 읽기/생성은 사용자 승인된 합성 메모로만 수행하고, Claude Desktop **일반 Chat에서 도구 호출 여부**를 별도 기록.
@@ -330,7 +330,7 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - ChatGPT 앱 지원 방법 검토(2026-12-15): 정책상 금지가 아니라 로컬 stdio MCP만 막힘. 대안 ① OpenAI 쪽 수정 대기(Chat 노출 이슈, Work 로컬 실행) ② 원격 MCP(개발자 모드·커스텀 커넥터에 HTTPS 서버 등록 — 요금제·화면 조건 확인 필요): 로컬 DB를 터널로 외부 노출하고 인증을 붙여야 해 '로컬·읽기 전용·외부 비노출' 원칙과 충돌, 범위 변경이므로 별도 사용자 결정 필요 ③ 샌드박스 읽기 허용으로 셸 우회: 정식 연결 아님, 채택 안 함. 권장: Claude Desktop 지원, ChatGPT 앱은 보류. Windows PC 상태: Claude Desktop 설정 변경 유지(백업 `claude_desktop_config.json.bak-20261215`), ChatGPT `ddooby-local` UpNote 설치 유지(비교용), `ddooby-upnote`는 사용자가 다시 켬(`config.toml` 공유라 끄면 Codex CLI 플러그인도 꺼짐 — 가이드 주의사항). **다음(다른 PC, macOS)**: ChatGPT Work에서 `upnote-desktop`이 셸 우회가 아닌 MCP 도구 호출로 쓰이는지 확인(실행 과정 펼쳐서 '명령을 실행했습니다'인지 도구 호출인지 판별) → DC-03 최종 판정·PLAN 3절 17 반영 → `docs/verification/DC-windows-checklist.md` 삭제.
   - macOS 재확인·최종 판정(2026-12-15): 로컬 플러그인을 `0.7.1+dc03.2`(`command: "uvx"`)로 재설치 → 캐시 반영, 로그에 `server_name=upnote-desktop` 초기화 기록. Work에서 '셸 없이 도구 호출'로 검색 성공(사용자 확인)했으나, Work 도구를 실행하는 `exec-server --remote`의 하위 MCP 서버는 `config.toml`의 `upnote`(개발 폴더 `uv run`)뿐이었고 플러그인 서버는 `app-server`가 도구 목록 확인 때만 띄웠다가 종료(`Cancelled`)했다. 로컬 `~/.codex`에 Work 스레드 기록은 없다(원격 실행). 결론: **플러그인 MCP 서버는 Work 도구로 쓰이지 않는다**(호출별 로그는 없어 프로세스 구조로 판단). macOS Work는 Codex CLI와 같은 `config.toml` `[mcp_servers]` 등록으로 동작, Windows Work는 미동작, 일반 Chat은 양쪽 미노출. **사용자 결정(2026-12-15): 저장소 ChatGPT 플러그인 취소, 문서만**(macOS ChatGPT Work는 Codex CLI 등록으로 사용 가능, Windows Work·일반 Chat 미지원) → SPEC 4절·PLAN 3절 17 반영, 안내 문구는 DC-02 가이드에 포함. 이 Mac의 테스트 플러그인(ddooby-local)은 사용자가 앱에서 제거하고 로컬 폴더·마켓플레이스 파일은 백업 후 정리(사용자 결정 2026-12-15). 임시 지시서 `docs/verification/DC-windows-checklist.md` 삭제. DC-03 완료(구현 산출물 없음, 독립 QA 대상은 DC-02 문서의 ChatGPT 안내만).
 
-- [ ] **DC-05** claude-main 계약, 구현 탭 배정(독립 QA는 DC-04) — `permission_denied` 원인 안내(사용자 승인 2026-12-15, DC-02 실기기에서 파생).
+- [x] **DC-05** claude-main 계약, 구현 탭 배정(독립 QA는 DC-04) — `permission_denied` 원인 안내(사용자 승인 2026-12-15, DC-02 실기기에서 파생).
   - 배경: macOS에서 클라이언트가 서버를 앱 귀속 없이 실행하면 TCC가 팝업 없이 거부하는데, 현재 메시지만으로는 원인을 알 수 없다.
   - 범위: ① `permission_denied` 메시지(`service.py` `_SOURCE_MESSAGES`, 모든 Tool 공통, `get_source_status` 포함)에 **경로 없는** 원인 힌트 추가 — macOS 개인정보 보호(TCC)가 막았을 수 있으며 upnote-mcp를 실행하는 Python에 전체 디스크 접근 권한이 필요할 수 있다는 것과 아래 진단 명령 안내. 오류 코드·응답 스키마·Tool 계약은 바꾸지 않는다. ② 로컬 진단 CLI `upnote-mcp --diagnose`: 표준 출력으로 실행 중인 인터프리터의 실제 경로(`os.path.realpath(sys.executable)`)와 권한 부여 방법을 출력하고 종료(MCP 서버를 띄우지 않음, DB를 열지 않음). 그 외 인수 처리는 기존과 동일.
   - 금지: Tool 응답·로그·예외 메시지에 절대 경로·사용자명·OS 오류 원문을 넣지 않는다(사용자 결정 2026-12-15, 기존 `db.py` 설계 유지). 경로는 사용자가 터미널에서 직접 실행한 진단 명령의 출력에만 나온다.
@@ -350,6 +350,8 @@ Phase 1 GitHub, Phase 2 Releases, Phase 3 PyPI는 D-01/D-02 기록을 유지한�
   - 1차 리뷰(2026-12-15, codex-main, 기준 #62 fa66ed5·#63 408912d·#61 85adde7): **지적 있음·반영 보류**(High 1, Medium 2, Low 2). High: #62 `--diagnose`가 공유 python 경고 뒤에도 그 경로에 전체 디스크 접근 단계를 안내. Medium: 배포판 0.7.1에는 `--diagnose`가 없어 서버가 시작됨(문서 구분 필요), #61 SPEC이 취소된 설치 방법을 지시. Low: 열기 두 Tool·생성 EPERM 테스트 누락, #63 생성 opt-in 예시의 JSON/TOML 미구분. 조치: claude-main 판단 — High는 경로 패턴 대신 'venv 안의 인터프리터 복사본인가'(`realpath(sys.executable)`가 `sys.prefix` 안)로 판정해 전용 복사본일 때만 권한 단계를 보이도록 계약 변경(이 Mac에서 전용 env True, uvx 캐시 False 확인), INSTALL 원본 선택은 `uv python find --managed-python 3.12`. #62·#63 지적은 claude-1 배정, #61 SPEC·DC-03 제목은 claude-main 수정. 수정 후 재리뷰 1회차 요청 예정.
   - 재리뷰 1(codex-main): 최초 5건 해소, 새 Medium 1건 — framework python 복사본(실제 프로세스가 환경 밖 Python.app)과 하드링크가 전용 복사본으로 오판. 조치: framework 빌드(`PYTHONFRAMEWORK`)·`st_nlink > 1`·stat 실패를 거부(claude-1 #62 bfe2d8b, #63 0fd1e11 merge). claude-main 실기기: framework 3.14 복사본 거부, uv 관리 3.12 복사본·실제 전용 env는 조건부 단계 유지.
   - **재리뷰 2(최종, codex-main): 통과**(#62 bfe2d8b, #63 0fd1e11, #61 0bbcc88). 반영 보류의 코드상 사유 해소, 회귀·의도 외 변경 없음. pytest 1726(구현자 보고), 진단 테스트 66개 독립 통과. 남은 것: #62 CI 7/7 최종 확인(macOS py3.12 러너 대기), AC-17 실기기 미확인 항목(Desktop 생성 opt-in 합성 메모 생성·승인/거절, 조회·열기 호출 증거, 잠금·비허용 스페이스 비노출, 민감 로그 부재, 기존 등록 영향) — 병합과 별개로 추적. 병합·릴리스는 사용자 승인.
+  - 병합(2026-12-15~16, 사용자 승인): #62 → 37aa712, #63 → 3b7d8d0, #61 → 2eb2c8b(main). 병합 전 각 PR CI 7/7, main CI 7/7(macOS 러너 미배정 취소는 실패 작업만 재실행). 이에 따라 DC-01(조사·결정 기록)·DC-02(가이드, 양 OS 실기기)·DC-05(진단·문서, macOS 실기기, 독립 리뷰 통과) 완료 처리. **릴리스 보류(사용자 결정 2026-12-16)**: 실제 사용을 충분히 더 한 뒤 진행 — 그 전까지 PyPI 0.7.1에는 `--diagnose`가 없다(문서에 명시됨). R-100과 묶을지는 릴리스 때 결정.
+  - 남은 것 = AC-17 실기기(지원 표면: Claude Desktop macOS·Windows, ChatGPT macOS Work). 확인됨: 설치(Claude 양 OS), Tool 8개(Windows; macOS는 서버 스모크), 검색(세 표면). 미확인: 조회·열기 호출, 생성 opt-in 합성 메모 1건(승인·거절), 잠금·비허용 스페이스 비노출, 로그에 경로·본문·URL 없음, 기존 Claude Code·Codex CLI 등록 영향 없음 기록, ChatGPT macOS Work 가이드 절차대로 등록. 일정(사용자 2026-12-16): Windows PC → `docs/verification/DC-04-ac17-windows.md`(임시), 이후 macOS. 결과 기록 뒤 DC-04 완료·AC-17 체크, 임시 지시서 삭제.
 
 ## 5. 후속 범위(미승인)
 - 후속 후보: 노트북 생성, 앱 검색 열기, 태그별 메모 열기, 생성 메모의 스페이스 지정(앱 대상 스페이스 POC 선행). 노트북 지정은 C-02로 승인.
