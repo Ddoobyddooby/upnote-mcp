@@ -2,6 +2,8 @@
 
 > 임시 파일(2026-12-15, claude-main 작성). Windows PC의 Claude Code에 "docs/verification/DC-windows-checklist.md를 읽고 진행해줘"라고 요청한다. 결과를 TASKS에 기록한 뒤 이 파일은 삭제하거나 결과 기록용으로 바꾼다.
 
+> 실행 완료(2026-12-15, Windows): 결과는 TASKS DC-02·DC-03·DC-05 진행 줄. 보정: Claude Desktop 로그는 `%LOCALAPPDATA%\Claude\Logs`, 이 PC는 uvx에 env `UV_SYSTEM_CERTS=1` 필요, 개인 마켓플레이스는 앱 마켓플레이스 탭에 안 보이고 Plugins 목록에서 설치, Work 판별은 실행 과정 펼쳐 셸 명령인지 도구 호출인지로 한다. macOS 확인 후 삭제.
+
 대상: upnote-mcp, PR #61(`docs/desktop-mcp-client-backlog`).
 
 ## 0. 준비와 규칙
