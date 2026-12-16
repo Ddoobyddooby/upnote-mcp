@@ -158,7 +158,10 @@ explicitly ask for a note to be created. The app, not this server, decides wheth
   server entry in `claude_desktop_config.json` (JSON; it does not work in a TOML file).
 - **ChatGPT Work (macOS):** set `UPNOTE_MCP_ENABLE_CREATE = "1"` in the server's `env` in `~/.codex/config.toml`, as
   in the Codex CLI example of section 7. That server entry is shared with Codex CLI.
-Creating a note from a Desktop app **[unverified]**.
+Creating a note from Claude Desktop on Windows **[ran]**: the note was created (`created`, one note, default
+notebook). **The app did not ask first**: with `create_note` set to "Needs approval" in the app's settings, it ran
+without an approval prompt. So do not count on the app's approval setting; turn creation on only if you accept that a
+request (or text in a note the model reads) can create a note without asking you. macOS and ChatGPT **[unverified]**.
 
 #### Claude Desktop on macOS **[ran]**
 Registering `uvx upnote-mcp` connects and lists the tools, but every tool returns `permission_denied`: Claude Desktop
