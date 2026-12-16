@@ -267,7 +267,10 @@ def test_a_symlink_to_a_python_outside_the_environment_is_not_a_copy(tmp_path):
     (outside / "python").write_bytes(b"")
     venv = tmp_path / "env"
     (venv / "bin").mkdir(parents=True)
-    (venv / "bin" / "python").symlink_to(outside / "python")
+    try:
+        (venv / "bin" / "python").symlink_to(outside / "python")
+    except OSError:  # Windows without Developer Mode or admin rights (WinError 1314)
+        pytest.skip("cannot create symlinks here")
     (venv / "bin" / "copy").write_bytes(b"")
     link, copy = str(venv / "bin" / "python"), str(venv / "bin" / "copy")
     assert server.is_dedicated_copy(link, str(venv), "/base", framework="") is False
