@@ -158,10 +158,11 @@ explicitly ask for a note to be created. The app, not this server, decides wheth
   server entry in `claude_desktop_config.json` (JSON; it does not work in a TOML file).
 - **ChatGPT Work (macOS):** set `UPNOTE_MCP_ENABLE_CREATE = "1"` in the server's `env` in `~/.codex/config.toml`, as
   in the Codex CLI example of section 7. That server entry is shared with Codex CLI.
-Creating a note from Claude Desktop on Windows **[ran]**: the note was created (`created`, one note, default
-notebook). **The app did not ask first**: with `create_note` set to "Needs approval" in the app's settings, it ran
-without an approval prompt. So do not count on the app's approval setting; turn creation on only if you accept that a
-request (or text in a note the model reads) can create a note without asking you. macOS and ChatGPT **[unverified]**.
+Creating a note **[ran]** from Claude Desktop on Windows and on macOS, and from ChatGPT Work on macOS: the note was
+created (`created`, one note, default notebook). **None of these apps asked first**: Claude Desktop ran it without an
+approval prompt even with `create_note` set to "Needs approval" in its settings, and ChatGPT Work showed no prompt
+either. So do not count on an app's approval setting; turn creation on only if you accept that a request (or text in
+a note the model reads) can create a note without asking you.
 
 #### Claude Desktop on macOS **[ran]**
 Registering `uvx upnote-mcp` connects and lists the tools, but every tool returns `permission_denied`: Claude Desktop
@@ -183,8 +184,8 @@ starts the server without attaching it to the app, so macOS refuses the read of 
    `<env>/bin/python -c "import os,sys; print(os.path.realpath(sys.executable))"` in a terminal. From the next
    release (not yet released) `<env>/bin/upnote-mcp --diagnose` prints the same path and the steps; releases up
    to 0.7.1 ignore that argument and start the server, so do not use it there. Then quit and reopen Claude Desktop.
-4. Check: ask a normal chat to search your notes. In the input box, "+" > Connectors should list `upnote`
-   **[unverified]**. Log: `~/Library/Logs/Claude/mcp-server-upnote.log`.
+4. Check: ask a normal chat to search your notes. The app's settings list the `upnote` tools (8 by default; on
+   Windows we found them under Settings > Plugins > upnote). Log: `~/Library/Logs/Claude/mcp-server-upnote.log`.
 5. Upgrade with `uv pip install --python <env>/bin/python upnote-mcp==NEW`. The permission stayed after an upgrade
    in our check.
 
@@ -209,8 +210,8 @@ No plugin is provided: a plugin's MCP server was not used for Work tool calls in
 - **Normal Chat (macOS and Windows): tools are not exposed** (known upstream issue, openai/codex#38162). Not supported.
 - **Work on macOS: works** through the same `~/.codex/config.toml` `[mcp_servers]` entry that Codex CLI uses
   (see "Codex CLI" above; for a macOS permission error use the dedicated environment of section 5 as `command`).
-  Which process ran the calls was judged from the running processes; there is no per-call log. Calls from Work
-  **[unverified]** beyond that.
+  Search, read (`get_note`), notebook list and open in the app ran as tool calls. Which server answered was judged
+  from the running processes; there is no per-call log.
 - **Work on Windows: not supported.** The local MCP server did not connect.
 - Two different things live in the shared `~/.codex/config.toml`: the server entries (`[mcp_servers.*]`) and the
   plugin on/off state. The Work calls we saw were served by a server entry. A plugin installed for Codex CLI also
@@ -218,7 +219,8 @@ No plugin is provided: a plugin's MCP server was not used for Work tool calls in
 - Whether `create_note` is exposed in ChatGPT follows the `env` of the server entry you registered: without
   `UPNOTE_MCP_ENABLE_CREATE` it stays off. That a plugin which sets `UPNOTE_MCP_ENABLE_CREATE=1` (this
   repository's Claude Code plugin does) could expose the create tool in ChatGPT through the plugin is
-  **[unverified]**; check your entries before use. Creating a note from ChatGPT **[unverified]**.
+  **[unverified]**; check your entries before use. Creating a note from ChatGPT Work through the server entry
+  **[ran]** (see above: no approval prompt).
 
 ## 4. Configuration (environment variables)
 | Variable | Meaning |
